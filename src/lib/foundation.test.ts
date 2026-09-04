@@ -77,4 +77,9 @@ describe("integration fallback", () => {
     expect(resources[0]?.provenance.provider).toContain("demo");
     expect(coordinates?.provenance.sourceContext).toContain("Chicago");
   });
+
+  it("returns no demo location data for unsupported locations", async () => {
+    expect(await createDemoWorkforceResourceProvider().searchResources("New York")).toEqual([]);
+    expect(await createDemoGeocodingProvider().geocode("New York")).toBeNull();
+  });
 });

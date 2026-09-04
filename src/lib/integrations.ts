@@ -14,6 +14,11 @@ export interface LaborMarketProvider { getOccupationSnapshot(occupation: string,
 export interface WorkforceResourceProvider { searchResources(location: string): Promise<WorkforceResource[]>; }
 export interface GeocodingProvider { geocode(location: string): Promise<{ latitude: number; longitude: number; provenance: ProviderProvenance } | null>; }
 
+const supportsDemoLocation = (location: string) => {
+  const normalized = location.trim().toLowerCase();
+  return normalized.includes("chicago") || normalized === "illinois" || normalized.endsWith(", il");
+};
+
 export function getIntegrationStatuses(env: Record<string, string | undefined> = process.env): IntegrationStatus[] {
   const blsApiKey = env.BLS_API_KEY;
   const onetApiKey = env.ONET_API_KEY;
@@ -32,11 +37,11 @@ export function createDemoLaborMarketProvider(): LaborMarketProvider {
 }
 
 export function createDemoWorkforceResourceProvider(): WorkforceResourceProvider {
-  return { async searchResources() { return demoResources; } };
+  return { async searchResources(location) { return supportsDemoLocation(location) ? demoResources : []; } };
 }
 
 export function createDemoGeocodingProvider(): GeocodingProvider {
-  return { async geocode(location) { return { latitude: 41.8781, longitude: -87.6298, provenance: { provider: "Maps demo", dataMode: "demo", retrievedAt: "2026-09-04T00:00:00Z", sourceContext: `Demo coordinates for ${location}` } }; } };
+  return { async geocode(location) { return supportsDemoLocation(location) ? { latitude: 41.8781, longitude: -87.6298, provenance: { provider: "Maps demo", dataMode: "demo", retrievedAt: "2026-09-04T00:00:00Z", sourceContext: `Demo coordinates for ${location}` } } : null; } };
 }
 
 export const integrationCatalog: IntegrationDefinition[] = [
