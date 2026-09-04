@@ -52,7 +52,7 @@ describe("event and CRM outcomes", () => {
     const tagged = tagAttendee(tagAttendee(attendee, "lead"), "lead");
     const outcome = summarizeEventOutcome("event-1", [tagged, { ...attendee, id: "attendee-2", contactType: "employer", tags: ["lead"], checkedIn: true }], [{ eventId: "event-1" }, { eventId: "other-event" }], [{ eventId: "event-1" }]);
     expect(tagged.tags.filter((tag) => tag === "lead")).toHaveLength(1);
-    expect(outcome).toMatchObject({ attendeeCount: 2, employerLeads: 1, candidateReferrals: 0, interviewsScheduled: 2, placementsAttributed: 1 });
+    expect(outcome).toMatchObject({ attendeeCount: 2, employerLeads: 1, candidateReferrals: 0, interviewsScheduled: 1, placementsAttributed: 1 });
   });
 
   it("summarizes next actions for every active pipeline stage", () => {

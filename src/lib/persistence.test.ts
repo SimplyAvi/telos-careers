@@ -7,19 +7,38 @@ import type { Application } from "@/types/domain";
 
 const migration = readFileSync(resolve(process.cwd(), "db/migrations/001_initial.sql"), "utf8");
 
+function parseMigrationSchema(sql: string) {
+  const schema = { tables: new Map<string, { columns: Set<string>; references: Set<string> }>(), extensions: new Set<string>(), indexes: new Set<string>() };
+  for (const match of sql.matchAll(/CREATE TABLE (\w+) \(([\s\S]*?)\n\);/g)) {
+    const [, table, body] = match;
+    const columns = new Set([...body.matchAll(/^\s{2}([a-z_]\w*)\s+/gm)].map((column) => column[1]!));
+    const references = new Set([...body.matchAll(/REFERENCES (\w+)\((\w+)\)/g)].map((reference) => `${reference[1]}.${reference[2]}`));
+    schema.tables.set(table!, { columns, references });
+  }
+  for (const match of sql.matchAll(/ALTER TABLE (\w+)[\s\S]*?FOREIGN KEY \((\w+)\) REFERENCES (\w+)\((\w+)\)/g)) {
+    const [, table, column, referencedTable, referencedColumn] = match;
+    schema.tables.get(table!)?.references.add(`${referencedTable}.${referencedColumn}`);
+    schema.tables.get(table!)?.columns.add(column!);
+  }
+  for (const match of sql.matchAll(/CREATE EXTENSION IF NOT EXISTS (\w+)/g)) schema.extensions.add(match[1]!);
+  for (const match of sql.matchAll(/CREATE INDEX (\w+)/g)) schema.indexes.add(match[1]!);
+  return schema;
+}
+
 describe("database migration contract", () => {
   it("covers the domain tables and geospatial indexes", () => {
-    const tables = [...migration.matchAll(/CREATE TABLE (\w+)/g)].map((match) => match[1]);
-    expect(new Set(tables)).toEqual(new Set([
+    const schema = parseMigrationSchema(migration);
+    expect(new Set(schema.tables.keys())).toEqual(new Set([
       "candidates", "resumes", "agencies", "recruiters", "employers", "fee_terms", "job_orders", "job_postings",
       "applications", "submissions", "interviews", "placements", "agreements", "invoices", "payment_plans",
       "payment_plan_installments", "workforce_resources", "events", "training_programs", "rsvps", "event_attendees", "event_follow_ups",
     ]));
-    expect(migration).toContain("CREATE EXTENSION IF NOT EXISTS postgis");
-    expect(migration).toContain("workforce_resources_coordinates_gix");
-    expect(migration).toContain("events_coordinates_gix");
-    expect(migration).toContain("REFERENCES candidates(id)");
-    expect(migration).toContain("REFERENCES applications(id)");
+    expect(schema.extensions).toContain("postgis");
+    expect(schema.indexes).toEqual(new Set(["workforce_resources_coordinates_gix", "events_coordinates_gix", "applications_stage_idx", "applications_candidate_idx", "submissions_application_idx", "invoices_status_due_date_idx", "events_starts_at_idx"]));
+    expect(schema.tables.get("interviews")?.columns).toContain("event_id");
+    expect(schema.tables.get("interviews")?.references).toContain("events.id");
+    expect(schema.tables.get("placements")?.references).toContain("events.id");
+    expect([...schema.tables.get("training_programs")!.columns]).toEqual(expect.arrayContaining(["credential", "duration", "cost", "mode", "eligibility_tags", "provenance", "data_mode"]));
   });
 });
 

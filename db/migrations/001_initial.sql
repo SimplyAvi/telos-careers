@@ -236,6 +236,12 @@ CREATE TABLE events (
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 
+ALTER TABLE interviews
+  ADD CONSTRAINT interviews_event_id_fkey FOREIGN KEY (event_id) REFERENCES events(id);
+
+ALTER TABLE placements
+  ADD CONSTRAINT placements_event_id_fkey FOREIGN KEY (event_id) REFERENCES events(id);
+
 CREATE TABLE training_programs (
   id text PRIMARY KEY,
   name text NOT NULL,
