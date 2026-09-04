@@ -3,7 +3,7 @@ import type { Application, CareerEvent, Employer, Invoice, Placement, Recruiter 
 export const demoEmployer: Employer = { id: "emp-1", name: "Northside Health Group", industry: "Healthcare", location: "Chicago, IL", contactName: "Maya Patel", status: "active" };
 export const demoRecruiter: Recruiter = { id: "rec-1", name: "Avery Brooks", email: "avery@example.test", agencyId: "agency-1", active: true };
 export const demoApplications: Application[] = [
-  { id: "app-1", candidateId: "cand-demo", jobId: "job-1", stage: "placed", appliedAt: "2026-08-20", ownerId: "rec-1", notes: ["Hiring manager confirmed transferable support experience"] },
+  { id: "app-1", candidateId: "cand-demo", jobId: "job-1", stage: "placed", appliedAt: "2026-08-20", ownerId: "rec-1", notes: ["Hiring manager confirmed transferable support experience"], consentStatus: "granted", consentSource: "signed representation agreement", consentActor: "cand-demo", consentAt: "2026-08-20T14:30:00Z" },
   { id: "app-2", candidateId: "cand-demo", jobId: "job-2", stage: "consent", appliedAt: "2026-08-25", ownerId: "rec-1", notes: ["Representation agreement sent"] },
 ];
 export const demoEvents: CareerEvent[] = [{ id: "event-1", name: "Chicago Tech Career Clinic", host: "Telos Careers", startsAt: "2026-09-18T18:00:00-05:00", location: "Chicago, IL", latitude: 41.8837, longitude: -87.6324, tags: ["resume review", "recruiter office hours"], capacity: 80 }];

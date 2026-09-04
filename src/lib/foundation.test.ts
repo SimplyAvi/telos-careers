@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { demoCandidate, demoJobs } from "@/data/demo";
+import { demoApplications } from "@/data/workflows";
 import { createDemoGeocodingProvider, createDemoLaborMarketProvider, createDemoWorkforceResourceProvider, getIntegrationStatuses } from "@/lib/integrations";
 import { analyzeResume } from "@/lib/resume-intelligence";
 import { advanceApplication, createFollowUps, rsvpToEvent } from "@/lib/workflows";
@@ -54,6 +55,15 @@ describe("resume intelligence", () => {
 });
 
 describe("CRM and event workflows", () => {
+  it("exposes consent evidence for the placed demo application", () => {
+    const application = demoApplications.find((candidateApplication) => candidateApplication.id === "app-1");
+    expect(application?.stage).toBe("placed");
+    expect(application?.consentStatus).toBe("granted");
+    expect(application?.consentSource).toBe("signed representation agreement");
+    expect(application?.consentActor).toBe("cand-demo");
+    expect(application?.consentAt).toBe("2026-08-20T14:30:00Z");
+  });
+
   it("requires consent before employer submission", () => {
     const application: Application = { id: "a1", candidateId: "c1", jobId: "j1", stage: "review", appliedAt: "2026-09-04", ownerId: "r1", notes: [] };
     expect(() => advanceApplication(application, "submitted")).toThrow("consent");
