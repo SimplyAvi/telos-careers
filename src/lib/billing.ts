@@ -1,5 +1,5 @@
 import type { FeeTerms, Invoice, PaymentPlan, Placement } from "@/types/domain";
-import { assertValidDate } from "@/lib/validation";
+import { assertValidDate, assertValidDateTime } from "@/lib/validation";
 
 export function calculatePlacementFee(salary: number, terms: FeeTerms): number {
   if (!Number.isFinite(salary) || salary < 0) throw new Error("Salary must be a non-negative number");
@@ -12,6 +12,8 @@ export function calculatePlacementFee(salary: number, terms: FeeTerms): number {
 }
 
 export function createPlacementInvoice(placement: Placement, terms: FeeTerms, dueDate: string, issuedAt: string): Invoice {
+  assertValidDate(dueDate, "Invoice due date");
+  assertValidDateTime(issuedAt, "Invoice issuedAt");
   return { id: `invoice-${placement.id}`, placementId: placement.id, amount: calculatePlacementFee(placement.salary, terms), currency: terms.currency, issuedAt, dueDate, status: "pending", feeTermsId: terms.id };
 }
 

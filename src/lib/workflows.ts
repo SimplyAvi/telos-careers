@@ -1,4 +1,4 @@
-import type { Application, AuthorizedSubmission, EventAttendee, EventFollowUp, EventOutcome, PipelineStage, PipelineSummary, RSVP } from "@/types/domain";
+import type { Application, AuthorizedSubmission, EventAttendee, EventFollowUp, EventOutcome, Interview, PipelineStage, PipelineSummary, Placement, RSVP } from "@/types/domain";
 
 export const pipelineStages: PipelineStage[] = ["new", "review", "consent", "submitted", "interview", "offer", "placed", "closed"];
 const isValidAuditTimestamp = (value: string) => {
@@ -59,15 +59,15 @@ export function summarizePipeline(applications: Application[]): PipelineSummary 
   };
 }
 
-export function summarizeEventOutcome(eventId: string, attendees: EventAttendee[], interviewsScheduled: number, placementsAttributed: number): EventOutcome {
+export function summarizeEventOutcome(eventId: string, attendees: EventAttendee[], interviews: Pick<Interview, "eventId">[], placements: Pick<Placement, "eventId">[]): EventOutcome {
   const eventAttendees = attendees.filter((attendee) => attendee.eventId === eventId);
   return {
     eventId,
     attendeeCount: eventAttendees.length,
     employerLeads: eventAttendees.filter((attendee) => attendee.contactType === "employer" && attendee.tags.includes("lead")).length,
     candidateReferrals: eventAttendees.filter((attendee) => attendee.contactType === "candidate" && attendee.tags.includes("referral")).length,
-    interviewsScheduled,
-    placementsAttributed,
+    interviewsScheduled: interviews.filter((interview) => interview.eventId === eventId).length,
+    placementsAttributed: placements.filter((placement) => placement.eventId === eventId).length,
   };
 }
 

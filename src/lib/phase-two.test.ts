@@ -50,7 +50,7 @@ describe("event and CRM outcomes", () => {
     const repositories = createDemoRepositories();
     const attendee = repositories.eventAttendees.get("attendee-1")!;
     const tagged = tagAttendee(tagAttendee(attendee, "lead"), "lead");
-    const outcome = summarizeEventOutcome("event-1", [tagged, { ...attendee, id: "attendee-2", contactType: "employer", tags: ["lead"], checkedIn: true }], 2, 1);
+    const outcome = summarizeEventOutcome("event-1", [tagged, { ...attendee, id: "attendee-2", contactType: "employer", tags: ["lead"], checkedIn: true }], [{ eventId: "event-1" }, { eventId: "other-event" }], [{ eventId: "event-1" }]);
     expect(tagged.tags.filter((tag) => tag === "lead")).toHaveLength(1);
     expect(outcome).toMatchObject({ attendeeCount: 2, employerLeads: 1, candidateReferrals: 0, interviewsScheduled: 2, placementsAttributed: 1 });
   });
@@ -71,6 +71,8 @@ describe("legal and payment contracts", () => {
     expect(calculatePlacementFee(placement.salary, terms)).toBe(10800);
     const invoice = createPlacementInvoice(placement, terms, "2026-09-15", "2026-09-04T00:00:00Z");
     expect(invoice.amount).toBe(10800);
+    expect(() => createPlacementInvoice(placement, terms, "2026-02-30", "2026-09-04T00:00:00Z")).toThrow("Invoice due date");
+    expect(() => createPlacementInvoice(placement, terms, "2026-09-15", "2026-09-04T00:00:00+00:00")).toThrow("Invoice issuedAt");
     expect(createPaymentPlan(invoice, 2, "2026-10-15").installmentAmount).toBe(5400);
     const unevenPlan = createPaymentPlan({ ...invoice, amount: 100 }, 3, "2026-10-15");
     expect(unevenPlan.installmentAmounts).toEqual([33.33, 33.33, 33.34]);

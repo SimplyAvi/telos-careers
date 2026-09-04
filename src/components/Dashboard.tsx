@@ -27,7 +27,7 @@ export async function Dashboard() {
     { contactId: demoCandidate.id, contactType: "candidate" },
     { contactId: demoEmployer.id, contactType: "employer" },
   ], "2026-09-20T15:00:00Z");
-  const eventOutcome = summarizeEventOutcome(demoEvents[0]!.id, repositories.eventAttendees.list(), 0, 0);
+  const eventOutcome = summarizeEventOutcome(demoEvents[0]!.id, repositories.eventAttendees.list(), repositories.interviews.list(), repositories.placements.list());
   const collectedRevenue = demoInvoice.status === "paid" ? demoInvoice.amount : 0;
   const pendingRevenue = demoInvoice.status === "pending" ? demoInvoice.amount : 0;
 

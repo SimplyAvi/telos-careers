@@ -140,6 +140,7 @@ CREATE TABLE submissions (
 CREATE TABLE interviews (
   id text PRIMARY KEY,
   application_id text NOT NULL REFERENCES applications(id),
+  event_id text,
   scheduled_at timestamptz NOT NULL,
   format text NOT NULL,
   status text NOT NULL,
@@ -150,6 +151,7 @@ CREATE TABLE interviews (
 CREATE TABLE placements (
   id text PRIMARY KEY,
   application_id text NOT NULL REFERENCES applications(id),
+  event_id text,
   start_date date NOT NULL,
   salary numeric(12, 2) NOT NULL CHECK (salary >= 0),
   fee_amount numeric(12, 2) NOT NULL CHECK (fee_amount >= 0),
