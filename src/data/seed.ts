@@ -12,7 +12,7 @@ export const demoResume: Resume = {
   text: demoCandidate.skills.join("; "),
   skills: [],
   titles: [demoCandidate.targetTitle],
-  updatedAt: "2026-09-04",
+  updatedAt: "2026-09-04T00:00:00Z",
   source: "demo",
 };
 

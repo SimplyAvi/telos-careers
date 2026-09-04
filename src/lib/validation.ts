@@ -33,7 +33,9 @@ export function assertValidDateTime(value: string, label = "timestamp"): void {
 }
 
 export function isValidMoney(value: number): boolean {
-  return Number.isFinite(value) && value >= 0 && Math.round(value * 100) === value * 100;
+  if (!Number.isFinite(value) || value < 0) return false;
+  const cents = value * 100;
+  return Math.abs(Math.round(cents) - cents) <= Number.EPSILON * Math.max(1, Math.abs(cents));
 }
 
 export function assertValidMoney(value: number, label = "amount"): void {

@@ -42,6 +42,7 @@ describe("persistence validation helpers", () => {
     expect(() => assertValidDate("2026-02-30")).toThrow();
     expect(() => assertValidDateTime("2026-09-04T12:00:00Z")).not.toThrow();
     expect(isValidMoney(10.25)).toBe(true);
+    expect(isValidMoney(0.29)).toBe(true);
     expect(isValidMoney(10.255)).toBe(false);
     expect(() => assertValidMoney(-1)).toThrow();
     expect(validateProviderProvenance({ provider: "CareerOneStop", dataMode: "demo", retrievedAt: "2026-09-04T00:00:00Z", sourceContext: "fixture" })).toEqual([]);
