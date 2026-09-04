@@ -2,11 +2,16 @@ import { demoCandidate, demoJobs, demoResources } from "@/data/demo";
 import { demoApplications, demoEvents, demoInvoice, demoPlacement } from "@/data/workflows";
 import { getIntegrationStatuses, integrationCatalog } from "@/lib/integrations";
 import { rankJobs } from "@/lib/matching";
+import { analyzeResume } from "@/lib/resume-intelligence";
 import { pipelineStages } from "@/lib/workflows";
+import type { Resume } from "@/types/domain";
+
+const demoResume: Resume = { id: "resume-dashboard-demo", candidateId: demoCandidate.id, fileName: "demo-resume.txt", text: demoCandidate.skills.join("; "), skills: [], titles: [demoCandidate.targetTitle], updatedAt: "2026-09-04", source: "demo" };
 
 export function Dashboard() {
   const matches = rankJobs(demoCandidate, demoJobs);
   const bestMatch = matches[0];
+  const resumeAnalysis = analyzeResume(demoResume, demoJobs[0]);
   const statuses = getIntegrationStatuses();
   const revenue = demoPlacement.feeAmount;
 
@@ -42,11 +47,13 @@ export function Dashboard() {
 
         <article className="card">
           <h2>Resume intelligence</h2>
+          <p>Transparent rules-based demo analysis for {demoJobs[0].title}; it is guidance, not a guarantee of fit or AI accuracy.</p>
+          <dl>
+            <div><dt>Strengths</dt><dd>{resumeAnalysis.strengths.join(", ") || "None identified"}</dd></div>
+            <div><dt>Gaps</dt><dd>{resumeAnalysis.gaps.join(", ") || "None identified"}</dd></div>
+          </dl>
           <ul>
-            <li>Parse resume text and structure.</li>
-            <li>Normalize skills with O*NET-style occupation data.</li>
-            <li>Compare against job requirements.</li>
-            <li>Generate truthful rewrite suggestions and skill gaps.</li>
+            {resumeAnalysis.guidance.map((guidance) => <li key={guidance}>{guidance}</li>)}
           </ul>
         </article>
       </section>
