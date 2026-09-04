@@ -24,6 +24,11 @@ describe("resume intelligence", () => {
     expect(analyzeResume(resume, demoJobs[0]!).strengths).not.toContain("windows");
   });
 
+  it("does not let structured skills override explicit negation", () => {
+    const resume: Resume = { id: "r8", candidateId: demoCandidate.id, fileName: "resume.txt", text: "Windows is not required for this role.", skills: ["windows"], titles: [], updatedAt: "2026-09-04", source: "upload" };
+    expect(analyzeResume(resume, demoJobs[0]!).strengths).not.toContain("windows");
+  });
+
   it("matches punctuation-heavy skill names", () => {
     const resume: Resume = { id: "r7", candidateId: demoCandidate.id, fileName: "resume.txt", text: "Built C++, C#, .NET, and Node.js services.", skills: [], titles: [], updatedAt: "2026-09-04", source: "upload" };
     const job = { ...demoJobs[0]!, requiredSkills: ["C++", "C#", ".NET", "Node.js"], preferredSkills: [] };
@@ -55,7 +60,8 @@ describe("CRM and event workflows", () => {
     expect(() => advanceApplication(application, "interview")).toThrow("sequentially");
     expect(() => advanceApplication(application, "placed", { reason: "prior written approval", actor: "recruiter-1", timestamp: "2026-09-04T12:00:00Z", consentSource: "signed representation agreement" })).toThrow("sequentially");
     expect(() => advanceApplication(application, "interview", { reason: "prior written approval", actor: "recruiter-1", timestamp: "not-a-date", consentSource: "signed representation agreement" })).toThrow("auditable");
-    expect(advanceApplication({ ...application, stage: "consent" }, "submitted").stage).toBe("submitted");
+    expect(() => advanceApplication({ ...application, stage: "consent" }, "submitted")).toThrow("Explicit candidate consent");
+    expect(advanceApplication({ ...application, stage: "consent", consentStatus: "granted", consentSource: "signed representation agreement", consentAt: "2026-09-04T12:00:00Z" }, "submitted").stage).toBe("submitted");
     expect(advanceApplication(application, "submitted", { reason: "prior written approval", actor: "recruiter-1", timestamp: "2026-09-04T12:00:00Z", consentSource: "signed representation agreement" }).authorizedSubmission?.actor).toBe("recruiter-1");
   });
 
