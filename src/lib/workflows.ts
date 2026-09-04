@@ -1,10 +1,20 @@
-import type { Application, EventFollowUp, PipelineStage, RSVP } from "@/types/domain";
+import type { Application, AuthorizedSubmission, EventFollowUp, PipelineStage, RSVP } from "@/types/domain";
 
 export const pipelineStages: PipelineStage[] = ["new", "review", "consent", "submitted", "interview", "offer", "placed", "closed"];
 
-export function advanceApplication(application: Application, next: PipelineStage): Application {
+export function advanceApplication(application: Application, next: PipelineStage, authorization?: AuthorizedSubmission): Application {
+  const currentIndex = pipelineStages.indexOf(application.stage);
+  const nextIndex = pipelineStages.indexOf(next);
+  if (nextIndex < currentIndex) throw new Error("Pipeline cannot move backwards");
+  if (nextIndex === currentIndex) return application;
+  if (nextIndex !== currentIndex + 1) {
+    if (nextIndex < pipelineStages.indexOf("submitted")) throw new Error("Pipeline stages must advance sequentially");
+    if (!authorization || [authorization.reason, authorization.actor, authorization.timestamp, authorization.consentSource].some((value) => typeof value !== "string" || !value.trim())) {
+      throw new Error("Skipped submission requires an auditable authorization");
+    }
+    return { ...application, stage: next, authorizedSubmission: authorization };
+  }
   if (next === "submitted" && application.stage !== "consent") throw new Error("Candidate consent is required before submission");
-  if (pipelineStages.indexOf(next) < pipelineStages.indexOf(application.stage)) throw new Error("Pipeline cannot move backwards");
   return { ...application, stage: next };
 }
 

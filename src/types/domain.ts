@@ -23,6 +23,13 @@ export type PipelineStage = "new" | "review" | "consent" | "submitted" | "interv
 export type PaymentStatus = "not-billed" | "pending" | "paid" | "overdue" | "waived";
 export type AgreementStatus = "not-started" | "sent" | "under-review" | "signed" | "expired";
 
+export interface AuthorizedSubmission {
+  reason: string;
+  actor: string;
+  timestamp: string;
+  consentSource: string;
+}
+
 export interface CandidateProfile {
   id: string;
   name: string;
@@ -52,7 +59,7 @@ export interface Employer { id: string; name: string; industry: string; location
 export interface Recruiter { id: string; name: string; email: string; agencyId: string; active: boolean; }
 export interface Agency { id: string; name: string; recruiters: string[]; placementFeePercent: number; }
 export interface JobOrder { id: string; employerId: string; title: string; openings: number; status: RecordStatus; feeTermsId?: string; }
-export interface Application { id: string; candidateId: string; jobId: string; stage: PipelineStage; appliedAt: string; ownerId: string; notes: string[]; }
+export interface Application { id: string; candidateId: string; jobId: string; stage: PipelineStage; appliedAt: string; ownerId: string; notes: string[]; authorizedSubmission?: AuthorizedSubmission; }
 export interface Submission { id: string; applicationId: string; employerId: string; consentAt?: string; submittedAt?: string; status: "pending-consent" | "submitted" | "rejected"; }
 export interface Interview { id: string; applicationId: string; scheduledAt: string; format: "phone" | "video" | "onsite"; status: "scheduled" | "completed" | "cancelled"; }
 export interface Placement { id: string; applicationId: string; startDate: string; salary: number; feeAmount: number; guaranteeDays: number; status: "active" | "ended"; }

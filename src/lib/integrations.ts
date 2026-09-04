@@ -12,14 +12,18 @@ export interface LaborMarketProvider { getOccupationSnapshot(occupation: string,
 export interface WorkforceResourceProvider { searchResources(location: string): Promise<unknown[]>; }
 export interface GeocodingProvider { geocode(location: string): Promise<{ latitude: number; longitude: number } | null>; }
 
-const demoStatuses: IntegrationStatus[] = [
-  { name: "BLS OEWS", configured: Boolean(process.env.BLS_API_KEY), mode: process.env.BLS_API_KEY ? "live" : "demo", source: "BLS OEWS", message: "Uses public wage data; demo mode is safe when credentials are absent." },
-  { name: "O*NET", configured: Boolean(process.env.ONET_API_KEY), mode: process.env.ONET_API_KEY ? "live" : "demo", source: "O*NET Web Services", message: "Skill and occupation enrichment is stubbed until runtime configuration is supplied." },
-  { name: "CareerOneStop", configured: Boolean(process.env.CAREERONESTOP_API_KEY), mode: process.env.CAREERONESTOP_API_KEY ? "live" : "demo", source: "CareerOneStop", message: "Resource and training search returns demo data without an API key." },
-  { name: "Maps", configured: Boolean(process.env.MAPS_PROVIDER), mode: process.env.MAPS_PROVIDER ? "live" : "demo", source: process.env.MAPS_PROVIDER || "OpenStreetMap-compatible boundary", message: "No paid map provider is required for the MVP." },
-];
-
-export function getIntegrationStatuses(): IntegrationStatus[] { return demoStatuses; }
+export function getIntegrationStatuses(env: Record<string, string | undefined> = process.env): IntegrationStatus[] {
+  const blsApiKey = env.BLS_API_KEY;
+  const onetApiKey = env.ONET_API_KEY;
+  const careerOneStopApiKey = env.CAREERONESTOP_API_KEY;
+  const mapsProvider = env.MAPS_PROVIDER;
+  return [
+    { name: "BLS OEWS", configured: Boolean(blsApiKey), mode: blsApiKey ? "live" : "demo", source: "BLS OEWS", message: "Uses public wage data; demo mode is safe when credentials are absent." },
+    { name: "O*NET", configured: Boolean(onetApiKey), mode: onetApiKey ? "live" : "demo", source: "O*NET Web Services", message: "Skill and occupation enrichment is stubbed until runtime configuration is supplied." },
+    { name: "CareerOneStop", configured: Boolean(careerOneStopApiKey), mode: careerOneStopApiKey ? "live" : "demo", source: "CareerOneStop", message: "Resource and training search returns demo data without an API key." },
+    { name: "Maps", configured: Boolean(mapsProvider), mode: mapsProvider ? "live" : "demo", source: mapsProvider || "OpenStreetMap-compatible boundary", message: "No paid map provider is required for the MVP." },
+  ];
+}
 
 export function createDemoLaborMarketProvider(): LaborMarketProvider {
   return { async getOccupationSnapshot(occupation, location) { return { source: `demo BLS/O*NET snapshot for ${occupation} in ${location}`, wageMedian: 62000, outlook: "Review live source before making a decision" }; } };
