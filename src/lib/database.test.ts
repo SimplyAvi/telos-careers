@@ -18,20 +18,21 @@ describe("database configuration", () => {
 
   it("selects configured application and test database modes without exposing credentials", () => {
     const config = readDatabaseConfig({
-      DATABASE_URL: "postgresql://app-user:app-credential@db.example.test/telos?sslmode=require&token=credential-marker",
-      TELOS_TEST_DATABASE_URL: "postgresql://test-user:test-credential@test.example.test/telos_test",
+      DATABASE_URL: "postgresql://user:placeholder@db.example.test/telos?sslmode=require&options=encoded-value#fragment-value",
+      TELOS_TEST_DATABASE_URL: "postgresql://test-user:placeholder@test.example.test/telos_test",
     });
     expect(config.mode).toBe("postgres");
     expect(config.liveValidationConfigured).toBe(true);
     expect(config.diagnostics.redactedConnectionUrl).toContain("redacted:redacted@db.example.test");
-    expect(config.diagnostics.redactedConnectionUrl).toContain("token=redacted");
-    expect(config.diagnostics.redactedConnectionUrl).not.toContain("app-credential");
-    expect(config.diagnostics.redactedConnectionUrl).not.toContain("credential-marker");
+    expect(config.diagnostics.redactedConnectionUrl).toContain("sslmode=redacted");
+    expect(config.diagnostics.redactedConnectionUrl).toContain("options=redacted");
+    expect(config.diagnostics.redactedConnectionUrl).toContain("#redacted");
+    expect(config.diagnostics.redactedConnectionUrl).not.toContain("placeholder");
     expect(redactDatabaseUrl("not-a-url")).toBe("[redacted connection string]");
   });
 
   it("recognizes a test database configuration when no application URL is present", () => {
-    expect(readDatabaseConfig({ TELOS_TEST_DATABASE_URL: "postgresql://test-user:test-credential@test.example.test/telos_test" }).mode).toBe("test-postgres");
+    expect(readDatabaseConfig({ TELOS_TEST_DATABASE_URL: "postgresql://test-user:placeholder@test.example.test/telos_test" }).mode).toBe("test-postgres");
   });
 });
 
@@ -88,7 +89,7 @@ describe("repository backend selection", () => {
   });
 
   it("selects the Postgres placeholder and refuses unimplemented writes", () => {
-    const backend = createRepositoryBackend({ DATABASE_URL: "postgresql://app-user:app-credential@db.example.test/telos" });
+    const backend = createRepositoryBackend({ DATABASE_URL: "postgresql://user:placeholder@db.example.test/telos" });
     expect(backend.kind).toBe("postgres");
     expect(backend.persistence).toBe("adapter-not-implemented");
     expect(() => backend.repositories.jobs.save({

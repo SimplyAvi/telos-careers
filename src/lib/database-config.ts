@@ -14,8 +14,6 @@ export interface DatabaseConfig {
   };
 }
 
-const SENSITIVE_QUERY_KEYS = /^(?:password|pass|token|secret|api[-_]?key|key)$/i;
-
 /** Redacts URL credentials and sensitive query parameters without returning the original value. */
 export function redactDatabaseUrl(value: string | undefined): string | undefined {
   const candidate = value?.trim();
@@ -23,14 +21,12 @@ export function redactDatabaseUrl(value: string | undefined): string | undefined
 
   try {
     const parsed = new URL(candidate);
-    const hadCredentials = Boolean(parsed.username || parsed.password);
-    if (hadCredentials) {
+    if (parsed.username || parsed.password) {
       parsed.username = "redacted";
       parsed.password = "redacted";
     }
-    for (const [key] of [...parsed.searchParams]) {
-      if (SENSITIVE_QUERY_KEYS.test(key)) parsed.searchParams.set(key, "redacted");
-    }
+    for (const [key] of [...parsed.searchParams]) parsed.searchParams.set(key, "redacted");
+    if (parsed.hash) parsed.hash = "#redacted";
     return parsed.toString();
   } catch {
     return "[redacted connection string]";

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getDemoRepositories } from "@/lib/demo-store";
 import { rankJobs } from "@/lib/matching";
+import { getRepositoryBackend, repositoryUnavailableResponse } from "@/lib/repository-factory";
 
 const requestSchema = z.object({
   name: z.string().min(1).default("Candidate"),
@@ -29,7 +29,10 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
   }
 
-  const matches = rankJobs({ id: "api-candidate", ...parsed.data }, getDemoRepositories().jobs.list());
+  const backend = getRepositoryBackend();
+  const unavailable = repositoryUnavailableResponse(backend);
+  if (unavailable) return unavailable;
+  const matches = rankJobs({ id: "api-candidate", ...parsed.data }, backend.repositories.jobs.list());
 
   return NextResponse.json({ matches, source: "rules-based-demo", dataMode: "demo", disclaimer: "Scores are explainable heuristics, not a guarantee of job fit or hiring outcome." });
 }

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { GET as matchesGET } from "@/app/api/matches/route";
 import { GET as resourcesGET, POST as resourcesPOST } from "@/app/api/resources-events/route";
 import { GET as crmGET, POST as crmPOST } from "@/app/api/crm-pipeline/route";
@@ -29,6 +29,21 @@ describe("MVP API contracts", () => {
     expect(body.matches).toHaveLength(1);
     expect(body.matches[0].job.id).toBe("job-1");
     expect(body.dataMode).toBe("demo");
+  });
+
+  it("fails closed at the API boundary when a database is configured", async () => {
+    vi.stubEnv("DATABASE_URL", "configured-database-placeholder");
+    try {
+      const matchesResponse = matchesGET(new Request("http://localhost/api/matches?jobId=job-1"));
+      const resourcesResponse = await resourcesGET(new Request("http://localhost/api/resources-events"));
+      const crmResponse = crmGET();
+      expect(matchesResponse.status).toBe(503);
+      expect(resourcesResponse.status).toBe(503);
+      expect(crmResponse.status).toBe(503);
+      expect((await matchesResponse.json()).dataMode).toBe("postgres");
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("rejects an explicitly unknown match job", async () => {

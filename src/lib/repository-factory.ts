@@ -1,6 +1,8 @@
 import type { DatabaseConfig } from "@/lib/database-config";
 import { readDatabaseConfig } from "@/lib/database-config";
-import { createRepositories, type DemoRepositories, type Repository } from "@/lib/repositories";
+import { getDemoRepositories } from "@/lib/demo-store";
+import type { DemoRepositories, Repository } from "@/lib/repositories";
+import { NextResponse } from "next/server";
 
 class UnimplementedPostgresRepository<T extends { id: string }> implements Repository<T> {
   constructor(private readonly resourceName: string) {}
@@ -28,6 +30,19 @@ export type RepositoryBackend =
 
 export function createRepositoryBackend(environment: Readonly<Record<string, string | undefined>> = process.env): RepositoryBackend {
   const config = readDatabaseConfig(environment);
-  if (config.mode === "demo") return { kind: "demo", config, repositories: createRepositories(), persistence: "in-memory" };
+  if (config.mode === "demo") return { kind: "demo", config, repositories: getDemoRepositories(), persistence: "in-memory" };
   return { kind: "postgres", config, repositories: createUnimplementedPostgresRepositories(), persistence: "adapter-not-implemented" };
+}
+
+export function getRepositoryBackend(): RepositoryBackend {
+  return createRepositoryBackend();
+}
+
+export function repositoryUnavailableResponse(backend: RepositoryBackend): NextResponse | undefined {
+  if (backend.kind === "demo") return undefined;
+  return NextResponse.json({
+    error: "Configured database repository adapter is not implemented",
+    dataMode: backend.config.mode,
+    persistence: backend.persistence,
+  }, { status: 503 });
 }

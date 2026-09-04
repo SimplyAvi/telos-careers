@@ -1,9 +1,12 @@
 import { NextResponse } from "next/server";
-import { getDemoRepositories } from "@/lib/demo-store";
 import { rankJobs } from "@/lib/matching";
+import { getRepositoryBackend, repositoryUnavailableResponse } from "@/lib/repository-factory";
 
 export function GET(request: Request) {
-  const repositories = getDemoRepositories();
+  const backend = getRepositoryBackend();
+  const unavailable = repositoryUnavailableResponse(backend);
+  if (unavailable) return unavailable;
+  const repositories = backend.repositories;
   const query = new URL(request.url).searchParams;
   const candidate = repositories.candidates.get(query.get("candidateId") ?? "cand-demo");
   if (!candidate) return NextResponse.json({ error: "candidate not found" }, { status: 404 });
