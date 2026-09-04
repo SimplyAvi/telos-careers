@@ -136,25 +136,18 @@ export async function runMigrations(adapter: MigrationAdapter, migrations = disc
 export class DryRunMigrationAdapter implements MigrationAdapter {
   readonly execution = "dry-run" as const;
   private readonly applied = new Map<string, AppliedMigration>();
-  private transactionSnapshot: Map<string, AppliedMigration> | undefined;
 
   constructor(applied: readonly AppliedMigration[] = []) {
     applied.forEach((migration) => this.applied.set(migration.id, migration));
   }
 
-  async begin(): Promise<void> { this.transactionSnapshot = new Map(this.applied); }
+  async begin(): Promise<void> {}
   async getAppliedMigrations(): Promise<readonly AppliedMigration[]> { return [...this.applied.values()]; }
   async applyMigration(migration: Migration): Promise<void> {
     if (!migration.sql.trim()) throw new Error(`Migration ${migration.id} has no SQL.`);
-    this.applied.set(migration.id, { id: migration.id, checksum: migration.checksum });
   }
-  async commit(): Promise<void> { this.transactionSnapshot = undefined; }
-  async rollback(): Promise<void> {
-    if (!this.transactionSnapshot) return;
-    this.applied.clear();
-    this.transactionSnapshot.forEach((migration, id) => this.applied.set(id, migration));
-    this.transactionSnapshot = undefined;
-  }
+  async commit(): Promise<void> {}
+  async rollback(): Promise<void> {}
 }
 
 /** Boundary for the future PostgreSQL adapter. It never claims to execute or persist anything. */

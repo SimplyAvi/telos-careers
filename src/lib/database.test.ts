@@ -77,7 +77,9 @@ describe("migration runner foundation", () => {
     expect(result).toMatchObject({ ready: true, migrationCount: 1, appliedCount: 0, pendingCount: 1 });
     expect(result.execution).toBe("dry-run");
     expect(result.migrations[0]).toMatchObject({ id: "001_initial", status: "pending" });
-    expect(await adapter.getAppliedMigrations()).toEqual([{ id: "001_initial", checksum: migrations[0]!.checksum }]);
+    expect(await adapter.getAppliedMigrations()).toEqual([]);
+    const repeated = await runMigrations(adapter, migrations);
+    expect(repeated).toMatchObject({ appliedCount: 0, pendingCount: 1 });
   });
 
   it("rejects a changed checksum for an already-applied migration", async () => {
