@@ -13,6 +13,11 @@ describe("resume intelligence", () => {
     expect(result.gaps).toContain("active directory");
     expect(result.guidance.join(" ")).toContain("If truthful");
   });
+
+  it("does not treat explicitly negated skills as strengths", () => {
+    const resume: Resume = { id: "r2", candidateId: demoCandidate.id, fileName: "resume.txt", text: "I have no Windows experience.", skills: [], titles: [], updatedAt: "2026-09-04", source: "upload" };
+    expect(analyzeResume(resume, demoJobs[0]!).strengths).not.toContain("windows");
+  });
 });
 
 describe("CRM and event workflows", () => {
@@ -20,6 +25,7 @@ describe("CRM and event workflows", () => {
     const application: Application = { id: "a1", candidateId: "c1", jobId: "j1", stage: "review", appliedAt: "2026-09-04", ownerId: "r1", notes: [] };
     expect(() => advanceApplication(application, "submitted")).toThrow("consent");
     expect(() => advanceApplication(application, "interview")).toThrow("sequentially");
+    expect(() => advanceApplication(application, "interview", { reason: "prior written approval", actor: "recruiter-1", timestamp: "not-a-date", consentSource: "signed representation agreement" })).toThrow("auditable");
     expect(advanceApplication({ ...application, stage: "consent" }, "submitted").stage).toBe("submitted");
     expect(advanceApplication(application, "interview", { reason: "prior written approval", actor: "recruiter-1", timestamp: "2026-09-04T12:00:00Z", consentSource: "signed representation agreement" }).authorizedSubmission?.actor).toBe("recruiter-1");
   });
