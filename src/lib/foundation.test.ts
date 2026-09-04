@@ -30,6 +30,11 @@ describe("resume intelligence", () => {
     const resume: Resume = { id: "r4", candidateId: demoCandidate.id, fileName: "resume.txt", text: "No Windows server experience, but supported Windows users.", skills: [], titles: [], updatedAt: "2026-09-04", source: "upload" };
     expect(analyzeResume(resume, demoJobs[0]!).strengths).toContain("windows");
   });
+
+  it("retains positive evidence after a narrow negated phrase", () => {
+    const resume: Resume = { id: "r5", candidateId: "cand-demo", fileName: "resume.txt", text: "No Windows server experience and supported Windows users.", skills: [], titles: [], updatedAt: "2026-09-04", source: "upload" };
+    expect(analyzeResume(resume, demoJobs[0]!).strengths).toContain("windows");
+  });
 });
 
 describe("CRM and event workflows", () => {
@@ -55,9 +60,12 @@ describe("integration fallback", () => {
   });
 
   it("does not label configured credentials as live data", () => {
-    const status = getIntegrationStatuses({ BLS_API_KEY: "configured" })[0]!;
+    const statuses = getIntegrationStatuses({ BLS_API_KEY: "configured", MAPS_PROVIDER: "https://maps.example.test?token=secret" });
+    const status = statuses[0]!;
     expect(status.configured).toBe(true);
     expect(status.configurationStatus).toBe("configured");
     expect(status.dataMode).toBe("demo");
+    expect(statuses[3]?.source).toBe("Maps provider");
+    expect(statuses[3]?.source).not.toContain("secret");
   });
 });

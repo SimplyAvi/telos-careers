@@ -2,20 +2,16 @@ import type { JobPosting, Resume } from "@/types/domain";
 
 const normalize = (value: string) => value.trim().toLowerCase();
 const knownSkills = ["customer support", "troubleshooting", "windows", "ticketing", "communication", "active directory", "networking", "powershell", "macos", "security", "documentation"];
-const escapeRegex = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const escapeRegex = (value: string) => value.replace(/[-\/\\^$*+?.()|[\]{}]/g, "\\$&");
 
 const hasSkillEvidence = (text: string, skill: string) => {
-  const skillPattern = `\\b${escapeRegex(skill)}\\b`;
+  const skillPattern = "\\b" + escapeRegex(skill) + "\\b";
   const occurrencePattern = new RegExp(skillPattern, "g");
-  const boundaryPattern = /[.!?;,\n]|\b(?:but|however|although|yet)\b/g;
+  const negationPattern = new RegExp("(?:\\b(?:no|not|without|never|lack(?:ing)?)\\b(?:\\s+\\w+){0,3}|\\b(?:don't|do not)\\s+(?:have|use)\\b(?:\\s+\\w+){0,3})\\s+" + skillPattern + "$");
   let occurrence: RegExpExecArray | null;
   while ((occurrence = occurrencePattern.exec(text))) {
-    let clauseStart = 0;
-    let boundary: RegExpExecArray | null;
-    while ((boundary = boundaryPattern.exec(text)) && boundary.index < occurrence.index) clauseStart = boundary.index + boundary[0].length;
-    const clause = text.slice(clauseStart, occurrence.index);
-    if (!/\b(?:no|not|without|never|lack(?:ing)?|don't|do not)\b/.test(clause)) return true;
-    boundaryPattern.lastIndex = 0;
+    const precedingText = text.slice(Math.max(0, occurrence.index - 80), occurrence.index);
+    if (!negationPattern.test(precedingText + skill)) return true;
   }
   return false;
 };
@@ -34,7 +30,7 @@ export function analyzeResume(resume: Resume, job: JobPosting): ResumeAnalysis {
     skills, targetSkills, gaps, strengths,
     guidance: gaps.length === 0
       ? ["Keep the evidence for each matched skill specific and measurable.", "Tailor the opening summary to the target role without adding unsupported claims."]
-      : gaps.map((gap) => `If truthful, add a concrete ${gap} example, project, course, or outcome; otherwise leave it as a development gap.`),
+      : gaps.map((gap) => "If truthful, add a concrete " + gap + " example, project, course, or outcome; otherwise leave it as a development gap."),
     source: "rules-based-demo",
   };
 }
