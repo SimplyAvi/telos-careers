@@ -25,10 +25,11 @@ const supportsDemoGeocodingLocation = (location: string) => {
 };
 
 export function getIntegrationStatuses(env: Record<string, string | undefined> = process.env): IntegrationStatus[] {
-  const blsApiKey = env.BLS_API_KEY;
-  const onetApiKey = env.ONET_API_KEY;
-  const careerOneStopApiKey = env.CAREERONESTOP_API_KEY;
-  const mapsProvider = env.MAPS_PROVIDER;
+  const configuredValue = (value: string | undefined) => value?.trim() || undefined;
+  const blsApiKey = configuredValue(env.BLS_API_KEY);
+  const onetApiKey = configuredValue(env.ONET_API_KEY);
+  const careerOneStopApiKey = configuredValue(env.CAREERONESTOP_API_KEY);
+  const mapsProvider = configuredValue(env.MAPS_PROVIDER);
   return [
     { name: "BLS OEWS", configured: Boolean(blsApiKey), configurationStatus: blsApiKey ? "configured" : "missing", dataMode: "demo", source: "BLS OEWS", message: blsApiKey ? "Credentials are configured; this MVP endpoint still serves demo data." : "Uses public wage data; demo mode is safe when credentials are absent." },
     { name: "O*NET", configured: Boolean(onetApiKey), configurationStatus: onetApiKey ? "configured" : "missing", dataMode: "demo", source: "O*NET Web Services", message: onetApiKey ? "Credentials are configured; this MVP endpoint still serves demo data." : "Skill and occupation enrichment is stubbed until runtime configuration is supplied." },

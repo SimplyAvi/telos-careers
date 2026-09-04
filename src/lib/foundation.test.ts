@@ -81,6 +81,11 @@ describe("integration fallback", () => {
     expect(statuses[3]?.source).not.toContain("secret");
   });
 
+  it("treats whitespace-only configuration as missing", () => {
+    const statuses = getIntegrationStatuses({ BLS_API_KEY: " ", ONET_API_KEY: "\t", CAREERONESTOP_API_KEY: "\n", MAPS_PROVIDER: "  " });
+    expect(statuses.every((status) => !status.configured && status.configurationStatus === "missing")).toBe(true);
+  });
+
   it("returns typed demo provider provenance", async () => {
     const labor = await createDemoLaborMarketProvider().getOccupationSnapshot("support", "Chicago");
     const resources = await createDemoWorkforceResourceProvider().searchResources("Chicago");
