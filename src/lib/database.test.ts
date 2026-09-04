@@ -18,21 +18,21 @@ describe("database configuration", () => {
 
   it("selects configured application and test database modes without exposing credentials", () => {
     const config = readDatabaseConfig({
-      DATABASE_URL: "postgresql://user:placeholder@db.example.test/telos?sslmode=require&options=encoded-value#fragment-value",
-      TELOS_TEST_DATABASE_URL: "postgresql://test-user:placeholder@test.example.test/telos_test",
+      DATABASE_URL: "postgresql://REDACTED:REDACTED@example.invalid/telos?sslmode=REDACTED&options=REDACTED#REDACTED",
+      TELOS_TEST_DATABASE_URL: "postgresql://REDACTED:REDACTED@example.invalid/telos_test",
     });
     expect(config.mode).toBe("postgres");
     expect(config.liveValidationConfigured).toBe(true);
-    expect(config.diagnostics.redactedConnectionUrl).toContain("redacted:redacted@db.example.test");
+    expect(config.diagnostics.redactedConnectionUrl).toContain("redacted:redacted@example.invalid");
     expect(config.diagnostics.redactedConnectionUrl).toContain("sslmode=redacted");
     expect(config.diagnostics.redactedConnectionUrl).toContain("options=redacted");
     expect(config.diagnostics.redactedConnectionUrl).toContain("#redacted");
-    expect(config.diagnostics.redactedConnectionUrl).not.toContain("placeholder");
+    expect(config.diagnostics.redactedConnectionUrl).not.toContain("REDACTED");
     expect(redactDatabaseUrl("not-a-url")).toBe("[redacted connection string]");
   });
 
   it("recognizes a test database configuration when no application URL is present", () => {
-    expect(readDatabaseConfig({ TELOS_TEST_DATABASE_URL: "postgresql://test-user:placeholder@test.example.test/telos_test" }).mode).toBe("test-postgres");
+    expect(readDatabaseConfig({ TELOS_TEST_DATABASE_URL: "postgresql://REDACTED:REDACTED@example.invalid/telos_test" }).mode).toBe("test-postgres");
   });
 });
 
@@ -76,6 +76,14 @@ describe("migration runner foundation", () => {
     await expect(runMigrations(adapter, [migration!])).rejects.toThrow("Checksum mismatch for applied migration: 001_initial");
   });
 
+  it("restores dry-run state when a migration transaction fails", async () => {
+    const adapter = new DryRunMigrationAdapter();
+    const first = migration("001_first", 1);
+    const failing = { ...migration("002_failing", 2), sql: "   " };
+    await expect(runMigrations(adapter, [first, failing])).rejects.toThrow("has no SQL");
+    expect(await adapter.getAppliedMigrations()).toEqual([]);
+  });
+
   it("keeps the configured live migration boundary non-operational", async () => {
     await expect(runMigrations(new UnimplementedDatabaseMigrationAdapter())).rejects.toThrow("no SQL was executed");
   });
@@ -89,7 +97,7 @@ describe("repository backend selection", () => {
   });
 
   it("selects the Postgres placeholder and refuses unimplemented writes", () => {
-    const backend = createRepositoryBackend({ DATABASE_URL: "postgresql://user:placeholder@db.example.test/telos" });
+    const backend = createRepositoryBackend({ DATABASE_URL: "postgresql://REDACTED:REDACTED@example.invalid/telos" });
     expect(backend.kind).toBe("postgres");
     expect(backend.persistence).toBe("adapter-not-implemented");
     expect(() => backend.repositories.jobs.save({
