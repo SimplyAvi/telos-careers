@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { demoCandidate, demoJobs } from "@/data/demo";
-import { demoApplications } from "@/data/workflows";
+import { demoApplications, demoPlacement } from "@/data/workflows";
 import { createDemoGeocodingProvider, createDemoLaborMarketProvider, createDemoWorkforceResourceProvider, getIntegrationStatuses } from "@/lib/integrations";
 import { analyzeResume } from "@/lib/resume-intelligence";
 import { advanceApplication, createFollowUps, rsvpToEvent } from "@/lib/workflows";
@@ -62,6 +62,8 @@ describe("CRM and event workflows", () => {
     expect(application?.consentSource).toBe("signed representation agreement");
     expect(application?.consentActor).toBe("cand-demo");
     expect(application?.consentAt).toBe("2026-08-20T14:30:00Z");
+    expect(demoPlacement.startDate >= application!.appliedAt).toBe(true);
+    expect(demoPlacement.startDate >= application!.consentAt!.slice(0, 10)).toBe(true);
   });
 
   it("requires consent before employer submission", () => {
