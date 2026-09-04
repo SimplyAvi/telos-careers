@@ -31,6 +31,7 @@ npm run check
 ```
 
 This runs typecheck, lint, tests, and production build.
+GitHub Actions runs the same check on pull requests and pushes to `main`.
 
 ## Integration roadmap
 

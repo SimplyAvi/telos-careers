@@ -88,7 +88,7 @@ flowchart LR
     Rules -. provider boundary .-> Maps[Maps/geocoding]
 ```
 
-Provider interfaces deliberately return source metadata and safe demo results when environment variables are absent. Expected runtime configuration names are `BLS_API_KEY`, `ONET_API_KEY`, `CAREERONESTOP_API_KEY`, and `MAPS_PROVIDER`; values belong in the deployment secret store, never in the repository.
+Provider interfaces and workforce-resource fixtures expose source metadata; supported demo providers return safe demo results when environment variables are absent, and unsupported demo queries return no result. Expected runtime configuration names are `BLS_API_KEY`, `ONET_API_KEY`, `CAREERONESTOP_API_KEY`, and `MAPS_PROVIDER`; values belong in the deployment secret store, never in the repository.
 
 Legal records are status and terms-summary schemas only. Representation and employer placement templates must be reviewed by counsel before use. Payment records model invoices, guarantee windows, and plans without embedding payment credentials.
 
