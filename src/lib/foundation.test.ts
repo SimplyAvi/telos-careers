@@ -71,14 +71,14 @@ describe("CRM and event workflows", () => {
     expect(() => advanceApplication(application, "submitted")).toThrow("consent");
     expect(() => advanceApplication(application, "interview")).toThrow("sequentially");
     expect(() => advanceApplication(application, "placed", { reason: "prior written approval", actor: "recruiter-1", timestamp: "2026-09-04T12:00:00Z", consentSource: "signed representation agreement" })).toThrow("sequentially");
-    expect(() => advanceApplication(application, "interview", { reason: "prior written approval", actor: "recruiter-1", timestamp: "not-a-date", consentSource: "signed representation agreement" })).toThrow("auditable");
+    expect(() => advanceApplication(application, "interview", { reason: "prior written approval", actor: "recruiter-1", timestamp: "not-a-date", consentSource: "signed representation agreement" })).toThrow("sequentially");
     expect(() => advanceApplication(application, "submitted", { reason: "prior written approval", actor: "recruiter-1", timestamp: "2099-01-01T00:00:00Z", consentSource: "signed representation agreement" }, "2026-09-04T13:00:00Z")).toThrow("auditable");
     expect(() => advanceApplication({ ...application, stage: "consent" }, "submitted")).toThrow("Explicit candidate consent");
     const grantedConsent = { ...application, stage: "consent" as const, consentStatus: "granted" as const, consentSource: "signed representation agreement", consentAt: "2026-09-04T12:00:00Z" };
     expect(() => advanceApplication(grantedConsent, "submitted")).toThrow("Explicit candidate consent");
     expect(() => advanceApplication({ ...grantedConsent, consentActor: "cand-demo", consentAt: "2099-01-01T00:00:00Z" }, "submitted", undefined, "2026-09-04T13:00:00Z")).toThrow("Explicit candidate consent");
     expect(advanceApplication({ ...grantedConsent, consentActor: "cand-demo" }, "submitted", undefined, "2026-09-04T13:00:00Z").stage).toBe("submitted");
-    expect(advanceApplication(application, "submitted", { reason: "prior written approval", actor: "recruiter-1", timestamp: "2026-09-04T12:00:00Z", consentSource: "signed representation agreement" }).authorizedSubmission?.actor).toBe("recruiter-1");
+    expect(advanceApplication(application, "submitted", { reason: "prior written approval", actor: "recruiter-1", timestamp: "2026-09-04T12:00:00Z", consentSource: "signed representation agreement" }, "2026-09-04T13:00:00Z").authorizedSubmission?.actor).toBe("recruiter-1");
   });
 
   it("creates an RSVP and follow-up work item", () => {
