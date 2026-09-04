@@ -81,5 +81,6 @@ describe("integration fallback", () => {
   it("returns no demo location data for unsupported locations", async () => {
     expect(await createDemoWorkforceResourceProvider().searchResources("New York")).toEqual([]);
     expect(await createDemoGeocodingProvider().geocode("New York")).toBeNull();
+    expect(await createDemoGeocodingProvider().geocode("Springfield, IL")).toBeNull();
   });
 });

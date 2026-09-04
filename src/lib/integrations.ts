@@ -19,6 +19,11 @@ const supportsDemoLocation = (location: string) => {
   return normalized.includes("chicago") || normalized === "illinois" || normalized.endsWith(", il");
 };
 
+const supportsDemoGeocodingLocation = (location: string) => {
+  const normalized = location.trim().toLowerCase();
+  return normalized === "chicago" || normalized === "chicago, il";
+};
+
 export function getIntegrationStatuses(env: Record<string, string | undefined> = process.env): IntegrationStatus[] {
   const blsApiKey = env.BLS_API_KEY;
   const onetApiKey = env.ONET_API_KEY;
@@ -41,7 +46,7 @@ export function createDemoWorkforceResourceProvider(): WorkforceResourceProvider
 }
 
 export function createDemoGeocodingProvider(): GeocodingProvider {
-  return { async geocode(location) { return supportsDemoLocation(location) ? { latitude: 41.8781, longitude: -87.6298, provenance: { provider: "Maps demo", dataMode: "demo", retrievedAt: "2026-09-04T00:00:00Z", sourceContext: `Demo coordinates for ${location}` } } : null; } };
+  return { async geocode(location) { return supportsDemoGeocodingLocation(location) ? { latitude: 41.8781, longitude: -87.6298, provenance: { provider: "Maps demo", dataMode: "demo", retrievedAt: "2026-09-04T00:00:00Z", sourceContext: `Demo coordinates for ${location}` } } : null; } };
 }
 
 export const integrationCatalog: IntegrationDefinition[] = [
