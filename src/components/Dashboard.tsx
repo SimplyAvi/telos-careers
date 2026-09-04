@@ -5,9 +5,26 @@ import { rankJobs } from "@/lib/matching";
 import { analyzeResume } from "@/lib/resume-intelligence";
 import { discoverEventsNear, searchResourcesNear, distanceMiles } from "@/lib/discovery";
 import { legalReviewLabel } from "@/lib/billing";
+import { getDatabaseStatus } from "@/lib/database-status";
 import { createFollowUps, pipelineStages, rsvpToEvent, summarizeEventOutcome, summarizePipeline } from "@/lib/workflows";
 
 export async function Dashboard() {
+  const databaseStatus = await getDatabaseStatus();
+  if (databaseStatus.mode !== "demo") {
+    return (
+      <main className="shell">
+        <section className="hero">
+          <div>
+            <p className="eyebrow">Telos Careers persistence boundary</p>
+            <h1>Database configured, live persistence is not enabled yet.</h1>
+            <p>The configured environment is intentionally stopped at the Phase 4 adapter boundary. Demo records are not shown or written in this mode.</p>
+          </div>
+          <div className="heroCard"><span>Database mode</span><strong>{databaseStatus.mode}</strong><small>Live writes: blocked until the PostgreSQL repositories are implemented.</small></div>
+        </section>
+        <section className="card"><h2>Migration readiness</h2><dl><div><dt>Contract</dt><dd>{databaseStatus.migrations.ready ? "ready" : "not ready"}</dd></div><div><dt>Migrations</dt><dd>{databaseStatus.migrations.count}</dd></div><div><dt>Live validation</dt><dd>{databaseStatus.liveValidation.status}</dd></div><div><dt>Persistence</dt><dd>{databaseStatus.persistence}</dd></div></dl><p><small>{databaseStatus.liveValidation.message} The dry-run contract is safe to inspect at <code>/api/database/status</code>.</small></p></section>
+      </main>
+    );
+  }
   const repositories = getDemoRepositories();
   const demoCandidate = repositories.candidates.get("cand-demo")!;
   const demoEmployer = repositories.employers.get("emp-1")!;
@@ -130,6 +147,8 @@ export async function Dashboard() {
       </section>
 
       <section className="card"><h2>Integration health</h2><div className="statusGrid">{statuses.map((status) => <div key={status.name}><strong>{status.name}</strong><span className={status.dataMode}>{status.configurationStatus} / {status.dataMode}</span><small>{status.message}</small></div>)}</div></section>
+
+      <section className="card"><h2>Persistence status</h2><p>{databaseStatus.persistence === "demo-in-memory" ? "Demo persistence is active for this environment." : "A database URL is configured, but the PostgreSQL repository adapter is not implemented yet."}</p><div className="statusGrid databaseStatus"><div><strong>Database mode</strong><span className={databaseStatus.mode === "demo" ? "demo" : "live"}>{databaseStatus.mode}</span><small>{databaseStatus.databaseUrlConfigured ? "DATABASE_URL is configured." : "No application database URL is configured."}</small></div><div><strong>Migration contract</strong><span className={databaseStatus.migrations.ready ? "live" : "demo"}>{databaseStatus.migrations.ready ? "ready" : "not ready"}</span><small>{databaseStatus.migrations.count} migration(s), dry-run validated.</small></div><div><strong>Live validation</strong><span className={databaseStatus.liveValidation.configured ? "live" : "demo"}>{databaseStatus.liveValidation.status}</span><small>{databaseStatus.liveValidation.message}</small></div><div><strong>Writes</strong><span className={databaseStatus.livePersistenceReady ? "live" : "demo"}>{databaseStatus.livePersistenceReady ? "live" : "demo only"}</span><small>Configured live writes remain blocked until the adapter is implemented.</small></div></div></section>
 
       <section className="card"><h2>Integration roadmap and license watch</h2><div className="integrations">{integrationCatalog.map((integration) => <article key={integration.name}><h3>{integration.name}</h3><p>{integration.purpose}</p><small>{integration.licenseOrTerms}</small></article>)}</div></section>
     </main>

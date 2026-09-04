@@ -1,3 +1,5 @@
+-- telos:migration id=001_initial
+-- telos:contract database=postgresql min_postgres=15 postgis=3
 -- Telos Careers persistence contract.
 -- PostgreSQL 15+ with PostGIS 3+ is the intended deployment target.
 -- The application currently uses the TypeScript repository seam and never

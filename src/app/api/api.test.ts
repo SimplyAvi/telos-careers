@@ -4,9 +4,24 @@ import { GET as resourcesGET, POST as resourcesPOST } from "@/app/api/resources-
 import { GET as crmGET, POST as crmPOST } from "@/app/api/crm-pipeline/route";
 import { POST as matchResumePOST } from "@/app/api/match-resume/route";
 import { POST as resumePOST } from "@/app/api/resume-analysis/route";
+import { GET as databaseStatusGET } from "@/app/api/database/status/route";
+import { readDatabaseConfig } from "@/lib/database-config";
 import { getDemoRepositories, resetDemoRepositories } from "@/lib/demo-store";
 
 describe("MVP API contracts", () => {
+  it("exposes safe database readiness and migration diagnostics", async () => {
+    const response = await databaseStatusGET();
+    const body = await response.json();
+    const config = readDatabaseConfig();
+    expect(response.status).toBe(200);
+    expect(body.mode).toBe(config.mode);
+    expect(body.persistence).toBe(config.mode === "demo" ? "demo-in-memory" : "configured-database-adapter-pending");
+    expect(body.livePersistenceReady).toBe(false);
+    expect(body.migrations).toMatchObject({ ready: true, count: 1, execution: "dry-run" });
+    expect(body.migrations.checksums[0].checksum).toMatch(/^[a-f0-9]{64}$/);
+    expect(body.connection.redactedConnectionUrl).toBe(config.diagnostics.redactedConnectionUrl);
+  });
+
   it("returns a selected match through the route handler", async () => {
     const response = matchesGET(new Request("http://localhost/api/matches?jobId=job-1"));
     const body = await response.json();
