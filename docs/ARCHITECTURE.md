@@ -2,8 +2,7 @@
 
 ## System shape
 
-Telos Careers starts as a modular monolith.
-The modules are separated by data model and application boundary, but they can live in one deployable application until scale requires service extraction.
+Telos Careers starts as a modular monolith. The modules are separated by data model and application boundary, but they can live in one deployable application until scale requires service extraction.
 
 ## Core modules
 
@@ -60,9 +59,7 @@ sequenceDiagram
 
 ## Matching model
 
-The matching engine combines explainable rules with semantic matching.
-Rules support trust and auditability.
-Semantic matching supports transferable skills and non-obvious career moves.
+The matching engine currently uses explainable rules for trust and auditability. Semantic matching for transferable skills and non-obvious career moves is a planned extension. The starter analyzer uses explicit whole-term matching and narrow negation rules; punctuation-heavy skill syntax is supported for common forms such as C++, C#, .NET, and Node.js, while uncommon syntax remains a development-gap candidate for review.
 
 ## Data sources
 
@@ -71,6 +68,72 @@ Semantic matching supports transferable skills and non-obvious career moves.
 - CareerOneStop for workforce centers and training resources.
 - Employer job orders and approved job feeds.
 - Event sources such as workforce calendars and public career events, only where terms permit.
+
+## MVP implementation boundaries
+
+The first deployable surface is a Next.js modular monolith. Typed records live in `src/types/domain.ts`; pure matching, resume analysis, and workflow rules live in `src/lib/`. Demo fixtures in `src/data/` make the UI and API usable without credentials. API route handlers expose outputs at `/api/matches`, `/api/resume-analysis`, `/api/resources-events`, `/api/crm-pipeline`, `/api/market-intelligence`, and `/api/integrations/status`.
+
+```mermaid
+flowchart LR
+    UI[Dashboard] --> API[Route handlers]
+    API --> Domain[Typed domain models]
+    Domain --> Rules[Matching, resume, CRM and event rules]
+    Rules --> Demo[Demo fixtures]
+    Rules -. future adapter .-> BLS[BLS/OEWS]
+    Rules -. future adapter .-> ONET[O*NET]
+    Rules -. future adapter .-> COS[CareerOneStop]
+    Rules -. provider boundary .-> Maps[Maps/geocoding]
+```
+
+Provider interfaces and workforce-resource fixtures expose source metadata; supported demo providers return safe demo results when environment variables are absent, and unsupported demo queries return no result. Expected runtime configuration names are `BLS_API_KEY`, `ONET_API_KEY`, `CAREERONESTOP_API_KEY`, `MAPS_PROVIDER`, `PAYMENTS_PROVIDER`, and `SCHEDULING_PROVIDER`; values belong in the deployment secret store, never in the repository.
+
+## Persistence application boundary
+
+The domain types are intentionally persistence-ready without coupling the MVP to a database. `PersistenceMetadata` and `Persisted<T>` define the fields a database mapper owns, while `Repository<T>` in `src/lib/repositories.ts` is the storage seam. `InMemoryRepository` validates stable IDs, and `getDemoRepositories()` in `src/lib/demo-store.ts` provides process-scoped local API state seeded by `src/data/seed.ts`. A production adapter can implement the same interface for PostgreSQL without changing route handlers or pure rules. The complete table and index contract is in `db/migrations/001_initial.sql`; setup guidance is in `db/README.md`.
+
+```mermaid
+flowchart TD
+    R[Route handler] --> S[Domain service]
+    S --> Repo[Repository interface]
+    Repo --> Demo[Process-scoped demo repository]
+    Repo -. production adapter .-> DB[(PostgreSQL + PostGIS)]
+    S --> Provider[Typed provider boundary]
+    Provider --> Fallback[Safe demo fallback + provenance]
+    S --> Audit[Consent, status, and outcome evidence]
+```
+
+The route layer validates POST payloads with Zod contracts, validates GET query parameters at each route boundary, calls domain services, and returns structured records with `dataMode` and source metadata. It does not expose provider credentials or claim that a configured placeholder is live. Demo POST routes mutate the process-scoped in-memory repository so a local GET can observe the result; the store remains intentionally replaceable by a durable adapter.
+
+## MVP API surface
+
+| Route | Behavior | Guardrail |
+| --- | --- | --- |
+| `/api/matches` | Rank a candidate against all jobs or `jobId` | Explainable rules and demo source |
+| `/api/resume-analysis` | Analyze submitted text against a selected job | Truthful rewrite guidance, no accuracy claim |
+| `/api/resources-events` | Radius-filter resources and events by location | Geocoder/provider fallback and bounded radius |
+| `/api/resources-events` `POST` | Record RSVP or create follow-up work items | Validated event actions, demo repository response |
+| `/api/crm-pipeline` | Return pipeline, agreements, placements, and payment status | Consent-gated transitions |
+| `/api/crm-pipeline` `POST` | Evaluate a pipeline transition | Narrow authorized `review` to `submitted` exception |
+| `/api/market-intelligence` | Return labor, occupation skills, and training fixtures | BLS/O*NET/CareerOneStop provenance |
+| `/api/integrations/status` | Report configuration and capability status | Configured does not imply live |
+
+## Workflow boundaries
+
+- Candidate submission requires explicit consent status, source, actor, and timestamp. The only authorized skipped transition is `review` to `submitted`, and its audit timestamp must be valid and no later than the transition timestamp.
+- Event workflow records RSVP, check-in-ready attendee tags, follow-up work items, employer leads, candidate referrals, and measurable interview or placement outcomes.
+- Recruiter workflow summarizes each application stage and its next action. Interview, offer, placement, invoice, and payment-plan records remain separate so each can later be audited and persisted independently.
+- Legal records are status and terms-summary schemas, not enforceable documents. Representation and employer placement agreements carry `attorneyReviewRequired` and review notes. Fee terms include payer, percentage or flat basis, currency, and guarantee period.
+- Payment-plan schedules preserve exact cent amounts on each installment; monthly due dates retain the preferred day and clamp to the target month’s last day when needed, so January 31 becomes February 28 or 29 and then March 31.
+- Geolocation uses a provider-neutral `GeoPoint` and haversine radius search. OSM-compatible, Mapbox, and Google-style providers fit behind `MapsProvider`; no paid SDK is bundled.
+
+## Build order and licensing posture
+
+1. Replace the process-scoped demo store with a PostgreSQL adapter, migrations, authentication, tenant isolation, and append-only audit logging.
+2. Add provider adapters one at a time with contract tests, rate limits, attribution, freshness fields, and terms review.
+3. Add document extraction and semantic search behind isolated interfaces only after data retention and consent policy are approved.
+4. Add scheduling, payment, and legal-document vendors behind the same boundary pattern.
+
+Runtime dependencies remain limited to the existing permissive/open ecosystem. External services are integration boundaries rather than bundled SDKs. PostGIS, pgvector, Apache Tika, and payment/map vendors require a deployment-specific license and terms review before adoption; no new copyleft or source-available runtime dependency is introduced by this MVP.
 
 ## Security notes
 

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { demoJobs } from "@/data/demo";
+import { getDemoRepositories } from "@/lib/demo-store";
 import { rankJobs } from "@/lib/matching";
 
 const requestSchema = z.object({
@@ -22,14 +22,14 @@ const requestSchema = z.object({
 });
 
 export async function POST(request: Request) {
-  const payload: unknown = await request.json();
+  const payload: unknown = await request.json().catch(() => null);
   const parsed = requestSchema.safeParse(payload);
 
   if (!parsed.success) {
     return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
   }
 
-  const matches = rankJobs({ id: "api-candidate", ...parsed.data }, demoJobs);
+  const matches = rankJobs({ id: "api-candidate", ...parsed.data }, getDemoRepositories().jobs.list());
 
-  return NextResponse.json({ matches });
+  return NextResponse.json({ matches, source: "rules-based-demo", dataMode: "demo", disclaimer: "Scores are explainable heuristics, not a guarantee of job fit or hiring outcome." });
 }

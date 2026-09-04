@@ -6,6 +6,102 @@ export interface IntegrationDefinition {
   launchUse: string;
 }
 
+import type { AvailabilitySlot, IntegrationStatus, Invoice, TrainingProgram, WorkforceResource } from "@/types/domain";
+import { demoTrainingProgram } from "@/data/seed";
+import { demoResources } from "@/data/demo";
+import type { ProviderProvenance } from "@/types/domain";
+
+export interface LaborMarketProvider { getOccupationSnapshot(occupation: string, location: string): Promise<{ source: string; wageMedian: number; outlook: string; provenance: ProviderProvenance } | null>; }
+export interface WorkforceResourceProvider { searchResources(location: string): Promise<WorkforceResource[]>; }
+export interface GeocodingProvider { geocode(location: string): Promise<{ latitude: number; longitude: number; provenance: ProviderProvenance } | null>; }
+export type BLSOEWSProvider = LaborMarketProvider;
+export interface ONETProvider { getOccupationSkills(occupation: string): Promise<{ occupation: string; skills: string[]; provenance: ProviderProvenance } | null>; }
+export type CareerOneStopProvider = WorkforceResourceProvider & { searchTraining(location: string): Promise<TrainingProgram[]> };
+export type MapsProvider = GeocodingProvider;
+export interface PaymentProvider { createInvoice(invoice: Invoice): Promise<{ externalId: string; status: Invoice["status"]; provenance: ProviderProvenance }>; }
+export interface SchedulingProvider { listAvailability(applicationId: string): Promise<{ applicationId: string; slots: AvailabilitySlot[]; provenance: ProviderProvenance }>; }
+
+export interface IntegrationEnvironment {
+  BLS_API_KEY?: string;
+  ONET_API_KEY?: string;
+  CAREERONESTOP_API_KEY?: string;
+  MAPS_PROVIDER?: string;
+  PAYMENTS_PROVIDER?: string;
+  SCHEDULING_PROVIDER?: string;
+}
+
+const supportsDemoResourceLocation = (location: string) => {
+  const normalized = location.trim().toLowerCase();
+  return normalized === "chicago" || normalized === "chicago, il" || normalized === "illinois";
+};
+
+const supportsDemoGeocodingLocation = (location: string) => {
+  const normalized = location.trim().toLowerCase();
+  return normalized === "chicago" || normalized === "chicago, il";
+};
+
+export function getIntegrationStatuses(env: Record<string, string | undefined> = process.env): IntegrationStatus[] {
+  const configuredValue = (value: string | undefined) => value?.trim() || undefined;
+  const blsApiKey = configuredValue(env.BLS_API_KEY);
+  const onetApiKey = configuredValue(env.ONET_API_KEY);
+  const careerOneStopApiKey = configuredValue(env.CAREERONESTOP_API_KEY);
+  const mapsProvider = configuredValue(env.MAPS_PROVIDER);
+  const paymentsProvider = configuredValue(env.PAYMENTS_PROVIDER);
+  const schedulingProvider = configuredValue(env.SCHEDULING_PROVIDER);
+  return [
+    { name: "BLS OEWS", configured: Boolean(blsApiKey), configurationStatus: blsApiKey ? "configured" : "missing", dataMode: "demo", source: "BLS OEWS", capabilities: ["regional wages", "occupation outlook"], message: blsApiKey ? "Credentials are configured; this MVP endpoint still serves demo data." : "Uses public wage data; demo mode is safe when credentials are absent." },
+    { name: "O*NET", configured: Boolean(onetApiKey), configurationStatus: onetApiKey ? "configured" : "missing", dataMode: "demo", source: "O*NET Web Services", capabilities: ["skill normalization", "occupation enrichment"], message: onetApiKey ? "Credentials are configured; this MVP endpoint still serves demo data." : "Skill and occupation enrichment is stubbed until runtime configuration is supplied." },
+    { name: "CareerOneStop", configured: Boolean(careerOneStopApiKey), configurationStatus: careerOneStopApiKey ? "configured" : "missing", dataMode: "demo", source: "CareerOneStop", capabilities: ["workforce centers", "training programs"], message: careerOneStopApiKey ? "Credentials are configured; this MVP endpoint still serves demo data." : "Resource and training search returns demo data without an API key." },
+    { name: "Maps", configured: Boolean(mapsProvider), configurationStatus: mapsProvider ? "configured" : "missing", dataMode: "demo", source: mapsProvider ? "Maps provider" : "OpenStreetMap-compatible boundary", capabilities: ["geocoding", "radius search"], message: mapsProvider ? "A provider is configured; this MVP endpoint still serves demo data." : "No paid map provider is required for the MVP." },
+    { name: "Payments", configured: Boolean(paymentsProvider), configurationStatus: paymentsProvider ? "configured" : "missing", dataMode: "demo", source: paymentsProvider ? "Payment provider" : "Provider-neutral billing boundary", capabilities: ["invoices", "payment plans"], message: paymentsProvider ? "A provider is configured; this MVP endpoint still serves demo data." : "Invoices and payment plans remain demo records until a processor is approved." },
+    { name: "Scheduling", configured: Boolean(schedulingProvider), configurationStatus: schedulingProvider ? "configured" : "missing", dataMode: "demo", source: schedulingProvider ? "Scheduling provider" : "Provider-neutral scheduling boundary", capabilities: ["availability", "interview coordination"], message: schedulingProvider ? "A provider is configured; this MVP endpoint still serves demo data." : "Interview records are demo data until a scheduling provider is approved." },
+  ];
+}
+
+export function createDemoLaborMarketProvider(): LaborMarketProvider {
+  return { async getOccupationSnapshot(occupation, location) {
+    const supportedOccupation = ["support", "it support specialist", "help desk analyst"].includes(occupation.trim().toLowerCase());
+    return supportedOccupation && supportsDemoResourceLocation(location)
+      ? { source: `demo BLS/O*NET snapshot for ${occupation} in ${location}`, wageMedian: 62000, outlook: "Review live source before making a decision", provenance: { provider: "BLS/O*NET demo", dataMode: "demo", retrievedAt: "2026-09-04T00:00:00Z", sourceContext: `Demo snapshot for ${location}` } }
+      : null;
+  } };
+}
+
+export function createDemoWorkforceResourceProvider(): WorkforceResourceProvider {
+  return { async searchResources(location) {
+    const normalized = location.trim().toLowerCase();
+    if (!supportsDemoResourceLocation(location)) return [];
+    if (normalized === "illinois") return demoResources.filter((resource) => resource.location.trim().toLowerCase() === "illinois");
+    return demoResources;
+  } };
+}
+
+export function createDemoGeocodingProvider(): GeocodingProvider {
+  return { async geocode(location) { return supportsDemoGeocodingLocation(location) ? { latitude: 41.8781, longitude: -87.6298, provenance: { provider: "Maps demo", dataMode: "demo", retrievedAt: "2026-09-04T00:00:00Z", sourceContext: `Demo coordinates for ${location}` } } : null; } };
+}
+
+export function createDemoONETProvider(): ONETProvider {
+  return { async getOccupationSkills(occupation) {
+    if (!occupation.trim() || !["it support specialist", "help desk analyst", "support"].includes(occupation.trim().toLowerCase())) return null;
+    return { occupation, skills: ["troubleshooting", "customer support", "ticketing", "communication"], provenance: { provider: "O*NET demo", dataMode: "demo", retrievedAt: "2026-09-04T00:00:00Z", sourceContext: `Demo occupation skills for ${occupation}` } };
+  } };
+}
+
+export function createDemoCareerOneStopProvider(): CareerOneStopProvider {
+  const resourceProvider = createDemoWorkforceResourceProvider();
+  return { searchResources: resourceProvider.searchResources, async searchTraining(location) {
+    return supportsDemoResourceLocation(location) ? [demoTrainingProgram] : [];
+  } };
+}
+
+export function createDemoPaymentProvider(): PaymentProvider {
+  return { async createInvoice(invoice) { return { externalId: `demo-${invoice.id}`, status: invoice.status, provenance: { provider: "Payments demo", dataMode: "demo", retrievedAt: "2026-09-04T00:00:00Z", sourceContext: `Demo invoice for ${invoice.placementId}` } }; } };
+}
+
+export function createDemoSchedulingProvider(): SchedulingProvider {
+  return { async listAvailability(applicationId) { return { applicationId, slots: [{ id: "slot-demo-1", startsAt: "2026-09-10T15:00:00Z", endsAt: "2026-09-10T15:30:00Z", timezone: "America/Chicago" }], provenance: { provider: "Scheduling demo", dataMode: "demo", retrievedAt: "2026-09-04T00:00:00Z", sourceContext: `Demo availability for ${applicationId}` } }; } };
+}
+
 export const integrationCatalog: IntegrationDefinition[] = [
   {
     name: "BLS OEWS API",
@@ -55,5 +151,12 @@ export const integrationCatalog: IntegrationDefinition[] = [
     source: "https://stripe.com/",
     licenseOrTerms: "Commercial API terms.",
     launchUse: "Collect candidate service payments and employer placement invoices.",
+  },
+  {
+    name: "Scheduling provider boundary",
+    purpose: "Interview availability and follow-up coordination without binding the MVP to a vendor.",
+    source: "Provider-neutral interface",
+    licenseOrTerms: "Vendor terms and data retention require review before connection.",
+    launchUse: "Offer recruiter and employer interview slots from a controlled adapter.",
   },
 ];

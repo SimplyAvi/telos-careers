@@ -1,0 +1,117 @@
+import { describe, expect, it } from "vitest";
+import { GET as matchesGET } from "@/app/api/matches/route";
+import { GET as resourcesGET, POST as resourcesPOST } from "@/app/api/resources-events/route";
+import { GET as crmGET, POST as crmPOST } from "@/app/api/crm-pipeline/route";
+import { POST as matchResumePOST } from "@/app/api/match-resume/route";
+import { POST as resumePOST } from "@/app/api/resume-analysis/route";
+import { getDemoRepositories, resetDemoRepositories } from "@/lib/demo-store";
+
+describe("MVP API contracts", () => {
+  it("returns a selected match through the route handler", async () => {
+    const response = matchesGET(new Request("http://localhost/api/matches?jobId=job-1"));
+    const body = await response.json();
+    expect(response.status).toBe(200);
+    expect(body.matches).toHaveLength(1);
+    expect(body.matches[0].job.id).toBe("job-1");
+    expect(body.dataMode).toBe("demo");
+  });
+
+  it("rejects an explicitly unknown match job", async () => {
+    const response = matchesGET(new Request("http://localhost/api/matches?jobId=missing-job"));
+    expect(response.status).toBe(404);
+    expect((await response.json()).error).toBe("job not found");
+  });
+
+  it("validates resume input and returns truthful analysis metadata", async () => {
+    const invalid = await resumePOST(new Request("http://localhost/api/resume-analysis", { method: "POST", body: JSON.stringify({ text: " " }) }));
+    expect(invalid.status).toBe(400);
+    const valid = await resumePOST(new Request("http://localhost/api/resume-analysis", { method: "POST", body: JSON.stringify({ text: "Supported Windows users and ticketing workflows." }) }));
+    const body = await valid.json();
+    expect(valid.status).toBe(200);
+    expect(body.analysis.strengths).toContain("windows");
+    expect(body.disclaimer).toContain("not a guarantee");
+  });
+
+  it("returns a validation response for malformed resume JSON", async () => {
+    const response = await matchResumePOST(new Request("http://localhost/api/match-resume", { method: "POST", body: "{" }));
+    expect(response.status).toBe(400);
+  });
+
+  it("uses repository jobs for resume matching", async () => {
+    resetDemoRepositories();
+    const repositories = getDemoRepositories();
+    repositories.jobs.save({
+      ...repositories.jobs.get("job-1")!,
+      id: "job-repository-test",
+      title: "Repository-Sourced Support Role",
+    });
+    const response = await matchResumePOST(new Request("http://localhost/api/match-resume", {
+      method: "POST",
+      body: JSON.stringify({
+        location: "Chicago, IL",
+        targetTitle: "Support Role",
+        careerStage: "career-switcher",
+        workModes: ["hybrid"],
+        skills: ["troubleshooting"],
+        salaryTarget: 55000,
+      }),
+    }));
+    expect(response.status).toBe(200);
+    expect((await response.json()).matches.some((match: { job: { id: string } }) => match.job.id === "job-repository-test")).toBe(true);
+  });
+
+  it("rejects an explicitly unknown resume job instead of using the demo default", async () => {
+    const response = await resumePOST(new Request("http://localhost/api/resume-analysis", {
+      method: "POST",
+      body: JSON.stringify({ text: "Supported Windows users.", jobId: "missing-job" }),
+    }));
+    expect(response.status).toBe(404);
+    expect((await response.json()).error).toBe("job not found");
+  });
+
+  it("returns filtered resources and records an event RSVP", async () => {
+    const response = await resourcesGET(new Request("http://localhost/api/resources-events?location=Chicago&radiusMiles=25"));
+    const body = await response.json();
+    expect(response.status).toBe(200);
+    expect(body.resources.every((resource: { location: string }) => resource.location === "Chicago, IL")).toBe(true);
+    const rsvpResponse = await resourcesPOST(new Request("http://localhost/api/resources-events", { method: "POST", body: JSON.stringify({ action: "rsvp", eventId: "event-1", candidateId: "cand-demo" }) }));
+    expect(rsvpResponse.status).toBe(201);
+    expect((await rsvpResponse.json()).rsvp.status).toBe("going");
+    const afterMutation = await resourcesGET(new Request("http://localhost/api/resources-events?location=Chicago&radiusMiles=25"));
+    expect((await afterMutation.json()).rsvps).toEqual(expect.arrayContaining([expect.objectContaining({ eventId: "event-1", candidateId: "cand-demo", status: "going" })]));
+  });
+
+  it("rejects follow-ups for unknown contacts", async () => {
+    const response = await resourcesPOST(new Request("http://localhost/api/resources-events", {
+      method: "POST",
+      body: JSON.stringify({ action: "follow-up", eventId: "event-1", dueAt: "2026-09-20T15:00:00Z", contacts: [{ contactId: "missing-contact", contactType: "candidate" }] }),
+    }));
+    expect(response.status).toBe(404);
+    expect((await response.json()).error).toBe("candidate not found");
+  });
+
+  it("rejects RSVP requests for unknown candidates and events", async () => {
+    const unknownCandidate = await resourcesPOST(new Request("http://localhost/api/resources-events", {
+      method: "POST",
+      body: JSON.stringify({ action: "rsvp", eventId: "event-1", candidateId: "missing-candidate" }),
+    }));
+    expect(unknownCandidate.status).toBe(404);
+    expect((await unknownCandidate.json()).error).toBe("candidate not found");
+
+    const unknownEvent = await resourcesPOST(new Request("http://localhost/api/resources-events", {
+      method: "POST",
+      body: JSON.stringify({ action: "rsvp", eventId: "missing-event", candidateId: "cand-demo" }),
+    }));
+    expect(unknownEvent.status).toBe(404);
+    expect((await unknownEvent.json()).error).toBe("event not found");
+  });
+
+  it("exposes CRM summary and rejects an unsafe transition", async () => {
+    const summaryResponse = crmGET();
+    const summary = await summaryResponse.json();
+    expect(summary.summary.counts.placed).toBe(1);
+    const transitionResponse = await crmPOST(new Request("http://localhost/api/crm-pipeline", { method: "POST", body: JSON.stringify({ applicationId: "app-2", nextStage: "submitted" }) }));
+    expect(transitionResponse.status).toBe(422);
+    expect((await transitionResponse.json()).error).toContain("Explicit candidate consent");
+  });
+});

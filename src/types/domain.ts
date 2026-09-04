@@ -18,6 +18,39 @@ export type ResourceType =
   | "recruiter"
   | "event";
 
+export type RecordStatus = "draft" | "active" | "paused" | "archived";
+export type PipelineStage = "new" | "review" | "consent" | "submitted" | "interview" | "offer" | "placed" | "closed";
+export type PaymentStatus = "not-billed" | "pending" | "paid" | "overdue" | "waived";
+export type AgreementStatus = "not-started" | "sent" | "under-review" | "signed" | "expired";
+export type ProviderDataMode = "demo" | "live";
+
+export interface GeoPoint {
+  latitude: number;
+  longitude: number;
+}
+
+export interface PersistenceMetadata {
+  createdAt: string;
+  updatedAt: string;
+  version: number;
+}
+
+export type Persisted<T extends { id: string }> = T & PersistenceMetadata;
+
+export interface ProviderProvenance {
+  provider: string;
+  dataMode: ProviderDataMode;
+  retrievedAt: string;
+  sourceContext: string;
+}
+
+export interface AuthorizedSubmission {
+  reason: string;
+  actor: string;
+  timestamp: string;
+  consentSource: string;
+}
+
 export interface CandidateProfile {
   id: string;
   name: string;
@@ -27,7 +60,64 @@ export interface CandidateProfile {
   workModes: WorkMode[];
   skills: string[];
   salaryTarget: number;
+  email?: string;
+  resumeId?: string;
+  consentStatus?: "requested" | "granted" | "declined" | "expired";
 }
+
+export interface Resume {
+  id: string;
+  candidateId: string;
+  fileName: string;
+  text: string;
+  skills: string[];
+  titles: string[];
+  updatedAt: string;
+  source: "upload" | "profile-import" | "demo";
+}
+
+export interface Employer { id: string; name: string; industry: string; location: string; contactName: string; status: RecordStatus; }
+export interface Recruiter { id: string; name: string; email: string; agencyId: string; active: boolean; }
+export interface Agency { id: string; name: string; recruiters: string[]; placementFeePercent: number; }
+export interface JobOrder { id: string; employerId: string; title: string; openings: number; status: RecordStatus; feeTermsId?: string; requiredSkills?: string[]; salaryMin?: number; salaryMax?: number; workMode?: WorkMode; }
+export interface Application { id: string; candidateId: string; jobId: string; stage: PipelineStage; appliedAt: string; ownerId: string; notes: string[]; consentStatus?: "requested" | "granted" | "declined" | "expired"; consentSource?: string; consentActor?: string; consentAt?: string; authorizedSubmission?: AuthorizedSubmission; }
+export interface Submission { id: string; applicationId: string; employerId: string; consentAt?: string; submittedAt?: string; status: "pending-consent" | "submitted" | "rejected"; reason?: string; }
+export interface Interview { id: string; applicationId: string; eventId?: string; scheduledAt: string; format: "phone" | "video" | "onsite"; status: "scheduled" | "completed" | "cancelled"; }
+export interface Placement { id: string; applicationId: string; eventId?: string; startDate: string; salary: number; feeAmount: number; guaranteeDays: number; status: "active" | "ended"; }
+export interface FeeTerms { id: string; basis: "salary-percent" | "flat-fee"; percent?: number; flatAmount?: number; currency: "USD"; guaranteeDays: number; payer: "employer" | "candidate"; attorneyReviewRequired: boolean; }
+export interface Invoice { id: string; placementId: string; amount: number; currency?: "USD"; issuedAt?: string; dueDate: string; status: PaymentStatus; feeTermsId?: string; }
+export interface Agreement { id: string; kind: "representation" | "employer-placement"; partyId: string; status: AgreementStatus; attorneyReviewRequired: boolean; termsSummary: string; reviewNotes?: string[]; }
+export interface PaymentPlanInstallment { id: string; paymentPlanId: string; installmentNumber: number; amount: number; dueDate: string; status: PaymentStatus; }
+export interface PaymentPlan { id: string; invoiceId: string; installments: number; installmentAmount?: number; installmentAmounts?: number[]; installmentSchedule: PaymentPlanInstallment[]; nextDueDate: string; status: PaymentStatus; }
+
+export interface CareerEvent { id: string; name: string; host: string; startsAt: string; location: string; latitude: number; longitude: number; tags: string[]; capacity: number; registrationUrl?: string; }
+export interface RSVP { id: string; eventId: string; candidateId: string; status: "going" | "waitlisted" | "cancelled"; checkedIn: boolean; }
+export interface EventFollowUp { id: string; eventId: string; contactId: string; contactType: "candidate" | "employer"; dueAt: string; channel: "call" | "email" | "message"; status: "open" | "done"; }
+export interface EventAttendee { id: string; eventId: string; contactId: string; contactType: "candidate" | "employer"; tags: string[]; checkedIn: boolean; notes?: string[]; }
+export interface EventOutcome { eventId: string; attendeeCount: number; employerLeads: number; candidateReferrals: number; interviewsScheduled: number; placementsAttributed: number; }
+export interface TrainingProgram {
+  id: string;
+  name: string;
+  provider: string;
+  credential: string;
+  duration: string;
+  cost?: number;
+  mode: "online" | "in-person" | "hybrid";
+  location: string;
+  eligibilityTags: string[];
+  occupations: string[];
+  funding: string[];
+  url: string;
+  provenance: ProviderProvenance;
+  dataMode: ProviderDataMode;
+}
+export interface IntegrationStatus { name: string; configured: boolean; configurationStatus: "configured" | "missing"; dataMode: ProviderDataMode; source: string; message: string; capabilities: string[]; }
+
+export interface ResourceSearchRequest { location: string; radiusMiles: number; resourceTypes?: ResourceType[]; tag?: string; }
+export interface ResourceSearchResult { request: ResourceSearchRequest; center: GeoPoint | null; resources: WorkforceResource[]; dataMode: ProviderDataMode; source: string; message: string; }
+export interface EventDiscoveryResult { location: string; radiusMiles: number; center: GeoPoint | null; events: CareerEvent[]; dataMode: ProviderDataMode; source: string; }
+export interface PipelineSummary { counts: Record<PipelineStage, number>; total: number; active: number; nextActions: Array<{ applicationId: string; stage: PipelineStage; action: string }>; }
+export interface AvailabilitySlot { id: string; startsAt: string; endsAt: string; timezone: string; }
 
 export interface JobPosting {
   id: string;
@@ -52,6 +142,7 @@ export interface WorkforceResource {
   longitude: number;
   tags: string[];
   url: string;
+  provenance: ProviderProvenance;
 }
 
 export interface MatchResult {

@@ -7,12 +7,13 @@ Telos Careers is a career-navigation, resume-intelligence, local workforce-resou
 - Candidate profile demo.
 - Resume-to-job matching logic.
 - Explainable job-fit scoring.
-- Local workforce resource data model.
-- Networking and event workflow model.
-- Recruiting CRM and placement workflow model.
+- Transparent rules-based resume analysis for skills, gaps, and rewrite guidance.
+- Local workforce resources and event RSVP/follow-up workflow logic.
+- Recruiting CRM pipeline, consent, placement, invoice, and payment-status models.
+- Typed provider boundaries with safe demo fallbacks and provenance metadata.
 - Integration catalog with license cautions.
-- API route for resume/job matching experiments.
-- Tests for the matching engine.
+- API routes for matches, resume analysis, resources/events, CRM pipeline, market intelligence, and integration status.
+- Behavior tests for matching, resume analysis, workflows, and integration fallbacks.
 
 ## Development
 
@@ -30,6 +31,7 @@ npm run check
 ```
 
 This runs typecheck, lint, tests, and production build.
+GitHub Actions runs the same check on pull requests and pushes to `main`.
 
 ## Integration roadmap
 

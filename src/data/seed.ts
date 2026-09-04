@@ -1,0 +1,85 @@
+import { demoCandidate, demoJobs, demoResources } from "@/data/demo";
+import { demoApplications, demoEvents, demoInvoice, demoPlacement, demoEmployer, demoRecruiter } from "@/data/workflows";
+import { createRepositories, type DemoRepositories } from "@/lib/repositories";
+import { createFollowUps, rsvpToEvent } from "@/lib/workflows";
+import { createPaymentPlan } from "@/lib/billing";
+import type { Agency, Agreement, EventAttendee, FeeTerms, JobOrder, PaymentPlan, Resume, Submission, TrainingProgram } from "@/types/domain";
+
+export const demoResume: Resume = {
+  id: "resume-demo",
+  candidateId: demoCandidate.id,
+  fileName: "jordan-candidate-resume.txt",
+  text: demoCandidate.skills.join("; "),
+  skills: [],
+  titles: [demoCandidate.targetTitle],
+  updatedAt: "2026-09-04T00:00:00Z",
+  source: "demo",
+};
+
+export const demoAgency: Agency = { id: "agency-1", name: "Telos Careers Recruiting", recruiters: [demoRecruiter.id], placementFeePercent: 15 };
+export const demoJobOrder: JobOrder = {
+  id: "order-1", employerId: demoEmployer.id, title: "IT Support Specialist", openings: 1, status: "active",
+  feeTermsId: "fee-1", requiredSkills: demoJobs[0]?.requiredSkills, salaryMin: 52000, salaryMax: 68000, workMode: "hybrid",
+};
+export const demoSubmission: Submission = {
+  id: "submission-1", applicationId: "app-1", employerId: demoEmployer.id, consentAt: "2026-08-20T14:30:00Z",
+  submittedAt: "2026-08-20T15:00:00Z", status: "submitted",
+};
+export const demoInterview = { id: "interview-1", applicationId: "app-1", scheduledAt: "2026-08-22T16:00:00Z", format: "video" as const, status: "completed" as const };
+export const demoFeeTerms: FeeTerms = { id: "fee-1", basis: "salary-percent", percent: 15, currency: "USD", guaranteeDays: 90, payer: "employer", attorneyReviewRequired: true };
+export const demoRepresentationAgreement: Agreement = {
+  id: "agreement-representation-1", kind: "representation", partyId: demoCandidate.id, status: "signed",
+  attorneyReviewRequired: true, termsSummary: "Demo status only: candidate representation consent is recorded for employer submissions.",
+  reviewNotes: ["Replace with counsel-approved template before production use."],
+};
+export const demoEmployerAgreement: Agreement = {
+  id: "agreement-employer-1", kind: "employer-placement", partyId: demoEmployer.id, status: "under-review",
+  attorneyReviewRequired: true, termsSummary: "Demo fee and guarantee summary; not enforceable legal language.",
+  reviewNotes: ["Counsel must approve fee, guarantee, and payment terms."],
+};
+export const demoPaymentPlan: PaymentPlan = createPaymentPlan(demoInvoice, 2, "2026-10-15");
+export const demoTrainingProgram: TrainingProgram = {
+  id: "training-1", name: "IT Support Certificate Pathway", provider: "Chicago Skills Collaborative", location: "Illinois",
+  credential: "IT Support Certificate", duration: "16 weeks", cost: 1200, mode: "hybrid", eligibilityTags: ["career-switcher", "WIOA-eligible review"],
+  occupations: ["IT Support Specialist", "Help Desk Analyst"], funding: ["WIOA review recommended"], url: "#", dataMode: "demo",
+  provenance: { provider: "CareerOneStop demo", dataMode: "demo", retrievedAt: "2026-09-04T00:00:00Z", sourceContext: "Telos Careers starter fixture" },
+};
+export const demoEventAttendee: EventAttendee = {
+  id: "attendee-1", eventId: demoEvents[0]!.id, contactId: demoCandidate.id, contactType: "candidate",
+  tags: ["career-switcher", "resume-review"], checkedIn: false,
+};
+export const demoEmployerEventAttendee: EventAttendee = {
+  id: "attendee-employer-1", eventId: demoEvents[0]!.id, contactId: demoEmployer.id, contactType: "employer",
+  tags: ["lead"], checkedIn: true, notes: ["Interested in entry-level support talent"],
+};
+
+export function createDemoRepositories(): DemoRepositories {
+  const repositories = createRepositories();
+  repositories.candidates.save(demoCandidate);
+  repositories.resumes.save(demoResume);
+  demoJobs.forEach((job) => repositories.jobs.save(job));
+  repositories.employers.save(demoEmployer);
+  repositories.recruiters.save(demoRecruiter);
+  repositories.agencies.save(demoAgency);
+  repositories.jobOrders.save(demoJobOrder);
+  demoApplications.forEach((application) => repositories.applications.save(application));
+  repositories.submissions.save(demoSubmission);
+  repositories.interviews.save(demoInterview);
+  repositories.placements.save(demoPlacement);
+  repositories.invoices.save(demoInvoice);
+  repositories.agreements.save(demoRepresentationAgreement);
+  repositories.agreements.save(demoEmployerAgreement);
+  repositories.feeTerms.save(demoFeeTerms);
+  repositories.paymentPlans.save(demoPaymentPlan);
+  demoResources.forEach((resource) => repositories.resources.save(resource));
+  demoEvents.forEach((event) => repositories.events.save(event));
+  repositories.trainingPrograms.save(demoTrainingProgram);
+  repositories.eventAttendees.save(demoEventAttendee);
+  repositories.eventAttendees.save(demoEmployerEventAttendee);
+  repositories.rsvps.save(rsvpToEvent(demoEvents[0]!.id, demoCandidate.id));
+  createFollowUps(demoEvents[0]!.id, [
+    { contactId: demoCandidate.id, contactType: "candidate" },
+    { contactId: demoEmployer.id, contactType: "employer" },
+  ], "2026-09-20T15:00:00Z").forEach((followUp) => repositories.eventFollowUps.save(followUp));
+  return repositories;
+}

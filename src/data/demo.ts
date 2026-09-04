@@ -9,6 +9,8 @@ export const demoCandidate: CandidateProfile = {
   workModes: ["remote", "hybrid", "onsite"],
   skills: ["customer support", "troubleshooting", "windows", "ticketing", "communication"],
   salaryTarget: 55000,
+  resumeId: "resume-demo",
+  consentStatus: "granted",
 };
 
 export const demoJobs: JobPosting[] = [
@@ -63,6 +65,7 @@ export const demoResources: WorkforceResource[] = [
     longitude: -87.6298,
     tags: ["job search", "training referral", "public workforce"],
     url: "https://www.careeronestop.org/LocalHelp/AmericanJobCenters/find-american-job-centers.aspx",
+    provenance: { provider: "CareerOneStop demo", dataMode: "demo", retrievedAt: "2026-09-04T00:00:00Z", sourceContext: "Telos Careers starter fixture" },
   },
   {
     id: "res-wioa-it",
@@ -73,6 +76,7 @@ export const demoResources: WorkforceResource[] = [
     longitude: -89.3985,
     tags: ["training funding", "certifications", "career switcher"],
     url: "https://www.careeronestop.org/LocalHelp/EmploymentAndTraining/find-WIOA-training-programs.aspx",
+    provenance: { provider: "CareerOneStop demo", dataMode: "demo", retrievedAt: "2026-09-04T00:00:00Z", sourceContext: "Telos Careers starter fixture" },
   },
   {
     id: "res-networking-event",
@@ -83,5 +87,6 @@ export const demoResources: WorkforceResource[] = [
     longitude: -87.6324,
     tags: ["resume review", "recruiter office hours", "networking"],
     url: "#",
+    provenance: { provider: "Telos Careers demo", dataMode: "demo", retrievedAt: "2026-09-04T00:00:00Z", sourceContext: "Telos Careers starter fixture" },
   },
 ];
