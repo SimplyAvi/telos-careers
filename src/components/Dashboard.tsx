@@ -12,7 +12,6 @@ export async function Dashboard() {
   const demoEmployer = repositories.employers.get("emp-1")!;
   const demoJobs = repositories.jobs.list();
   const demoApplications = repositories.applications.list();
-  const demoPlacement = repositories.placements.get("placement-1")!;
   const demoInvoice = repositories.invoices.get("inv-1")!;
   const demoEvents = repositories.events.list();
   const resourcesSearch = await searchResourcesNear({ location: demoCandidate.location, radiusMiles: 25 }, { geocoder: createDemoGeocodingProvider(), resources: createDemoWorkforceResourceProvider() });
