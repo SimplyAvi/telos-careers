@@ -8,7 +8,7 @@ const isValidAuditTimestamp = (value: string) => {
   return !Number.isNaN(date.getTime()) && date.toISOString() === canonical;
 };
 
-export function advanceApplication(application: Application, next: PipelineStage, authorization?: AuthorizedSubmission): Application {
+export function advanceApplication(application: Application, next: PipelineStage, authorization?: AuthorizedSubmission, transitionAt = new Date().toISOString()): Application {
   const currentIndex = pipelineStages.indexOf(application.stage);
   const nextIndex = pipelineStages.indexOf(next);
   if (nextIndex < currentIndex) throw new Error("Pipeline cannot move backwards");
@@ -21,7 +21,7 @@ export function advanceApplication(application: Application, next: PipelineStage
     }
     return { ...application, stage: next, authorizedSubmission: authorization };
   }
-  if (next === "submitted" && (application.consentStatus !== "granted" || !application.consentSource?.trim() || !application.consentActor?.trim() || !application.consentAt || !isValidAuditTimestamp(application.consentAt))) {
+  if (next === "submitted" && (application.consentStatus !== "granted" || !application.consentSource?.trim() || !application.consentActor?.trim() || !application.consentAt || !isValidAuditTimestamp(application.consentAt) || !isValidAuditTimestamp(transitionAt) || application.consentAt > transitionAt)) {
     throw new Error("Explicit candidate consent is required before submission");
   }
   return { ...application, stage: next };
