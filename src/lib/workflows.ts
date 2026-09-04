@@ -16,7 +16,7 @@ export function advanceApplication(application: Application, next: PipelineStage
   if (next === "submitted" && application.stage !== "consent" && !authorization) throw new Error("Candidate consent is required before submission");
   if (nextIndex !== currentIndex + 1) {
     if (application.stage !== "review" || next !== "submitted") throw new Error("Pipeline stages must advance sequentially");
-    if (!authorization || [authorization.reason, authorization.actor, authorization.timestamp, authorization.consentSource].some((value) => typeof value !== "string" || !value.trim()) || !isValidAuditTimestamp(authorization.timestamp)) {
+    if (!authorization || [authorization.reason, authorization.actor, authorization.timestamp, authorization.consentSource].some((value) => typeof value !== "string" || !value.trim()) || !isValidAuditTimestamp(authorization.timestamp) || !isValidAuditTimestamp(transitionAt) || authorization.timestamp > transitionAt) {
       throw new Error("Skipped submission requires an auditable authorization");
     }
     return { ...application, stage: next, authorizedSubmission: authorization };
