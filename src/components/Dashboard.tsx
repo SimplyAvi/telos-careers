@@ -1,9 +1,9 @@
 import { demoCandidate, demoJobs, demoResources } from "@/data/demo";
-import { demoApplications, demoEvents, demoInvoice, demoPlacement } from "@/data/workflows";
+import { demoApplications, demoEmployer, demoEvents, demoInvoice } from "@/data/workflows";
 import { getIntegrationStatuses, integrationCatalog } from "@/lib/integrations";
 import { rankJobs } from "@/lib/matching";
 import { analyzeResume } from "@/lib/resume-intelligence";
-import { pipelineStages } from "@/lib/workflows";
+import { createFollowUps, pipelineStages, rsvpToEvent } from "@/lib/workflows";
 import type { Resume } from "@/types/domain";
 
 const demoResume: Resume = { id: "resume-dashboard-demo", candidateId: demoCandidate.id, fileName: "demo-resume.txt", text: demoCandidate.skills.join("; "), skills: [], titles: [demoCandidate.targetTitle], updatedAt: "2026-09-04", source: "demo" };
@@ -13,6 +13,11 @@ export function Dashboard() {
   const bestMatch = matches[0];
   const resumeAnalysis = analyzeResume(demoResume, demoJobs[0]);
   const statuses = getIntegrationStatuses();
+  const demoRsvp = rsvpToEvent(demoEvents[0].id, demoCandidate.id);
+  const demoFollowUps = createFollowUps(demoEvents[0].id, [
+    { contactId: demoCandidate.id, contactType: "candidate" },
+    { contactId: demoEmployer.id, contactType: "employer" },
+  ], "2026-09-20");
   const collectedRevenue = demoInvoice.status === "paid" ? demoInvoice.amount : 0;
   const pendingRevenue = demoInvoice.status === "pending" ? demoInvoice.amount : 0;
 
@@ -107,13 +112,13 @@ export function Dashboard() {
 
         <article className="card">
           <h2>Networking engine</h2>
-          <ol>
-            <li>Find events near a location.</li>
-            <li>Collect RSVPs and resumes.</li>
-            <li>Tag candidates and employers.</li>
-            <li>Schedule follow-up calls.</li>
-            <li>Track referrals, interviews, placements.</li>
-          </ol>
+          <p>Transparent demo workflow state - no live event integration.</p>
+          <dl>
+            <div><dt>RSVP</dt><dd>{demoRsvp.status}</dd></div>
+            <div><dt>Follow-ups</dt><dd>{demoFollowUps.length} open tasks</dd></div>
+            <div><dt>Event tags</dt><dd>{demoEvents[0].tags.join(" / ")}</dd></div>
+            <div><dt>Pipeline outcomes</dt><dd>{demoApplications.filter((application) => application.stage === "interview").length} interviews, {demoApplications.filter((application) => application.stage === "placed").length} placements</dd></div>
+          </dl>
         </article>
       </section>
 

@@ -16,12 +16,12 @@ export function advanceApplication(application: Application, next: PipelineStage
   if (next === "submitted" && application.stage !== "consent" && !authorization) throw new Error("Candidate consent is required before submission");
   if (nextIndex !== currentIndex + 1) {
     if (application.stage !== "review" || next !== "submitted") throw new Error("Pipeline stages must advance sequentially");
-    if (!authorization || [authorization.reason, authorization.actor, authorization.timestamp, authorization.consentSource].some((value) => typeof value !== "string" || !value.trim()) || !isValidAuditTimestamp(authorization.timestamp) || !isValidAuditTimestamp(transitionAt) || authorization.timestamp > transitionAt) {
+    if (!authorization || [authorization.reason, authorization.actor, authorization.timestamp, authorization.consentSource].some((value) => typeof value !== "string" || !value.trim()) || !isValidAuditTimestamp(authorization.timestamp) || !isValidAuditTimestamp(transitionAt) || Date.parse(authorization.timestamp) > Date.parse(transitionAt)) {
       throw new Error("Skipped submission requires an auditable authorization");
     }
     return { ...application, stage: next, authorizedSubmission: authorization };
   }
-  if (next === "submitted" && (application.consentStatus !== "granted" || !application.consentSource?.trim() || !application.consentActor?.trim() || !application.consentAt || !isValidAuditTimestamp(application.consentAt) || !isValidAuditTimestamp(transitionAt) || application.consentAt > transitionAt)) {
+  if (next === "submitted" && (application.consentStatus !== "granted" || !application.consentSource?.trim() || !application.consentActor?.trim() || !application.consentAt || !isValidAuditTimestamp(application.consentAt) || !isValidAuditTimestamp(transitionAt) || Date.parse(application.consentAt) > Date.parse(transitionAt))) {
     throw new Error("Explicit candidate consent is required before submission");
   }
   return { ...application, stage: next };

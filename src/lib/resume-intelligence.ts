@@ -11,7 +11,7 @@ const getSkillEvidence = (text: string, skill: string) => {
     ? "\\b" + escapeRegex(normalizedSkill) + "\\b"
     : "(?<![a-z0-9])" + escapeRegex(normalizedSkill) + "(?![a-z0-9])";
   const occurrencePattern = new RegExp(skillPattern, "g");
-  const negationPattern = new RegExp("(?:\\b(?:no|not|without|never|lack(?:ing)?)\\b(?:\\s+\\w+){0,3}|\\b(?:don't|do not)\\s+(?:have|use)\\b(?:\\s+\\w+){0,3})\\s+" + skillPattern + "$");
+  const negationPattern = new RegExp("(?:\\b(?:no|not(?!\\s+only\\b)|without|never|lack(?:ing)?)\\b(?:\\s+\\w+){0,3}|\\b(?:don't|do not)\\s+(?:have|use)\\b(?:\\s+\\w+){0,3})\\s+" + skillPattern + "$");
   const postNegationPattern = /^\s+(?:is\s+)?not\s+(?:required|used|supported|needed|available)\b/;
   let positive = false;
   let negated = false;
