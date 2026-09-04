@@ -19,6 +19,17 @@ describe("resume intelligence", () => {
     expect(analyzeResume(resume, demoJobs[0]!).strengths).not.toContain("windows");
   });
 
+  it("does not treat post-skill negation as evidence", () => {
+    const resume: Resume = { id: "r6", candidateId: demoCandidate.id, fileName: "resume.txt", text: "Windows is not required for this role.", skills: [], titles: [], updatedAt: "2026-09-04", source: "upload" };
+    expect(analyzeResume(resume, demoJobs[0]!).strengths).not.toContain("windows");
+  });
+
+  it("matches punctuation-heavy skill names", () => {
+    const resume: Resume = { id: "r7", candidateId: demoCandidate.id, fileName: "resume.txt", text: "Built C++, C#, .NET, and Node.js services.", skills: [], titles: [], updatedAt: "2026-09-04", source: "upload" };
+    const job = { ...demoJobs[0]!, requiredSkills: ["C++", "C#", ".NET", "Node.js"], preferredSkills: [] };
+    expect(analyzeResume(resume, job).strengths).toEqual(["C++", "C#", ".NET", "Node.js"]);
+  });
+
   it("matches target skills as whole terms", () => {
     const resume: Resume = { id: "r3", candidateId: demoCandidate.id, fileName: "resume.txt", text: "Ten years in healthcare and Windowsill installation.", skills: [], titles: [], updatedAt: "2026-09-04", source: "upload" };
     const result = analyzeResume(resume, demoJobs[0]!);

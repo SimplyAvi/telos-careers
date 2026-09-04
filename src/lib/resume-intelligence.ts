@@ -5,13 +5,17 @@ const knownSkills = ["customer support", "troubleshooting", "windows", "ticketin
 const escapeRegex = (value: string) => value.replace(/[-\/\\^$*+?.()|[\]{}]/g, "\\$&");
 
 const hasSkillEvidence = (text: string, skill: string) => {
-  const skillPattern = "\\b" + escapeRegex(skill) + "\\b";
+  const skillPattern = /^[a-z0-9 ]+$/i.test(skill)
+    ? "\\b" + escapeRegex(skill) + "\\b"
+    : "(?<![a-z0-9])" + escapeRegex(skill) + "(?![a-z0-9])";
   const occurrencePattern = new RegExp(skillPattern, "g");
   const negationPattern = new RegExp("(?:\\b(?:no|not|without|never|lack(?:ing)?)\\b(?:\\s+\\w+){0,3}|\\b(?:don't|do not)\\s+(?:have|use)\\b(?:\\s+\\w+){0,3})\\s+" + skillPattern + "$");
+  const postNegationPattern = /^\s+(?:is\s+)?not\s+(?:required|used|supported|needed|available)\b/;
   let occurrence: RegExpExecArray | null;
   while ((occurrence = occurrencePattern.exec(text))) {
     const precedingText = text.slice(Math.max(0, occurrence.index - 80), occurrence.index);
-    if (!negationPattern.test(precedingText + skill)) return true;
+    const followingText = text.slice(occurrence.index + occurrence[0].length, occurrence.index + occurrence[0].length + 60);
+    if (!negationPattern.test(precedingText + skill) && !postNegationPattern.test(followingText)) return true;
   }
   return false;
 };

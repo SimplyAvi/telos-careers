@@ -63,6 +63,7 @@ sequenceDiagram
 The matching engine combines explainable rules with semantic matching.
 Rules support trust and auditability.
 Semantic matching supports transferable skills and non-obvious career moves.
+The starter analyzer uses explicit whole-term matching and narrow negation rules; punctuation-heavy skill syntax is supported for common forms such as C++, C#, .NET, and Node.js, while uncommon syntax remains a development-gap candidate for review.
 
 ## Data sources
 
