@@ -12,6 +12,6 @@ export async function POST(request: Request) {
   const candidate = repositories.candidates.get("cand-demo")!;
   const job = parsed.data.jobId ? repositories.jobs.get(parsed.data.jobId) : repositories.jobs.get("job-1");
   if (!job) return NextResponse.json({ error: "job not found", jobId: parsed.data.jobId }, { status: 404 });
-  const resume: Resume = { id: "resume-request", candidateId: candidate.id, fileName: "submitted-resume.txt", text: parsed.data.text, skills: [], titles: [candidate.targetTitle], updatedAt: "2026-09-04", source: "upload" };
+  const resume: Resume = { id: "resume-request", candidateId: candidate.id, fileName: "submitted-resume.txt", text: parsed.data.text, skills: [], titles: [candidate.targetTitle], updatedAt: "2026-09-04T00:00:00Z", source: "upload" };
   return NextResponse.json({ analysis: analyzeResume(resume, job), candidateId: candidate.id, jobId: job.id, source: "rules-based-demo", disclaimer: "Guidance is a transparent heuristic, not a guarantee of job fit or AI accuracy." });
 }

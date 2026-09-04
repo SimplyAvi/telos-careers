@@ -55,6 +55,14 @@ describe("event and CRM outcomes", () => {
     expect(outcome).toMatchObject({ attendeeCount: 2, employerLeads: 1, candidateReferrals: 0, interviewsScheduled: 1, placementsAttributed: 1 });
   });
 
+  it("deduplicates follow-up contacts before persistence", () => {
+    const followUps = createFollowUps("event-1", [
+      { contactId: "cand-demo", contactType: "candidate" },
+      { contactId: "cand-demo", contactType: "candidate" },
+    ], "2026-09-20T15:00:00Z");
+    expect(followUps).toHaveLength(1);
+  });
+
   it("summarizes next actions for every active pipeline stage", () => {
     const summary = summarizePipeline(createDemoRepositories().applications.list());
     expect(summary.counts.placed).toBe(1);

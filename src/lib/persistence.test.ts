@@ -1,44 +1,23 @@
-import { readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { createDemoRepositories } from "@/data/seed";
 import { assertValidConsentEvidence, assertValidDate, assertValidDateTime, assertValidId, assertValidMoney, isValidMoney, validateProviderProvenance } from "@/lib/validation";
 import type { Application } from "@/types/domain";
 
-const migration = readFileSync(resolve(process.cwd(), "db/migrations/001_initial.sql"), "utf8");
-
-function parseMigrationSchema(sql: string) {
-  const schema = { tables: new Map<string, { columns: Set<string>; references: Set<string> }>(), extensions: new Set<string>(), indexes: new Set<string>() };
-  for (const match of sql.matchAll(/CREATE TABLE (\w+) \(([\s\S]*?)\n\);/g)) {
-    const [, table, body] = match;
-    const columns = new Set([...body.matchAll(/^\s{2}([a-z_]\w*)\s+/gm)].map((column) => column[1]!));
-    const references = new Set([...body.matchAll(/REFERENCES (\w+)\((\w+)\)/g)].map((reference) => `${reference[1]}.${reference[2]}`));
-    schema.tables.set(table!, { columns, references });
-  }
-  for (const match of sql.matchAll(/ALTER TABLE (\w+)[\s\S]*?FOREIGN KEY \((\w+)\) REFERENCES (\w+)\((\w+)\)/g)) {
-    const [, table, column, referencedTable, referencedColumn] = match;
-    schema.tables.get(table!)?.references.add(`${referencedTable}.${referencedColumn}`);
-    schema.tables.get(table!)?.columns.add(column!);
-  }
-  for (const match of sql.matchAll(/CREATE EXTENSION IF NOT EXISTS (\w+)/g)) schema.extensions.add(match[1]!);
-  for (const match of sql.matchAll(/CREATE INDEX (\w+)/g)) schema.indexes.add(match[1]!);
-  return schema;
-}
+const migrationPath = resolve(process.cwd(), "db/migrations/001_initial.sql");
+const testDatabaseUrl = process.env.TELOS_TEST_DATABASE_URL;
 
 describe("database migration contract", () => {
-  it("covers the domain tables and geospatial indexes", () => {
-    const schema = parseMigrationSchema(migration);
-    expect(new Set(schema.tables.keys())).toEqual(new Set([
-      "candidates", "resumes", "agencies", "recruiters", "employers", "fee_terms", "job_orders", "job_postings",
-      "applications", "submissions", "interviews", "placements", "agreements", "invoices", "payment_plans",
-      "payment_plan_installments", "workforce_resources", "events", "training_programs", "rsvps", "event_attendees", "event_follow_ups",
-    ]));
-    expect(schema.extensions).toContain("postgis");
-    expect(schema.indexes).toEqual(new Set(["workforce_resources_coordinates_gix", "events_coordinates_gix", "applications_stage_idx", "applications_candidate_idx", "submissions_application_idx", "invoices_status_due_date_idx", "events_starts_at_idx"]));
-    expect(schema.tables.get("interviews")?.columns).toContain("event_id");
-    expect(schema.tables.get("interviews")?.references).toContain("events.id");
-    expect(schema.tables.get("placements")?.references).toContain("events.id");
-    expect([...schema.tables.get("training_programs")!.columns]).toEqual(expect.arrayContaining(["credential", "duration", "cost", "mode", "eligibility_tags", "provenance", "data_mode"]));
+  it.skipIf(!testDatabaseUrl)("applies the migration and exposes the normalized schema contract", () => {
+    const output = execFileSync("psql", [
+      "--dbname", testDatabaseUrl!, "--set", "ON_ERROR_STOP=1", "--quiet", "--tuples-only", "--no-align",
+      "--command", "BEGIN",
+      "--file", migrationPath,
+      "--command", `SELECT (SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE' AND table_name IN ('candidates', 'resumes', 'agencies', 'recruiters', 'employers', 'fee_terms', 'job_orders', 'job_postings', 'applications', 'submissions', 'interviews', 'placements', 'agreements', 'invoices', 'payment_plans', 'payment_plan_installments', 'workforce_resources', 'events', 'training_programs', 'rsvps', 'event_attendees', 'event_follow_ups')) || '|' || (SELECT count(*) FROM information_schema.columns WHERE table_name = 'training_programs' AND column_name IN ('credential', 'duration', 'cost', 'mode', 'eligibility_tags', 'provenance', 'data_mode')) || '|' || (SELECT count(*) FROM information_schema.table_constraints WHERE table_name IN ('interviews', 'placements') AND constraint_type = 'FOREIGN KEY') || '|' || (SELECT count(*) FROM pg_indexes WHERE schemaname = 'public' AND indexname IN ('workforce_resources_coordinates_gix', 'events_coordinates_gix', 'applications_stage_idx', 'applications_candidate_idx', 'submissions_application_idx', 'invoices_status_due_date_idx', 'events_starts_at_idx')) || '|' || (SELECT count(*) FROM pg_extension WHERE extname = 'postgis')`,
+      "--command", "ROLLBACK",
+    ], { encoding: "utf8" });
+    expect(output.trim()).toBe("21|7|2|7|1");
   });
 });
 

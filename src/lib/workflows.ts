@@ -33,7 +33,8 @@ export function rsvpToEvent(eventId: string, candidateId: string, existing: RSVP
 }
 
 export function createFollowUps(eventId: string, contacts: Array<{ contactId: string; contactType: EventFollowUp["contactType"] }>, dueAt: string): EventFollowUp[] {
-  return contacts.map(({ contactId, contactType }) => ({ id: `followup-${eventId}-${contactId}`, eventId, contactId, contactType, dueAt, channel: "email", status: "open" }));
+  const uniqueContacts = new Map(contacts.map((contact) => [`${contact.contactType}:${contact.contactId}`, contact]));
+  return [...uniqueContacts.values()].map(({ contactId, contactType }) => ({ id: `followup-${eventId}-${contactId}`, eventId, contactId, contactType, dueAt, channel: "email", status: "open" }));
 }
 
 const nextActionByStage: Partial<Record<PipelineStage, string>> = {
