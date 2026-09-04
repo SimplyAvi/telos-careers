@@ -111,7 +111,7 @@ export function Dashboard() {
 
       <section className="card">
         <h2>Integration health</h2>
-        <div className="statusGrid">{statuses.map((status) => <div key={status.name}><strong>{status.name}</strong><span className={status.mode}>{status.mode}</span><small>{status.message}</small></div>)}</div>
+        <div className="statusGrid">{statuses.map((status) => <div key={status.name}><strong>{status.name}</strong><span className={status.dataMode}>{status.configurationStatus} / {status.dataMode}</span><small>{status.message}</small></div>)}</div>
       </section>
 
       <section className="card">

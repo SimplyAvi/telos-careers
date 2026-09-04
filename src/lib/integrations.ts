@@ -6,10 +6,10 @@ export interface IntegrationDefinition {
   launchUse: string;
 }
 
-import type { IntegrationStatus } from "@/types/domain";
+import type { IntegrationStatus, WorkforceResource } from "@/types/domain";
 
 export interface LaborMarketProvider { getOccupationSnapshot(occupation: string, location: string): Promise<{ source: string; wageMedian: number; outlook: string }>; }
-export interface WorkforceResourceProvider { searchResources(location: string): Promise<unknown[]>; }
+export interface WorkforceResourceProvider { searchResources(location: string): Promise<WorkforceResource[]>; }
 export interface GeocodingProvider { geocode(location: string): Promise<{ latitude: number; longitude: number } | null>; }
 
 export function getIntegrationStatuses(env: Record<string, string | undefined> = process.env): IntegrationStatus[] {
@@ -18,10 +18,10 @@ export function getIntegrationStatuses(env: Record<string, string | undefined> =
   const careerOneStopApiKey = env.CAREERONESTOP_API_KEY;
   const mapsProvider = env.MAPS_PROVIDER;
   return [
-    { name: "BLS OEWS", configured: Boolean(blsApiKey), mode: blsApiKey ? "live" : "demo", source: "BLS OEWS", message: "Uses public wage data; demo mode is safe when credentials are absent." },
-    { name: "O*NET", configured: Boolean(onetApiKey), mode: onetApiKey ? "live" : "demo", source: "O*NET Web Services", message: "Skill and occupation enrichment is stubbed until runtime configuration is supplied." },
-    { name: "CareerOneStop", configured: Boolean(careerOneStopApiKey), mode: careerOneStopApiKey ? "live" : "demo", source: "CareerOneStop", message: "Resource and training search returns demo data without an API key." },
-    { name: "Maps", configured: Boolean(mapsProvider), mode: mapsProvider ? "live" : "demo", source: mapsProvider || "OpenStreetMap-compatible boundary", message: "No paid map provider is required for the MVP." },
+    { name: "BLS OEWS", configured: Boolean(blsApiKey), configurationStatus: blsApiKey ? "configured" : "missing", dataMode: "demo", source: "BLS OEWS", message: blsApiKey ? "Credentials are configured; this MVP endpoint still serves demo data." : "Uses public wage data; demo mode is safe when credentials are absent." },
+    { name: "O*NET", configured: Boolean(onetApiKey), configurationStatus: onetApiKey ? "configured" : "missing", dataMode: "demo", source: "O*NET Web Services", message: onetApiKey ? "Credentials are configured; this MVP endpoint still serves demo data." : "Skill and occupation enrichment is stubbed until runtime configuration is supplied." },
+    { name: "CareerOneStop", configured: Boolean(careerOneStopApiKey), configurationStatus: careerOneStopApiKey ? "configured" : "missing", dataMode: "demo", source: "CareerOneStop", message: careerOneStopApiKey ? "Credentials are configured; this MVP endpoint still serves demo data." : "Resource and training search returns demo data without an API key." },
+    { name: "Maps", configured: Boolean(mapsProvider), configurationStatus: mapsProvider ? "configured" : "missing", dataMode: "demo", source: mapsProvider || "OpenStreetMap-compatible boundary", message: mapsProvider ? "A provider is configured; this MVP endpoint still serves demo data." : "No paid map provider is required for the MVP." },
   ];
 }
 

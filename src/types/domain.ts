@@ -71,7 +71,7 @@ export interface CareerEvent { id: string; name: string; host: string; startsAt:
 export interface RSVP { id: string; eventId: string; candidateId: string; status: "going" | "waitlisted" | "cancelled"; checkedIn: boolean; }
 export interface EventFollowUp { id: string; eventId: string; contactId: string; contactType: "candidate" | "employer"; dueAt: string; channel: "call" | "email" | "message"; status: "open" | "done"; }
 export interface TrainingProgram { id: string; name: string; provider: string; location: string; occupations: string[]; funding: string[]; url: string; }
-export interface IntegrationStatus { name: string; configured: boolean; mode: "live" | "demo"; source: string; message: string; }
+export interface IntegrationStatus { name: string; configured: boolean; configurationStatus: "configured" | "missing"; dataMode: "demo"; source: string; message: string; }
 
 export interface JobPosting {
   id: string;

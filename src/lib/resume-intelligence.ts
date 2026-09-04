@@ -5,7 +5,8 @@ const knownSkills = ["customer support", "troubleshooting", "windows", "ticketin
 const escapeRegex = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 const hasSkillEvidence = (text: string, skill: string) => {
-  if (!text.includes(skill)) return false;
+  const skillPattern = `\\b${escapeRegex(skill)}\\b`;
+  if (!new RegExp(skillPattern).test(text)) return false;
   const negation = new RegExp(`\\b(?:no|not|without|never|lack(?:ing)?|don't|do not)\\b[^.!?;\\n]{0,50}\\b${escapeRegex(skill)}\\b`);
   return !negation.test(text);
 };
@@ -14,8 +15,9 @@ export interface ResumeAnalysis { skills: string[]; targetSkills: string[]; gaps
 
 export function analyzeResume(resume: Resume, job: JobPosting): ResumeAnalysis {
   const text = normalize(resume.text);
-  const skills = [...new Set([...resume.skills, ...knownSkills.filter((skill) => hasSkillEvidence(text, skill))])];
   const targetSkills = [...new Set([...job.requiredSkills, ...job.preferredSkills])];
+  const detectableSkills = [...new Set([...knownSkills, ...targetSkills.map(normalize)])];
+  const skills = [...new Set([...resume.skills, ...detectableSkills.filter((skill) => hasSkillEvidence(text, skill))])];
   const present = new Set(skills.map(normalize));
   const gaps = targetSkills.filter((skill) => !present.has(normalize(skill)));
   const strengths = targetSkills.filter((skill) => present.has(normalize(skill)));

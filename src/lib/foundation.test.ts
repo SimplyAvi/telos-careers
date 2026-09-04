@@ -18,6 +18,13 @@ describe("resume intelligence", () => {
     const resume: Resume = { id: "r2", candidateId: demoCandidate.id, fileName: "resume.txt", text: "I have no Windows experience.", skills: [], titles: [], updatedAt: "2026-09-04", source: "upload" };
     expect(analyzeResume(resume, demoJobs[0]!).strengths).not.toContain("windows");
   });
+
+  it("matches target skills as whole terms", () => {
+    const resume: Resume = { id: "r3", candidateId: demoCandidate.id, fileName: "resume.txt", text: "Ten years in healthcare and Windowsill installation.", skills: [], titles: [], updatedAt: "2026-09-04", source: "upload" };
+    const result = analyzeResume(resume, demoJobs[0]!);
+    expect(result.gaps).not.toContain("healthcare");
+    expect(result.strengths).not.toContain("windows");
+  });
 });
 
 describe("CRM and event workflows", () => {
@@ -38,7 +45,14 @@ describe("CRM and event workflows", () => {
 
 describe("integration fallback", () => {
   it("reports demo mode when credentials are not configured", () => {
-    expect(getIntegrationStatuses({}).every((status) => status.mode === "demo")).toBe(true);
+    expect(getIntegrationStatuses({}).every((status) => status.dataMode === "demo" && status.configurationStatus === "missing")).toBe(true);
     expect(getIntegrationStatuses({})[0]?.message).toContain("demo mode");
+  });
+
+  it("does not label configured credentials as live data", () => {
+    const status = getIntegrationStatuses({ BLS_API_KEY: "configured" })[0]!;
+    expect(status.configured).toBe(true);
+    expect(status.configurationStatus).toBe("configured");
+    expect(status.dataMode).toBe("demo");
   });
 });
