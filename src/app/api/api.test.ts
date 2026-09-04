@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GET as matchesGET } from "@/app/api/matches/route";
 import { GET as resourcesGET, POST as resourcesPOST } from "@/app/api/resources-events/route";
 import { GET as crmGET, POST as crmPOST } from "@/app/api/crm-pipeline/route";
@@ -9,7 +9,17 @@ import { readDatabaseConfig } from "@/lib/database-config";
 import { getDemoRepositories, resetDemoRepositories } from "@/lib/demo-store";
 
 describe("MVP API contracts", () => {
+  beforeEach(() => {
+    vi.stubEnv("DATABASE_URL", undefined);
+    vi.stubEnv("TELOS_TEST_DATABASE_URL", undefined);
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   it("exposes safe database readiness and migration diagnostics", async () => {
+    vi.stubEnv("DATABASE_URL", "configured-database-placeholder");
     const response = await databaseStatusGET();
     const body = await response.json();
     const config = readDatabaseConfig();
