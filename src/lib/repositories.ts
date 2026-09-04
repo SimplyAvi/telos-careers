@@ -21,6 +21,7 @@ import type {
   TrainingProgram,
   WorkforceResource,
 } from "@/types/domain";
+import { assertValidId } from "@/lib/validation";
 
 export interface Repository<T extends { id: string }> {
   list(): T[];
@@ -28,16 +29,24 @@ export interface Repository<T extends { id: string }> {
   save(record: T): T;
 }
 
+export interface RepositoryFactory<T extends { id: string }> {
+  create(seed?: T[]): Repository<T>;
+}
+
 export class InMemoryRepository<T extends { id: string }> implements Repository<T> {
   private readonly records = new Map<string, T>();
 
   constructor(seed: T[] = []) {
-    seed.forEach((record) => this.records.set(record.id, record));
+    seed.forEach((record) => this.save(record));
   }
 
   list(): T[] { return [...this.records.values()]; }
   get(id: string): T | undefined { return this.records.get(id); }
-  save(record: T): T { this.records.set(record.id, record); return record; }
+  save(record: T): T {
+    assertValidId(record.id, "record id");
+    this.records.set(record.id, record);
+    return record;
+  }
 }
 
 export interface DemoRepositories {

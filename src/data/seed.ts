@@ -1,6 +1,7 @@
 import { demoCandidate, demoJobs, demoResources } from "@/data/demo";
 import { demoApplications, demoEvents, demoInvoice, demoPlacement, demoEmployer, demoRecruiter } from "@/data/workflows";
 import { createRepositories, type DemoRepositories } from "@/lib/repositories";
+import { createFollowUps, rsvpToEvent } from "@/lib/workflows";
 import type { Agency, Agreement, EventAttendee, FeeTerms, JobOrder, PaymentPlan, Resume, Submission, TrainingProgram } from "@/types/domain";
 
 export const demoResume: Resume = {
@@ -46,6 +47,10 @@ export const demoEventAttendee: EventAttendee = {
   id: "attendee-1", eventId: demoEvents[0]!.id, contactId: demoCandidate.id, contactType: "candidate",
   tags: ["career-switcher", "resume-review"], checkedIn: false,
 };
+export const demoEmployerEventAttendee: EventAttendee = {
+  id: "attendee-employer-1", eventId: demoEvents[0]!.id, contactId: demoEmployer.id, contactType: "employer",
+  tags: ["lead"], checkedIn: true, notes: ["Interested in entry-level support talent"],
+};
 
 export function createDemoRepositories(): DemoRepositories {
   const repositories = createRepositories();
@@ -69,5 +74,11 @@ export function createDemoRepositories(): DemoRepositories {
   demoEvents.forEach((event) => repositories.events.save(event));
   repositories.trainingPrograms.save(demoTrainingProgram);
   repositories.eventAttendees.save(demoEventAttendee);
+  repositories.eventAttendees.save(demoEmployerEventAttendee);
+  repositories.rsvps.save(rsvpToEvent(demoEvents[0]!.id, demoCandidate.id));
+  createFollowUps(demoEvents[0]!.id, [
+    { contactId: demoCandidate.id, contactType: "candidate" },
+    { contactId: demoEmployer.id, contactType: "employer" },
+  ], "2026-09-20T15:00:00Z").forEach((followUp) => repositories.eventFollowUps.save(followUp));
   return repositories;
 }

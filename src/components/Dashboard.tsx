@@ -1,4 +1,5 @@
-import { createDemoRepositories, demoResume } from "@/data/seed";
+import { demoResume } from "@/data/seed";
+import { getDemoRepositories } from "@/lib/demo-store";
 import { createDemoGeocodingProvider, createDemoWorkforceResourceProvider, getIntegrationStatuses, integrationCatalog } from "@/lib/integrations";
 import { rankJobs } from "@/lib/matching";
 import { analyzeResume } from "@/lib/resume-intelligence";
@@ -7,7 +8,7 @@ import { legalReviewLabel } from "@/lib/billing";
 import { createFollowUps, pipelineStages, rsvpToEvent, summarizeEventOutcome, summarizePipeline } from "@/lib/workflows";
 
 export async function Dashboard() {
-  const repositories = createDemoRepositories();
+  const repositories = getDemoRepositories();
   const demoCandidate = repositories.candidates.get("cand-demo")!;
   const demoEmployer = repositories.employers.get("emp-1")!;
   const demoJobs = repositories.jobs.list();

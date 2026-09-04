@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { createDemoRepositories } from "@/data/seed";
+import { getDemoRepositories } from "@/lib/demo-store";
 import { resumeAnalysisRequestSchema } from "@/lib/contracts";
 import { analyzeResume } from "@/lib/resume-intelligence";
 import type { Resume } from "@/types/domain";
@@ -8,7 +8,7 @@ export async function POST(request: Request) {
   const body = await request.json().catch(() => null);
   const parsed = resumeAnalysisRequestSchema.safeParse(body);
   if (!parsed.success) return NextResponse.json({ error: "text must be a non-empty string", details: parsed.error.flatten() }, { status: 400 });
-  const repositories = createDemoRepositories();
+  const repositories = getDemoRepositories();
   const candidate = repositories.candidates.get("cand-demo")!;
   const job = parsed.data.jobId ? repositories.jobs.get(parsed.data.jobId) : repositories.jobs.get("job-1");
   if (!job) return NextResponse.json({ error: "job not found", jobId: parsed.data.jobId }, { status: 404 });

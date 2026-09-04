@@ -87,22 +87,22 @@ flowchart LR
 
 Provider interfaces and workforce-resource fixtures expose source metadata; supported demo providers return safe demo results when environment variables are absent, and unsupported demo queries return no result. Expected runtime configuration names are `BLS_API_KEY`, `ONET_API_KEY`, `CAREERONESTOP_API_KEY`, `MAPS_PROVIDER`, `PAYMENTS_PROVIDER`, and `SCHEDULING_PROVIDER`; values belong in the deployment secret store, never in the repository.
 
-## Phase-two application boundary
+## Persistence application boundary
 
-The domain types are intentionally persistence-ready without coupling the MVP to a database. `PersistenceMetadata` and `Persisted<T>` define the fields a future database mapper can add, while `Repository<T>` in `src/lib/repositories.ts` is the storage seam. The current `InMemoryRepository` is request-safe demo storage and `createDemoRepositories()` in `src/data/seed.ts` seeds every core workflow record. A production adapter can implement the same interface for PostgreSQL, DynamoDB, or another approved store without changing route handlers or pure rules.
+The domain types are intentionally persistence-ready without coupling the MVP to a database. `PersistenceMetadata` and `Persisted<T>` define the fields a database mapper owns, while `Repository<T>` in `src/lib/repositories.ts` is the storage seam. `InMemoryRepository` validates stable IDs, and `getDemoRepositories()` in `src/lib/demo-store.ts` provides process-scoped local API state seeded by `src/data/seed.ts`. A production adapter can implement the same interface for PostgreSQL without changing route handlers or pure rules. The complete table and index contract is in `db/migrations/001_initial.sql`; setup guidance is in `db/README.md`.
 
 ```mermaid
 flowchart TD
     R[Route handler] --> S[Domain service]
     S --> Repo[Repository interface]
-    Repo --> Demo[In-memory demo repository]
-    Repo -. production adapter .-> DB[(Durable database)]
+    Repo --> Demo[Process-scoped demo repository]
+    Repo -. production adapter .-> DB[(PostgreSQL + PostGIS)]
     S --> Provider[Typed provider boundary]
     Provider --> Fallback[Safe demo fallback + provenance]
     S --> Audit[Consent, status, and outcome evidence]
 ```
 
-The route layer validates external input with Zod contracts, calls domain services, and returns structured records with `dataMode` and source metadata. It does not expose provider credentials or claim that a configured placeholder is live. The demo POST routes return the evaluated state and explicitly state that storage is request-scoped until a durable repository is connected.
+The route layer validates external input with Zod contracts, calls domain services, and returns structured records with `dataMode` and source metadata. It does not expose provider credentials or claim that a configured placeholder is live. Demo POST routes mutate the process-scoped in-memory repository so a local GET can observe the result; the store remains intentionally replaceable by a durable adapter.
 
 ## MVP API surface
 
@@ -127,7 +127,7 @@ The route layer validates external input with Zod contracts, calls domain servic
 
 ## Build order and licensing posture
 
-1. Persist the current typed records behind a database repository and add authentication, tenant isolation, and append-only audit logging.
+1. Replace the process-scoped demo store with a PostgreSQL adapter, migrations, authentication, tenant isolation, and append-only audit logging.
 2. Add provider adapters one at a time with contract tests, rate limits, attribution, freshness fields, and terms review.
 3. Add document extraction and semantic search behind isolated interfaces only after data retention and consent policy are approved.
 4. Add scheduling, payment, and legal-document vendors behind the same boundary pattern.

@@ -47,6 +47,8 @@ describe("MVP API contracts", () => {
     const rsvpResponse = await resourcesPOST(new Request("http://localhost/api/resources-events", { method: "POST", body: JSON.stringify({ action: "rsvp", eventId: "event-1", candidateId: "cand-demo" }) }));
     expect(rsvpResponse.status).toBe(201);
     expect((await rsvpResponse.json()).rsvp.status).toBe("going");
+    const afterMutation = await resourcesGET(new Request("http://localhost/api/resources-events?location=Chicago&radiusMiles=25"));
+    expect((await afterMutation.json()).rsvps).toEqual(expect.arrayContaining([expect.objectContaining({ eventId: "event-1", candidateId: "cand-demo", status: "going" })]));
   });
 
   it("rejects follow-ups for unknown contacts", async () => {
