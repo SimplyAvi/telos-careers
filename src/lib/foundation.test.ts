@@ -82,6 +82,7 @@ describe("CRM and event workflows", () => {
     expect(() => advanceApplication({ ...application, stage: "consent" }, "submitted")).toThrow("Explicit candidate consent");
     const grantedConsent = { ...application, stage: "consent" as const, consentStatus: "granted" as const, consentSource: "signed representation agreement", consentAt: "2026-09-04T12:00:00Z" };
     expect(() => advanceApplication(grantedConsent, "submitted")).toThrow("Explicit candidate consent");
+    expect(() => advanceApplication({ ...grantedConsent, consentActor: "recruiter-1" }, "submitted", undefined, "2026-09-04T13:00:00Z")).toThrow("Explicit candidate consent");
     expect(() => advanceApplication({ ...grantedConsent, consentActor: "cand-demo", consentAt: "2099-01-01T00:00:00Z" }, "submitted", undefined, "2026-09-04T13:00:00Z")).toThrow("Explicit candidate consent");
     expect(advanceApplication({ ...grantedConsent, consentActor: "cand-demo" }, "submitted", undefined, "2026-09-04T13:00:00Z").stage).toBe("submitted");
     expect(advanceApplication(application, "submitted", { reason: "prior written approval", actor: "recruiter-1", timestamp: "2026-09-04T12:00:00Z", consentSource: "signed representation agreement" }, "2026-09-04T13:00:00Z").authorizedSubmission?.actor).toBe("recruiter-1");
@@ -89,7 +90,9 @@ describe("CRM and event workflows", () => {
 
   it("creates an RSVP and follow-up work item", () => {
     expect(rsvpToEvent("e1", "c1").status).toBe("going");
-    expect(createFollowUps("e1", [{ contactId: "c1", contactType: "candidate" }, { contactId: "emp1", contactType: "employer" }], "2026-09-20")[1]?.contactType).toBe("employer");
+    const followUps = createFollowUps("e1", [{ contactId: "c1", contactType: "candidate" }, { contactId: "c1", contactType: "employer" }], "2026-09-20");
+    expect(followUps[1]?.contactType).toBe("employer");
+    expect(followUps[0]?.id).not.toBe(followUps[1]?.id);
   });
 });
 

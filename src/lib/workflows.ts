@@ -1,4 +1,5 @@
 import type { Application, AuthorizedSubmission, EventAttendee, EventFollowUp, EventOutcome, Interview, PipelineStage, PipelineSummary, Placement, RSVP } from "@/types/domain";
+import { validateConsentEvidence } from "@/lib/validation";
 
 export const pipelineStages: PipelineStage[] = ["new", "review", "consent", "submitted", "interview", "offer", "placed", "closed"];
 const isValidAuditTimestamp = (value: string) => {
@@ -21,7 +22,7 @@ export function advanceApplication(application: Application, next: PipelineStage
     }
     return { ...application, stage: next, authorizedSubmission: authorization };
   }
-  if (next === "submitted" && (application.consentStatus !== "granted" || !application.consentSource?.trim() || !application.consentActor?.trim() || !application.consentAt || !isValidAuditTimestamp(application.consentAt) || !isValidAuditTimestamp(transitionAt) || Date.parse(application.consentAt) > Date.parse(transitionAt))) {
+  if (next === "submitted" && validateConsentEvidence(application, transitionAt).length > 0) {
     throw new Error("Explicit candidate consent is required before submission");
   }
   return { ...application, stage: next };
@@ -34,7 +35,7 @@ export function rsvpToEvent(eventId: string, candidateId: string, existing: RSVP
 
 export function createFollowUps(eventId: string, contacts: Array<{ contactId: string; contactType: EventFollowUp["contactType"] }>, dueAt: string): EventFollowUp[] {
   const uniqueContacts = new Map(contacts.map((contact) => [`${contact.contactType}:${contact.contactId}`, contact]));
-  return [...uniqueContacts.values()].map(({ contactId, contactType }) => ({ id: `followup-${eventId}-${contactId}`, eventId, contactId, contactType, dueAt, channel: "email", status: "open" }));
+  return [...uniqueContacts.values()].map(({ contactId, contactType }) => ({ id: `followup-${eventId}-${contactType}-${contactId}`, eventId, contactId, contactType, dueAt, channel: "email", status: "open" }));
 }
 
 const nextActionByStage: Partial<Record<PipelineStage, string>> = {
