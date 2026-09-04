@@ -6,7 +6,8 @@ export interface IntegrationDefinition {
   launchUse: string;
 }
 
-import type { AvailabilitySlot, IntegrationStatus, Invoice, WorkforceResource } from "@/types/domain";
+import type { AvailabilitySlot, IntegrationStatus, Invoice, TrainingProgram, WorkforceResource } from "@/types/domain";
+import { demoTrainingProgram } from "@/data/seed";
 import { demoResources } from "@/data/demo";
 import type { ProviderProvenance } from "@/types/domain";
 
@@ -15,7 +16,7 @@ export interface WorkforceResourceProvider { searchResources(location: string): 
 export interface GeocodingProvider { geocode(location: string): Promise<{ latitude: number; longitude: number; provenance: ProviderProvenance } | null>; }
 export type BLSOEWSProvider = LaborMarketProvider;
 export interface ONETProvider { getOccupationSkills(occupation: string): Promise<{ occupation: string; skills: string[]; provenance: ProviderProvenance } | null>; }
-export type CareerOneStopProvider = WorkforceResourceProvider & { searchTraining(location: string): Promise<WorkforceResource[]> };
+export type CareerOneStopProvider = WorkforceResourceProvider & { searchTraining(location: string): Promise<TrainingProgram[]> };
 export type MapsProvider = GeocodingProvider;
 export interface PaymentProvider { createInvoice(invoice: Invoice): Promise<{ externalId: string; status: Invoice["status"]; provenance: ProviderProvenance }>; }
 export interface SchedulingProvider { listAvailability(applicationId: string): Promise<{ applicationId: string; slots: AvailabilitySlot[]; provenance: ProviderProvenance }>; }
@@ -89,7 +90,7 @@ export function createDemoONETProvider(): ONETProvider {
 export function createDemoCareerOneStopProvider(): CareerOneStopProvider {
   const resourceProvider = createDemoWorkforceResourceProvider();
   return { searchResources: resourceProvider.searchResources, async searchTraining(location) {
-    return (await resourceProvider.searchResources(location)).filter((resource) => resource.type === "wioa-training" || resource.type === "community-college");
+    return location.trim().toLowerCase() === "illinois" ? [demoTrainingProgram] : [];
   } };
 }
 

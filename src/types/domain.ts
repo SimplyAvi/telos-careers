@@ -94,7 +94,22 @@ export interface RSVP { id: string; eventId: string; candidateId: string; status
 export interface EventFollowUp { id: string; eventId: string; contactId: string; contactType: "candidate" | "employer"; dueAt: string; channel: "call" | "email" | "message"; status: "open" | "done"; }
 export interface EventAttendee { id: string; eventId: string; contactId: string; contactType: "candidate" | "employer"; tags: string[]; checkedIn: boolean; notes?: string[]; }
 export interface EventOutcome { eventId: string; attendeeCount: number; employerLeads: number; candidateReferrals: number; interviewsScheduled: number; placementsAttributed: number; }
-export interface TrainingProgram { id: string; name: string; provider: string; location: string; occupations: string[]; funding: string[]; url: string; }
+export interface TrainingProgram {
+  id: string;
+  name: string;
+  provider: string;
+  credential: string;
+  duration: string;
+  cost?: number;
+  mode: "online" | "in-person" | "hybrid";
+  location: string;
+  eligibilityTags: string[];
+  occupations: string[];
+  funding: string[];
+  url: string;
+  provenance: ProviderProvenance;
+  dataMode: ProviderDataMode;
+}
 export interface IntegrationStatus { name: string; configured: boolean; configurationStatus: "configured" | "missing"; dataMode: ProviderDataMode; source: string; message: string; capabilities: string[]; }
 
 export interface ResourceSearchRequest { location: string; radiusMiles: number; resourceTypes?: ResourceType[]; tag?: string; }
