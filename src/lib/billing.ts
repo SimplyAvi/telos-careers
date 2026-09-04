@@ -16,6 +16,7 @@ export function createPlacementInvoice(placement: Placement, terms: FeeTerms, du
 
 export function createPaymentPlan(invoice: Invoice, installments: number, nextDueDate: string): PaymentPlan {
   if (!Number.isInteger(installments) || installments < 2) throw new Error("Payment plans require at least two installments");
+  if (!Number.isFinite(invoice.amount) || invoice.amount < 0) throw new Error("Invoice amount must be a non-negative number");
   const totalCents = Math.round(invoice.amount * 100);
   const baseCents = Math.floor(totalCents / installments);
   const remainderCents = totalCents % installments;

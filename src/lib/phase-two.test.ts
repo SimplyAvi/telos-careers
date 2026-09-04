@@ -69,6 +69,8 @@ describe("legal and payment contracts", () => {
     expect(invoice.amount).toBe(10800);
     expect(createPaymentPlan(invoice, 2, "2026-10-15").installmentAmount).toBe(5400);
     expect(createPaymentPlan({ ...invoice, amount: 100 }, 3, "2026-10-15").installmentAmounts).toEqual([33.33, 33.33, 33.34]);
+    expect(() => createPaymentPlan({ ...invoice, amount: -1 }, 2, "2026-10-15")).toThrow("Invoice amount must be a non-negative number");
+    expect(() => createPaymentPlan({ ...invoice, amount: Number.NaN }, 2, "2026-10-15")).toThrow("Invoice amount must be a non-negative number");
     expect(terms.attorneyReviewRequired).toBe(true);
   });
 });
