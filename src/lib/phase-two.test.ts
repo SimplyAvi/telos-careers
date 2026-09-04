@@ -1,0 +1,95 @@
+import { describe, expect, it } from "vitest";
+import { createDemoRepositories } from "@/data/seed";
+import { calculatePlacementFee, createPaymentPlan, createPlacementInvoice } from "@/lib/billing";
+import { discoverEventsNear, searchResourcesNear } from "@/lib/discovery";
+import { createDemoCareerOneStopProvider, createDemoGeocodingProvider, createDemoONETProvider, createDemoPaymentProvider, createDemoSchedulingProvider, getIntegrationStatuses } from "@/lib/integrations";
+import { summarizeEventOutcome, summarizePipeline, tagAttendee } from "@/lib/workflows";
+
+describe("persistence-ready demo seed", () => {
+  it("seeds records across the candidate, recruiting, event, and payment surfaces", () => {
+    const repositories = createDemoRepositories();
+    expect(repositories.candidates.get("cand-demo")?.resumeId).toBe("resume-demo");
+    expect(repositories.resumes.get("resume-demo")?.candidateId).toBe("cand-demo");
+    expect(repositories.jobOrders.get("order-1")?.feeTermsId).toBe("fee-1");
+    expect(repositories.submissions.get("submission-1")?.status).toBe("submitted");
+    expect(repositories.interviews.list()).toHaveLength(1);
+    expect(repositories.agreements.list()).toHaveLength(2);
+    expect(repositories.paymentPlans.get("plan-1")?.installmentAmount).toBe(5400);
+    expect(repositories.trainingPrograms.list()).toHaveLength(1);
+  });
+});
+
+describe("location discovery", () => {
+  it("returns nearby resources in distance order and filters statewide records out of a radius", async () => {
+    const result = await searchResourcesNear({ location: "Chicago, IL", radiusMiles: 25 }, { geocoder: createDemoGeocodingProvider(), resources: createDemoCareerOneStopProvider() });
+    expect(result.center?.latitude).toBe(41.8781);
+    expect(result.resources.every((resource) => resource.location === "Chicago, IL")).toBe(true);
+    expect(result.resources[0]?.name).toContain("American Job Center");
+  });
+
+  it("returns an honest empty result for an unsupported location", async () => {
+    const result = await searchResourcesNear({ location: "New York, NY", radiusMiles: 25 }, { geocoder: createDemoGeocodingProvider(), resources: createDemoCareerOneStopProvider() });
+    expect(result.center).toBeNull();
+    expect(result.resources).toEqual([]);
+    expect(result.message).toContain("not available");
+  });
+
+  it("discovers events using the same map boundary", async () => {
+    const repositories = createDemoRepositories();
+    const result = await discoverEventsNear(repositories.events.list(), "Chicago", 25, createDemoGeocodingProvider());
+    expect(result.events.map((event) => event.id)).toEqual(["event-1"]);
+  });
+});
+
+describe("event and CRM outcomes", () => {
+  it("deduplicates attendee tags and counts measurable outcomes", () => {
+    const repositories = createDemoRepositories();
+    const attendee = repositories.eventAttendees.get("attendee-1")!;
+    const tagged = tagAttendee(tagAttendee(attendee, "lead"), "lead");
+    const outcome = summarizeEventOutcome("event-1", [tagged, { ...attendee, id: "attendee-2", contactType: "employer", tags: ["lead"], checkedIn: true }], 2, 1);
+    expect(tagged.tags.filter((tag) => tag === "lead")).toHaveLength(1);
+    expect(outcome).toMatchObject({ attendeeCount: 2, employerLeads: 1, candidateReferrals: 0, interviewsScheduled: 2, placementsAttributed: 1 });
+  });
+
+  it("summarizes next actions for every active pipeline stage", () => {
+    const summary = summarizePipeline(createDemoRepositories().applications.list());
+    expect(summary.counts.placed).toBe(1);
+    expect(summary.counts.consent).toBe(1);
+    expect(summary.nextActions.find((action) => action.applicationId === "app-2")?.action).toContain("consent");
+  });
+});
+
+describe("legal and payment contracts", () => {
+  it("calculates employer fees and keeps payment plans deterministic", () => {
+    const repositories = createDemoRepositories();
+    const placement = repositories.placements.get("placement-1")!;
+    const terms = repositories.feeTerms.get("fee-1")!;
+    expect(calculatePlacementFee(placement.salary, terms)).toBe(10800);
+    const invoice = createPlacementInvoice(placement, terms, "2026-09-15", "2026-09-04T00:00:00Z");
+    expect(invoice.amount).toBe(10800);
+    expect(createPaymentPlan(invoice, 2, "2026-10-15").installmentAmount).toBe(5400);
+    expect(terms.attorneyReviewRequired).toBe(true);
+  });
+});
+
+describe("provider adapter boundaries", () => {
+  it("keeps occupation and training adapters typed and in demo mode", async () => {
+    const skills = await createDemoONETProvider().getOccupationSkills("IT Support Specialist");
+    const training = await createDemoCareerOneStopProvider().searchTraining("Illinois");
+    expect(skills?.provenance.dataMode).toBe("demo");
+    expect(skills?.skills).toContain("ticketing");
+    expect(training[0]?.type).toBe("wioa-training");
+    expect(getIntegrationStatuses({}).find((status) => status.name === "O*NET")?.capabilities).toContain("skill normalization");
+  });
+
+  it("keeps payment and scheduling adapters safe without external credentials", async () => {
+    const repositories = createDemoRepositories();
+    const invoice = repositories.invoices.get("inv-1")!;
+    const payment = await createDemoPaymentProvider().createInvoice(invoice);
+    const availability = await createDemoSchedulingProvider().listAvailability("app-1");
+    expect(payment.provenance.dataMode).toBe("demo");
+    expect(payment.externalId).toBe("demo-inv-1");
+    expect(availability.slots[0]?.timezone).toBe("America/Chicago");
+    expect(getIntegrationStatuses({}).map((status) => status.name)).toContain("Payments");
+  });
+});

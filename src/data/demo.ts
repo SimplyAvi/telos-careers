@@ -9,6 +9,8 @@ export const demoCandidate: CandidateProfile = {
   workModes: ["remote", "hybrid", "onsite"],
   skills: ["customer support", "troubleshooting", "windows", "ticketing", "communication"],
   salaryTarget: 55000,
+  resumeId: "resume-demo",
+  consentStatus: "granted",
 };
 
 export const demoJobs: JobPosting[] = [

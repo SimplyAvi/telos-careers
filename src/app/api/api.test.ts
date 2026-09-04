@@ -1,0 +1,45 @@
+import { describe, expect, it } from "vitest";
+import { GET as matchesGET } from "@/app/api/matches/route";
+import { GET as resourcesGET, POST as resourcesPOST } from "@/app/api/resources-events/route";
+import { GET as crmGET, POST as crmPOST } from "@/app/api/crm-pipeline/route";
+import { POST as resumePOST } from "@/app/api/resume-analysis/route";
+
+describe("MVP API contracts", () => {
+  it("returns a selected match through the route handler", async () => {
+    const response = matchesGET(new Request("http://localhost/api/matches?jobId=job-1"));
+    const body = await response.json();
+    expect(response.status).toBe(200);
+    expect(body.matches).toHaveLength(1);
+    expect(body.matches[0].job.id).toBe("job-1");
+    expect(body.dataMode).toBe("demo");
+  });
+
+  it("validates resume input and returns truthful analysis metadata", async () => {
+    const invalid = await resumePOST(new Request("http://localhost/api/resume-analysis", { method: "POST", body: JSON.stringify({ text: " " }) }));
+    expect(invalid.status).toBe(400);
+    const valid = await resumePOST(new Request("http://localhost/api/resume-analysis", { method: "POST", body: JSON.stringify({ text: "Supported Windows users and ticketing workflows." }) }));
+    const body = await valid.json();
+    expect(valid.status).toBe(200);
+    expect(body.analysis.strengths).toContain("windows");
+    expect(body.disclaimer).toContain("not a guarantee");
+  });
+
+  it("returns filtered resources and records an event RSVP", async () => {
+    const response = await resourcesGET(new Request("http://localhost/api/resources-events?location=Chicago&radiusMiles=25"));
+    const body = await response.json();
+    expect(response.status).toBe(200);
+    expect(body.resources.every((resource: { location: string }) => resource.location === "Chicago, IL")).toBe(true);
+    const rsvpResponse = await resourcesPOST(new Request("http://localhost/api/resources-events", { method: "POST", body: JSON.stringify({ action: "rsvp", eventId: "event-1", candidateId: "cand-demo" }) }));
+    expect(rsvpResponse.status).toBe(201);
+    expect((await rsvpResponse.json()).rsvp.status).toBe("going");
+  });
+
+  it("exposes CRM summary and rejects an unsafe transition", async () => {
+    const summaryResponse = crmGET();
+    const summary = await summaryResponse.json();
+    expect(summary.summary.counts.placed).toBe(1);
+    const transitionResponse = await crmPOST(new Request("http://localhost/api/crm-pipeline", { method: "POST", body: JSON.stringify({ applicationId: "app-2", nextStage: "submitted" }) }));
+    expect(transitionResponse.status).toBe(422);
+    expect((await transitionResponse.json()).error).toContain("Explicit candidate consent");
+  });
+});

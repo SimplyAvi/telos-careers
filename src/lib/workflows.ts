@@ -1,4 +1,4 @@
-import type { Application, AuthorizedSubmission, EventFollowUp, PipelineStage, RSVP } from "@/types/domain";
+import type { Application, AuthorizedSubmission, EventAttendee, EventFollowUp, EventOutcome, PipelineStage, PipelineSummary, RSVP } from "@/types/domain";
 
 export const pipelineStages: PipelineStage[] = ["new", "review", "consent", "submitted", "interview", "offer", "placed", "closed"];
 const isValidAuditTimestamp = (value: string) => {
@@ -34,4 +34,45 @@ export function rsvpToEvent(eventId: string, candidateId: string, existing: RSVP
 
 export function createFollowUps(eventId: string, contacts: Array<{ contactId: string; contactType: EventFollowUp["contactType"] }>, dueAt: string): EventFollowUp[] {
   return contacts.map(({ contactId, contactType }) => ({ id: `followup-${eventId}-${contactId}`, eventId, contactId, contactType, dueAt, channel: "email", status: "open" }));
+}
+
+const nextActionByStage: Partial<Record<PipelineStage, string>> = {
+  new: "Review candidate profile",
+  review: "Request explicit consent before submission",
+  consent: "Confirm consent evidence and submit to employer",
+  submitted: "Coordinate interview availability",
+  interview: "Capture interview outcome",
+  offer: "Confirm offer and start date",
+  placed: "Track guarantee period and invoice",
+};
+
+export function summarizePipeline(applications: Application[]): PipelineSummary {
+  const counts = Object.fromEntries(pipelineStages.map((stage) => [stage, 0])) as Record<PipelineStage, number>;
+  applications.forEach((application) => { counts[application.stage] += 1; });
+  return {
+    counts,
+    total: applications.length,
+    active: applications.filter((application) => !["closed", "placed"].includes(application.stage)).length,
+    nextActions: applications
+      .filter((application) => nextActionByStage[application.stage])
+      .map((application) => ({ applicationId: application.id, stage: application.stage, action: nextActionByStage[application.stage]! })),
+  };
+}
+
+export function summarizeEventOutcome(eventId: string, attendees: EventAttendee[], interviewsScheduled: number, placementsAttributed: number): EventOutcome {
+  const eventAttendees = attendees.filter((attendee) => attendee.eventId === eventId);
+  return {
+    eventId,
+    attendeeCount: eventAttendees.length,
+    employerLeads: eventAttendees.filter((attendee) => attendee.contactType === "employer" && attendee.tags.includes("lead")).length,
+    candidateReferrals: eventAttendees.filter((attendee) => attendee.contactType === "candidate" && attendee.tags.includes("referral")).length,
+    interviewsScheduled,
+    placementsAttributed,
+  };
+}
+
+export function tagAttendee(attendee: EventAttendee, tag: string): EventAttendee {
+  const normalizedTag = tag.trim().toLowerCase();
+  if (!normalizedTag) throw new Error("Attendee tag must not be empty");
+  return attendee.tags.includes(normalizedTag) ? attendee : { ...attendee, tags: [...attendee.tags, normalizedTag] };
 }

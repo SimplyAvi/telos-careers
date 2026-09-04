@@ -31,5 +31,5 @@ export async function POST(request: Request) {
 
   const matches = rankJobs({ id: "api-candidate", ...parsed.data }, demoJobs);
 
-  return NextResponse.json({ matches });
+  return NextResponse.json({ matches, source: "rules-based-demo", dataMode: "demo", disclaimer: "Scores are explainable heuristics, not a guarantee of job fit or hiring outcome." });
 }

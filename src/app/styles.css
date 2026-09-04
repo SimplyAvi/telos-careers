@@ -153,6 +153,35 @@ li strong, li span {
   padding: 18px;
 }
 
+.compactList,
+.actionList {
+  list-style: none;
+  padding: 0;
+}
+
+.compactList li,
+.actionList li {
+  display: grid;
+  gap: 4px;
+  border-bottom: 1px solid var(--border);
+  padding: 10px 0;
+}
+
+.compactList li:last-child,
+.actionList li:last-child { border-bottom: 0; }
+
+.compactList strong,
+.actionList strong { color: var(--text); }
+
+.actionList li > span {
+  color: var(--accent);
+  font-size: .72rem;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+}
+
+.actionList small { color: var(--muted); }
+
 .match {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;

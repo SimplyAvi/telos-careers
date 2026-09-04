@@ -1,12 +1,16 @@
 import { NextResponse } from "next/server";
-import { demoCandidate, demoJobs } from "@/data/demo";
+import { createDemoRepositories } from "@/data/seed";
+import { resumeAnalysisRequestSchema } from "@/lib/contracts";
 import { analyzeResume } from "@/lib/resume-intelligence";
 import type { Resume } from "@/types/domain";
 
 export async function POST(request: Request) {
-  const body = await request.json().catch(() => null) as unknown;
-  const text = body && typeof body === "object" && "text" in body && typeof body.text === "string" ? body.text.trim() : "";
-  if (!text) return NextResponse.json({ error: "text must be a non-empty string" }, { status: 400 });
-  const resume: Resume = { id: "resume-demo", candidateId: demoCandidate.id, fileName: "demo-resume.txt", text, skills: [], titles: [demoCandidate.targetTitle], updatedAt: "2026-09-04", source: "demo" };
-  return NextResponse.json({ analysis: analyzeResume(resume, demoJobs[0]), source: "rules-based-demo", disclaimer: "Guidance is a transparent heuristic, not a guarantee of job fit or AI accuracy." });
+  const body = await request.json().catch(() => null);
+  const parsed = resumeAnalysisRequestSchema.safeParse(body);
+  if (!parsed.success) return NextResponse.json({ error: "text must be a non-empty string", details: parsed.error.flatten() }, { status: 400 });
+  const repositories = createDemoRepositories();
+  const candidate = repositories.candidates.get("cand-demo")!;
+  const job = repositories.jobs.get(parsed.data.jobId ?? "job-1") ?? repositories.jobs.get("job-1")!;
+  const resume: Resume = { id: "resume-request", candidateId: candidate.id, fileName: "submitted-resume.txt", text: parsed.data.text, skills: [], titles: [candidate.targetTitle], updatedAt: "2026-09-04", source: "upload" };
+  return NextResponse.json({ analysis: analyzeResume(resume, job), candidateId: candidate.id, jobId: job.id, source: "rules-based-demo", disclaimer: "Guidance is a transparent heuristic, not a guarantee of job fit or AI accuracy." });
 }

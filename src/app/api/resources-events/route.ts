@@ -1,5 +1,34 @@
 import { NextResponse } from "next/server";
-import { demoResources } from "@/data/demo";
-import { demoEvents } from "@/data/workflows";
+import { createDemoRepositories } from "@/data/seed";
+import { createDemoGeocodingProvider, createDemoWorkforceResourceProvider } from "@/lib/integrations";
+import { discoverEventsNear, searchResourcesNear, supportedResourceTypes } from "@/lib/discovery";
+import { eventActionSchema } from "@/lib/contracts";
+import { createFollowUps, rsvpToEvent } from "@/lib/workflows";
 
-export function GET() { return NextResponse.json({ resources: demoResources, events: demoEvents, source: "demo data; verify public provider terms before importing live records" }); }
+export async function GET(request: Request) {
+  const query = new URL(request.url).searchParams;
+  const location = query.get("location")?.trim() || "Chicago, IL";
+  const parsedRadius = Number(query.get("radiusMiles") || 25);
+  const radiusMiles = Number.isFinite(parsedRadius) && parsedRadius > 0 ? Math.min(parsedRadius, 250) : 25;
+  const requestedTypes = query.getAll("type").filter((type): type is (typeof supportedResourceTypes)[number] => supportedResourceTypes.includes(type as (typeof supportedResourceTypes)[number]));
+  const resourceSearch = await searchResourcesNear({ location, radiusMiles, tag: query.get("tag") || undefined, resourceTypes: requestedTypes.length ? requestedTypes : undefined }, { geocoder: createDemoGeocodingProvider(), resources: createDemoWorkforceResourceProvider() });
+  const eventSearch = await discoverEventsNear(createDemoRepositories().events.list(), location, radiusMiles, createDemoGeocodingProvider());
+  return NextResponse.json({ ...resourceSearch, events: eventSearch.events, eventSearch, source: "demo data; verify public provider terms before importing live records" });
+}
+
+export async function POST(request: Request) {
+  const body = await request.json().catch(() => null);
+  const parsed = eventActionSchema.safeParse(body);
+  if (!parsed.success) return NextResponse.json({ error: "Invalid event action", details: parsed.error.flatten() }, { status: 400 });
+  const repositories = createDemoRepositories();
+  const event = repositories.events.get(parsed.data.eventId);
+  if (!event) return NextResponse.json({ error: "event not found" }, { status: 404 });
+  if (parsed.data.action === "rsvp") {
+    const rsvp = rsvpToEvent(event.id, parsed.data.candidateId, repositories.rsvps.list());
+    repositories.rsvps.save(rsvp);
+    return NextResponse.json({ event, rsvp, dataMode: "demo", message: "RSVP recorded in the demo repository." }, { status: 201 });
+  }
+  const followUps = createFollowUps(event.id, parsed.data.contacts, parsed.data.dueAt);
+  followUps.forEach((followUp) => repositories.eventFollowUps.save(followUp));
+  return NextResponse.json({ event, followUps, dataMode: "demo", message: "Follow-up work items created in the demo repository." }, { status: 201 });
+}
