@@ -125,8 +125,6 @@ The route layer validates external input with Zod contracts, calls domain servic
 - Legal records are status and terms-summary schemas, not enforceable documents. Representation and employer placement agreements carry `attorneyReviewRequired` and review notes. Fee terms include payer, percentage or flat basis, currency, and guarantee period.
 - Geolocation uses a provider-neutral `GeoPoint` and haversine radius search. OSM-compatible, Mapbox, and Google-style providers fit behind `MapsProvider`; no paid SDK is bundled.
 
-Legal records are status and terms-summary schemas only. Representation and employer placement templates must be reviewed by counsel before use. Payment records model invoices, guarantee windows, and plans without embedding payment credentials.
-
 ## Build order and licensing posture
 
 1. Persist the current typed records behind a database repository and add authentication, tenant isolation, and append-only audit logging.
