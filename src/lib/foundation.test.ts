@@ -25,6 +25,11 @@ describe("resume intelligence", () => {
     expect(result.gaps).not.toContain("healthcare");
     expect(result.strengths).not.toContain("windows");
   });
+
+  it("retains positive evidence after a negated occurrence", () => {
+    const resume: Resume = { id: "r4", candidateId: demoCandidate.id, fileName: "resume.txt", text: "No Windows server experience, but supported Windows users.", skills: [], titles: [], updatedAt: "2026-09-04", source: "upload" };
+    expect(analyzeResume(resume, demoJobs[0]!).strengths).toContain("windows");
+  });
 });
 
 describe("CRM and event workflows", () => {

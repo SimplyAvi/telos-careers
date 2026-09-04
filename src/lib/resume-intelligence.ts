@@ -6,9 +6,18 @@ const escapeRegex = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$
 
 const hasSkillEvidence = (text: string, skill: string) => {
   const skillPattern = `\\b${escapeRegex(skill)}\\b`;
-  if (!new RegExp(skillPattern).test(text)) return false;
-  const negation = new RegExp(`\\b(?:no|not|without|never|lack(?:ing)?|don't|do not)\\b[^.!?;\\n]{0,50}\\b${escapeRegex(skill)}\\b`);
-  return !negation.test(text);
+  const occurrencePattern = new RegExp(skillPattern, "g");
+  const boundaryPattern = /[.!?;,\n]|\b(?:but|however|although|yet)\b/g;
+  let occurrence: RegExpExecArray | null;
+  while ((occurrence = occurrencePattern.exec(text))) {
+    let clauseStart = 0;
+    let boundary: RegExpExecArray | null;
+    while ((boundary = boundaryPattern.exec(text)) && boundary.index < occurrence.index) clauseStart = boundary.index + boundary[0].length;
+    const clause = text.slice(clauseStart, occurrence.index);
+    if (!/\b(?:no|not|without|never|lack(?:ing)?|don't|do not)\b/.test(clause)) return true;
+    boundaryPattern.lastIndex = 0;
+  }
+  return false;
 };
 
 export interface ResumeAnalysis { skills: string[]; targetSkills: string[]; gaps: string[]; strengths: string[]; guidance: string[]; source: "rules-based-demo"; }
