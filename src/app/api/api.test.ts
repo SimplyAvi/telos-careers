@@ -24,6 +24,15 @@ describe("MVP API contracts", () => {
     expect(body.disclaimer).toContain("not a guarantee");
   });
 
+  it("rejects an explicitly unknown resume job instead of using the demo default", async () => {
+    const response = await resumePOST(new Request("http://localhost/api/resume-analysis", {
+      method: "POST",
+      body: JSON.stringify({ text: "Supported Windows users.", jobId: "missing-job" }),
+    }));
+    expect(response.status).toBe(404);
+    expect((await response.json()).error).toBe("job not found");
+  });
+
   it("returns filtered resources and records an event RSVP", async () => {
     const response = await resourcesGET(new Request("http://localhost/api/resources-events?location=Chicago&radiusMiles=25"));
     const body = await response.json();
@@ -32,6 +41,22 @@ describe("MVP API contracts", () => {
     const rsvpResponse = await resourcesPOST(new Request("http://localhost/api/resources-events", { method: "POST", body: JSON.stringify({ action: "rsvp", eventId: "event-1", candidateId: "cand-demo" }) }));
     expect(rsvpResponse.status).toBe(201);
     expect((await rsvpResponse.json()).rsvp.status).toBe("going");
+  });
+
+  it("rejects RSVP requests for unknown candidates and events", async () => {
+    const unknownCandidate = await resourcesPOST(new Request("http://localhost/api/resources-events", {
+      method: "POST",
+      body: JSON.stringify({ action: "rsvp", eventId: "event-1", candidateId: "missing-candidate" }),
+    }));
+    expect(unknownCandidate.status).toBe(404);
+    expect((await unknownCandidate.json()).error).toBe("candidate not found");
+
+    const unknownEvent = await resourcesPOST(new Request("http://localhost/api/resources-events", {
+      method: "POST",
+      body: JSON.stringify({ action: "rsvp", eventId: "missing-event", candidateId: "cand-demo" }),
+    }));
+    expect(unknownEvent.status).toBe(404);
+    expect((await unknownEvent.json()).error).toBe("event not found");
   });
 
   it("exposes CRM summary and rejects an unsafe transition", async () => {
