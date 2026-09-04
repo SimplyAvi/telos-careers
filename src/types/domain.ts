@@ -22,6 +22,14 @@ export type RecordStatus = "draft" | "active" | "paused" | "archived";
 export type PipelineStage = "new" | "review" | "consent" | "submitted" | "interview" | "offer" | "placed" | "closed";
 export type PaymentStatus = "not-billed" | "pending" | "paid" | "overdue" | "waived";
 export type AgreementStatus = "not-started" | "sent" | "under-review" | "signed" | "expired";
+export type ProviderDataMode = "demo" | "live";
+
+export interface ProviderProvenance {
+  provider: string;
+  dataMode: ProviderDataMode;
+  retrievedAt: string;
+  sourceContext: string;
+}
 
 export interface AuthorizedSubmission {
   reason: string;
@@ -96,6 +104,7 @@ export interface WorkforceResource {
   longitude: number;
   tags: string[];
   url: string;
+  provenance: ProviderProvenance;
 }
 
 export interface MatchResult {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { demoCandidate, demoJobs } from "@/data/demo";
-import { getIntegrationStatuses } from "@/lib/integrations";
+import { createDemoGeocodingProvider, createDemoLaborMarketProvider, createDemoWorkforceResourceProvider, getIntegrationStatuses } from "@/lib/integrations";
 import { analyzeResume } from "@/lib/resume-intelligence";
 import { advanceApplication, createFollowUps, rsvpToEvent } from "@/lib/workflows";
 import type { Application, Resume } from "@/types/domain";
@@ -49,7 +49,7 @@ describe("CRM and event workflows", () => {
 
   it("creates an RSVP and follow-up work item", () => {
     expect(rsvpToEvent("e1", "c1").status).toBe("going");
-    expect(createFollowUps("e1", ["c1", "c2"], "2026-09-20")).toHaveLength(2);
+    expect(createFollowUps("e1", [{ contactId: "c1", contactType: "candidate" }, { contactId: "emp1", contactType: "employer" }], "2026-09-20")[1]?.contactType).toBe("employer");
   });
 });
 
@@ -67,5 +67,14 @@ describe("integration fallback", () => {
     expect(status.dataMode).toBe("demo");
     expect(statuses[3]?.source).toBe("Maps provider");
     expect(statuses[3]?.source).not.toContain("secret");
+  });
+
+  it("returns typed demo provider provenance", async () => {
+    const labor = await createDemoLaborMarketProvider().getOccupationSnapshot("support", "Chicago");
+    const resources = await createDemoWorkforceResourceProvider().searchResources("Chicago");
+    const coordinates = await createDemoGeocodingProvider().geocode("Chicago");
+    expect(labor.provenance.dataMode).toBe("demo");
+    expect(resources[0]?.provenance.provider).toContain("demo");
+    expect(coordinates?.provenance.sourceContext).toContain("Chicago");
   });
 });

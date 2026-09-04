@@ -23,6 +23,6 @@ export function rsvpToEvent(eventId: string, candidateId: string, existing: RSVP
   return prior ? { ...prior, status: "going" } : { id: `rsvp-${eventId}-${candidateId}`, eventId, candidateId, status: "going", checkedIn: false };
 }
 
-export function createFollowUps(eventId: string, contactIds: string[], dueAt: string): EventFollowUp[] {
-  return contactIds.map((contactId) => ({ id: `followup-${eventId}-${contactId}`, eventId, contactId, contactType: "candidate", dueAt, channel: "email", status: "open" }));
+export function createFollowUps(eventId: string, contacts: Array<{ contactId: string; contactType: EventFollowUp["contactType"] }>, dueAt: string): EventFollowUp[] {
+  return contacts.map(({ contactId, contactType }) => ({ id: `followup-${eventId}-${contactId}`, eventId, contactId, contactType, dueAt, channel: "email", status: "open" }));
 }
