@@ -25,7 +25,7 @@ describe("resume intelligence", () => {
   });
 
   it("does not let structured skills override explicit negation", () => {
-    const resume: Resume = { id: "r8", candidateId: demoCandidate.id, fileName: "resume.txt", text: "Windows is not required for this role.", skills: ["windows"], titles: [], updatedAt: "2026-09-04", source: "upload" };
+    const resume: Resume = { id: "r8", candidateId: demoCandidate.id, fileName: "resume.txt", text: "Windows is not required for this role.", skills: ["Windows"], titles: [], updatedAt: "2026-09-04", source: "upload" };
     expect(analyzeResume(resume, demoJobs[0]!).strengths).not.toContain("windows");
   });
 
