@@ -3,7 +3,7 @@ import { createDemoRepositories } from "@/data/seed";
 import { calculatePlacementFee, createPaymentPlan, createPlacementInvoice } from "@/lib/billing";
 import { discoverEventsNear, searchResourcesNear } from "@/lib/discovery";
 import { createDemoCareerOneStopProvider, createDemoGeocodingProvider, createDemoONETProvider, createDemoPaymentProvider, createDemoSchedulingProvider, getIntegrationStatuses } from "@/lib/integrations";
-import { summarizeEventOutcome, summarizePipeline, tagAttendee } from "@/lib/workflows";
+import { createFollowUps, summarizeEventOutcome, summarizePipeline, tagAttendee } from "@/lib/workflows";
 
 describe("persistence-ready demo seed", () => {
   it("seeds records across the candidate, recruiting, event, and payment surfaces", () => {
@@ -14,8 +14,8 @@ describe("persistence-ready demo seed", () => {
     expect(repositories.submissions.get("submission-1")?.status).toBe("submitted");
     expect(repositories.interviews.list()).toHaveLength(1);
     expect(repositories.agreements.list()).toHaveLength(2);
-    expect(repositories.paymentPlans.get("plan-1")?.installmentAmount).toBe(5400);
-    expect(repositories.paymentPlans.get("plan-1")?.installmentSchedule).toEqual([
+    expect(repositories.paymentPlans.get("plan-inv-1")?.installmentAmount).toBe(5400);
+    expect(repositories.paymentPlans.get("plan-inv-1")?.installmentSchedule).toEqual([
       expect.objectContaining({ installmentNumber: 1, amount: 5400, dueDate: "2026-10-15", status: "pending" }),
       expect.objectContaining({ installmentNumber: 2, amount: 5400, dueDate: "2026-11-15", status: "pending" }),
     ]);

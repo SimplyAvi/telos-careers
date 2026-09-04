@@ -84,7 +84,7 @@ describe("CRM and event workflows", () => {
     expect(() => advanceApplication(grantedConsent, "submitted")).toThrow("Explicit candidate consent");
     expect(() => advanceApplication({ ...grantedConsent, consentActor: "recruiter-1" }, "submitted", undefined, "2026-09-04T13:00:00Z")).toThrow("Explicit candidate consent");
     expect(() => advanceApplication({ ...grantedConsent, consentActor: "cand-demo", consentAt: "2099-01-01T00:00:00Z" }, "submitted", undefined, "2026-09-04T13:00:00Z")).toThrow("Explicit candidate consent");
-    expect(advanceApplication({ ...grantedConsent, consentActor: "cand-demo" }, "submitted", undefined, "2026-09-04T13:00:00Z").stage).toBe("submitted");
+    expect(advanceApplication({ ...grantedConsent, consentActor: "c1" }, "submitted", undefined, "2026-09-04T13:00:00Z").stage).toBe("submitted");
     expect(() => advanceApplication(application, "submitted", { reason: "prior written approval", actor: "recruiter-1", timestamp: "2026-09-04T12:00:00Z", consentSource: "signed representation agreement" }, "2026-09-04T13:00:00Z")).toThrow("auditable");
     expect(advanceApplication(application, "submitted", { reason: "prior written approval", actor: "c1", timestamp: "2026-09-04T12:00:00Z", consentSource: "signed representation agreement" }, "2026-09-04T13:00:00Z").authorizedSubmission?.actor).toBe("c1");
   });

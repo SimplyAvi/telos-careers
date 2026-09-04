@@ -102,7 +102,7 @@ flowchart TD
     S --> Audit[Consent, status, and outcome evidence]
 ```
 
-The route layer validates external input with Zod contracts, calls domain services, and returns structured records with `dataMode` and source metadata. It does not expose provider credentials or claim that a configured placeholder is live. Demo POST routes mutate the process-scoped in-memory repository so a local GET can observe the result; the store remains intentionally replaceable by a durable adapter.
+The route layer validates POST payloads with Zod contracts, validates GET query parameters at each route boundary, calls domain services, and returns structured records with `dataMode` and source metadata. It does not expose provider credentials or claim that a configured placeholder is live. Demo POST routes mutate the process-scoped in-memory repository so a local GET can observe the result; the store remains intentionally replaceable by a durable adapter.
 
 ## MVP API surface
 
