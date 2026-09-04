@@ -1,6 +1,12 @@
 import type { Application, AuthorizedSubmission, EventFollowUp, PipelineStage, RSVP } from "@/types/domain";
 
 export const pipelineStages: PipelineStage[] = ["new", "review", "consent", "submitted", "interview", "offer", "placed", "closed"];
+const isValidAuditTimestamp = (value: string) => {
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/.test(value)) return false;
+  const date = new Date(value);
+  const canonical = value.includes(".") ? value : value.replace("Z", ".000Z");
+  return !Number.isNaN(date.getTime()) && date.toISOString() === canonical;
+};
 
 export function advanceApplication(application: Application, next: PipelineStage, authorization?: AuthorizedSubmission): Application {
   const currentIndex = pipelineStages.indexOf(application.stage);
@@ -10,7 +16,7 @@ export function advanceApplication(application: Application, next: PipelineStage
   if (next === "submitted" && application.stage !== "consent" && !authorization) throw new Error("Candidate consent is required before submission");
   if (nextIndex !== currentIndex + 1) {
     if (application.stage !== "review" || next !== "submitted") throw new Error("Pipeline stages must advance sequentially");
-    if (!authorization || [authorization.reason, authorization.actor, authorization.timestamp, authorization.consentSource].some((value) => typeof value !== "string" || !value.trim()) || Number.isNaN(Date.parse(authorization.timestamp))) {
+    if (!authorization || [authorization.reason, authorization.actor, authorization.timestamp, authorization.consentSource].some((value) => typeof value !== "string" || !value.trim()) || !isValidAuditTimestamp(authorization.timestamp)) {
       throw new Error("Skipped submission requires an auditable authorization");
     }
     return { ...application, stage: next, authorizedSubmission: authorization };

@@ -74,12 +74,13 @@ describe("integration fallback", () => {
     const labor = await createDemoLaborMarketProvider().getOccupationSnapshot("support", "Chicago");
     const resources = await createDemoWorkforceResourceProvider().searchResources("Chicago");
     const coordinates = await createDemoGeocodingProvider().geocode("Chicago");
-    expect(labor.provenance.dataMode).toBe("demo");
+    expect(labor?.provenance.dataMode).toBe("demo");
     expect(resources[0]?.provenance.provider).toContain("demo");
     expect(coordinates?.provenance.sourceContext).toContain("Chicago");
   });
 
   it("returns no demo location data for unsupported locations", async () => {
+    expect(await createDemoLaborMarketProvider().getOccupationSnapshot("nursing", "New York")).toBeNull();
     expect(await createDemoWorkforceResourceProvider().searchResources("New York")).toEqual([]);
     expect(await createDemoWorkforceResourceProvider().searchResources("Springfield, IL")).toEqual([]);
     expect(await createDemoGeocodingProvider().geocode("New York")).toBeNull();

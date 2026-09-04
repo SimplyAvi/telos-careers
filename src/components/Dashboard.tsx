@@ -13,7 +13,8 @@ export function Dashboard() {
   const bestMatch = matches[0];
   const resumeAnalysis = analyzeResume(demoResume, demoJobs[0]);
   const statuses = getIntegrationStatuses();
-  const revenue = demoPlacement.feeAmount;
+  const collectedRevenue = demoInvoice.status === "paid" ? demoPlacement.feeAmount : 0;
+  const pendingRevenue = demoInvoice.status === "pending" ? demoPlacement.feeAmount : 0;
 
   return (
     <main className="shell">
@@ -81,7 +82,7 @@ export function Dashboard() {
 
       <section className="grid three">
         <article className="card metric"><span>Pipeline</span><strong>{demoApplications.length} active applications</strong><small>{demoApplications.filter((application) => application.stage === "interview").length} interview-ready</small></article>
-        <article className="card metric"><span>Placement revenue</span><strong>${revenue.toLocaleString()}</strong><small>Invoice {demoInvoice.status} - 90-day guarantee</small></article>
+        <article className="card metric"><span>Collected revenue</span><strong>${collectedRevenue.toLocaleString()}</strong><small>Pending billed fee: ${pendingRevenue.toLocaleString()} - invoice {demoInvoice.status}</small></article>
         <article className="card metric"><span>Next event</span><strong>{demoEvents[0].name}</strong><small>{demoEvents[0].tags.join(" / ")}</small></article>
       </section>
 

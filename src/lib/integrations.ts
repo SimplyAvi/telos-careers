@@ -10,7 +10,7 @@ import type { IntegrationStatus, WorkforceResource } from "@/types/domain";
 import { demoResources } from "@/data/demo";
 import type { ProviderProvenance } from "@/types/domain";
 
-export interface LaborMarketProvider { getOccupationSnapshot(occupation: string, location: string): Promise<{ source: string; wageMedian: number; outlook: string; provenance: ProviderProvenance }>; }
+export interface LaborMarketProvider { getOccupationSnapshot(occupation: string, location: string): Promise<{ source: string; wageMedian: number; outlook: string; provenance: ProviderProvenance } | null>; }
 export interface WorkforceResourceProvider { searchResources(location: string): Promise<WorkforceResource[]>; }
 export interface GeocodingProvider { geocode(location: string): Promise<{ latitude: number; longitude: number; provenance: ProviderProvenance } | null>; }
 
@@ -38,7 +38,12 @@ export function getIntegrationStatuses(env: Record<string, string | undefined> =
 }
 
 export function createDemoLaborMarketProvider(): LaborMarketProvider {
-  return { async getOccupationSnapshot(occupation, location) { return { source: `demo BLS/O*NET snapshot for ${occupation} in ${location}`, wageMedian: 62000, outlook: "Review live source before making a decision", provenance: { provider: "BLS/O*NET demo", dataMode: "demo", retrievedAt: "2026-09-04T00:00:00Z", sourceContext: `Demo snapshot for ${location}` } }; } };
+  return { async getOccupationSnapshot(occupation, location) {
+    const supportedOccupation = ["support", "it support specialist", "help desk analyst"].includes(occupation.trim().toLowerCase());
+    return supportedOccupation && supportsDemoResourceLocation(location)
+      ? { source: `demo BLS/O*NET snapshot for ${occupation} in ${location}`, wageMedian: 62000, outlook: "Review live source before making a decision", provenance: { provider: "BLS/O*NET demo", dataMode: "demo", retrievedAt: "2026-09-04T00:00:00Z", sourceContext: `Demo snapshot for ${location}` } }
+      : null;
+  } };
 }
 
 export function createDemoWorkforceResourceProvider(): WorkforceResourceProvider {
