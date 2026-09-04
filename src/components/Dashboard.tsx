@@ -1,0 +1,121 @@
+import { demoCandidate, demoJobs, demoResources } from "@/data/demo";
+import { integrationCatalog } from "@/lib/integrations";
+import { rankJobs } from "@/lib/matching";
+
+export function Dashboard() {
+  const matches = rankJobs(demoCandidate, demoJobs);
+  const bestMatch = matches[0];
+
+  return (
+    <main className="shell">
+      <section className="hero">
+        <div>
+          <p className="eyebrow">Telos Careers MVP</p>
+          <h1>Career navigation, resume intelligence, workforce maps, and recruiter CRM.</h1>
+          <p>
+            This starter build connects the core platform logic: candidate intake, resume-to-job matching,
+            local resource discovery, recruiter workflow, event networking, integrations, and placement revenue tracking.
+          </p>
+        </div>
+        <div className="heroCard">
+          <span>Best demo match</span>
+          <strong>{bestMatch.job.title}</strong>
+          <p>{bestMatch.score}% fit at {bestMatch.job.employer}</p>
+        </div>
+      </section>
+
+      <section className="grid two">
+        <article className="card">
+          <h2>Candidate profile</h2>
+          <dl>
+            <div><dt>Name</dt><dd>{demoCandidate.name}</dd></div>
+            <div><dt>Target</dt><dd>{demoCandidate.targetTitle}</dd></div>
+            <div><dt>Location</dt><dd>{demoCandidate.location}</dd></div>
+            <div><dt>Stage</dt><dd>{demoCandidate.careerStage}</dd></div>
+          </dl>
+        </article>
+
+        <article className="card">
+          <h2>Resume intelligence</h2>
+          <ul>
+            <li>Parse resume text and structure.</li>
+            <li>Normalize skills with O*NET-style occupation data.</li>
+            <li>Compare against job requirements.</li>
+            <li>Generate truthful rewrite suggestions and skill gaps.</li>
+          </ul>
+        </article>
+      </section>
+
+      <section className="card">
+        <h2>Job matches</h2>
+        <div className="matchList">
+          {matches.map((match) => (
+            <article key={match.job.id} className="match">
+              <div>
+                <h3>{match.job.title}</h3>
+                <p>{match.job.employer} - {match.job.location} - {match.job.workMode}</p>
+              </div>
+              <strong>{match.score}%</strong>
+              <p>{match.explanation.join(". ")}.</p>
+              {match.missingRequiredSkills.length > 0 ? (
+                <small>Missing: {match.missingRequiredSkills.join(", ")}</small>
+              ) : (
+                <small>All required skills matched.</small>
+              )}
+            </article>
+          ))}
+        </div>
+      </section>
+
+      <section className="grid three">
+        <article className="card">
+          <h2>Local map resources</h2>
+          <ul>
+            {demoResources.map((resource) => (
+              <li key={resource.id}>
+                <strong>{resource.name}</strong>
+                <span>{resource.type} - {resource.location}</span>
+              </li>
+            ))}
+          </ul>
+        </article>
+
+        <article className="card">
+          <h2>Recruiter CRM</h2>
+          <ol>
+            <li>Resume parsed</li>
+            <li>Recruiter review</li>
+            <li>Call scheduled</li>
+            <li>Candidate consent</li>
+            <li>Employer submission</li>
+            <li>Interview, offer, placement, invoice</li>
+          </ol>
+        </article>
+
+        <article className="card">
+          <h2>Networking engine</h2>
+          <ol>
+            <li>Find events near a location.</li>
+            <li>Collect RSVPs and resumes.</li>
+            <li>Tag candidates and employers.</li>
+            <li>Schedule follow-up calls.</li>
+            <li>Track referrals, interviews, placements.</li>
+          </ol>
+        </article>
+      </section>
+
+      <section className="card">
+        <h2>Integration roadmap and license watch</h2>
+        <div className="integrations">
+          {integrationCatalog.map((integration) => (
+            <article key={integration.name}>
+              <h3>{integration.name}</h3>
+              <p>{integration.purpose}</p>
+              <small>{integration.licenseOrTerms}</small>
+            </article>
+          ))}
+        </div>
+      </section>
+    </main>
+  );
+}

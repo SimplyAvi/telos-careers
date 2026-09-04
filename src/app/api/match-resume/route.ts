@@ -1,0 +1,35 @@
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { demoJobs } from "@/data/demo";
+import { rankJobs } from "@/lib/matching";
+
+const requestSchema = z.object({
+  name: z.string().min(1).default("Candidate"),
+  location: z.string().min(1),
+  targetTitle: z.string().min(1),
+  careerStage: z.enum([
+    "student",
+    "early-career",
+    "career-switcher",
+    "laid-off",
+    "returning-worker",
+    "veteran",
+    "late-career",
+  ]),
+  workModes: z.array(z.enum(["remote", "hybrid", "onsite"])).min(1),
+  skills: z.array(z.string().min(1)).min(1),
+  salaryTarget: z.number().positive(),
+});
+
+export async function POST(request: Request) {
+  const payload: unknown = await request.json();
+  const parsed = requestSchema.safeParse(payload);
+
+  if (!parsed.success) {
+    return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
+  }
+
+  const matches = rankJobs({ id: "api-candidate", ...parsed.data }, demoJobs);
+
+  return NextResponse.json({ matches });
+}

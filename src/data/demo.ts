@@ -1,0 +1,87 @@
+import type { CandidateProfile, JobPosting, WorkforceResource } from "@/types/domain";
+
+export const demoCandidate: CandidateProfile = {
+  id: "cand-demo",
+  name: "Jordan Candidate",
+  location: "Chicago, IL",
+  targetTitle: "IT Support Specialist",
+  careerStage: "career-switcher",
+  workModes: ["remote", "hybrid", "onsite"],
+  skills: ["customer support", "troubleshooting", "windows", "ticketing", "communication"],
+  salaryTarget: 55000,
+};
+
+export const demoJobs: JobPosting[] = [
+  {
+    id: "job-1",
+    title: "IT Support Specialist",
+    employer: "Northside Health Group",
+    location: "Chicago, IL",
+    workMode: "hybrid",
+    salaryMin: 52000,
+    salaryMax: 68000,
+    level: "entry-to-mid",
+    requiredSkills: ["troubleshooting", "windows", "ticketing", "customer support"],
+    preferredSkills: ["active directory", "networking", "healthcare"],
+    source: "demo employer job order",
+  },
+  {
+    id: "job-2",
+    title: "Help Desk Analyst",
+    employer: "Loop Logistics",
+    location: "Remote - United States",
+    workMode: "remote",
+    salaryMin: 47000,
+    salaryMax: 60000,
+    level: "entry",
+    requiredSkills: ["customer support", "troubleshooting", "communication"],
+    preferredSkills: ["ticketing", "macos", "sla"],
+    source: "demo job board import",
+  },
+  {
+    id: "job-3",
+    title: "Junior Systems Administrator",
+    employer: "Lakefront Manufacturing",
+    location: "Evanston, IL",
+    workMode: "onsite",
+    salaryMin: 60000,
+    salaryMax: 76000,
+    level: "mid",
+    requiredSkills: ["windows", "active directory", "networking", "powershell"],
+    preferredSkills: ["security", "backup systems", "documentation"],
+    source: "demo recruiter intake",
+  },
+];
+
+export const demoResources: WorkforceResource[] = [
+  {
+    id: "res-ajc-chicago",
+    name: "American Job Center - Chicago area",
+    type: "american-job-center",
+    location: "Chicago, IL",
+    latitude: 41.8781,
+    longitude: -87.6298,
+    tags: ["job search", "training referral", "public workforce"],
+    url: "https://www.careeronestop.org/LocalHelp/AmericanJobCenters/find-american-job-centers.aspx",
+  },
+  {
+    id: "res-wioa-it",
+    name: "WIOA Eligible IT Training Search",
+    type: "wioa-training",
+    location: "Illinois",
+    latitude: 40.6331,
+    longitude: -89.3985,
+    tags: ["training funding", "certifications", "career switcher"],
+    url: "https://www.careeronestop.org/LocalHelp/EmploymentAndTraining/find-WIOA-training-programs.aspx",
+  },
+  {
+    id: "res-networking-event",
+    name: "Monthly Tech Career Networking Clinic",
+    type: "event",
+    location: "Chicago, IL",
+    latitude: 41.8837,
+    longitude: -87.6324,
+    tags: ["resume review", "recruiter office hours", "networking"],
+    url: "#",
+  },
+];
