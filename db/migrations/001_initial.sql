@@ -195,6 +195,18 @@ CREATE TABLE payment_plans (
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 
+CREATE TABLE payment_plan_installments (
+  id text PRIMARY KEY,
+  payment_plan_id text NOT NULL REFERENCES payment_plans(id),
+  installment_number integer NOT NULL CHECK (installment_number >= 1),
+  amount numeric(12, 2) NOT NULL CHECK (amount >= 0),
+  due_date date NOT NULL,
+  status text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (payment_plan_id, installment_number)
+);
+
 CREATE TABLE workforce_resources (
   id text PRIMARY KEY,
   name text NOT NULL,
@@ -226,10 +238,17 @@ CREATE TABLE training_programs (
   id text PRIMARY KEY,
   name text NOT NULL,
   provider text NOT NULL,
+  credential text NOT NULL,
+  duration text NOT NULL,
+  cost numeric(12, 2) CHECK (cost >= 0),
+  mode text NOT NULL,
   location text NOT NULL,
+  eligibility_tags jsonb NOT NULL DEFAULT '[]'::jsonb,
   occupations jsonb NOT NULL DEFAULT '[]'::jsonb,
   funding jsonb NOT NULL DEFAULT '[]'::jsonb,
   url text NOT NULL,
+  provenance jsonb NOT NULL,
+  data_mode text NOT NULL,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );

@@ -13,7 +13,7 @@ describe("database migration contract", () => {
     expect(new Set(tables)).toEqual(new Set([
       "candidates", "resumes", "agencies", "recruiters", "employers", "fee_terms", "job_orders", "job_postings",
       "applications", "submissions", "interviews", "placements", "agreements", "invoices", "payment_plans",
-      "workforce_resources", "events", "training_programs", "rsvps", "event_attendees", "event_follow_ups",
+      "payment_plan_installments", "workforce_resources", "events", "training_programs", "rsvps", "event_attendees", "event_follow_ups",
     ]));
     expect(migration).toContain("CREATE EXTENSION IF NOT EXISTS postgis");
     expect(migration).toContain("workforce_resources_coordinates_gix");
