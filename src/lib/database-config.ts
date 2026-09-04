@@ -57,7 +57,7 @@ export function readDatabaseConfig(environment: Environment = process.env): Data
     liveValidationConfigured: testDatabaseUrlConfigured,
     diagnostics: {
       connectionSource,
-      redactedConnectionUrl: redactDatabaseUrl(databaseUrl ?? testDatabaseUrl),
+      redactedConnectionUrl: redactDatabaseUrl(databaseUrl || testDatabaseUrl),
     },
   };
 }

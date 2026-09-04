@@ -34,6 +34,15 @@ describe("database configuration", () => {
   it("recognizes a test database configuration when no application URL is present", () => {
     expect(readDatabaseConfig({ TELOS_TEST_DATABASE_URL: "postgresql://REDACTED:REDACTED@example.invalid/telos_test" }).mode).toBe("test-postgres");
   });
+
+  it("uses the test database for diagnostics when the application URL is blank", () => {
+    const config = readDatabaseConfig({
+      DATABASE_URL: "   ",
+      TELOS_TEST_DATABASE_URL: "postgresql://REDACTED:REDACTED@example.invalid/telos_test",
+    });
+    expect(config.mode).toBe("test-postgres");
+    expect(config.diagnostics.redactedConnectionUrl).toContain("example.invalid/telos_test");
+  });
 });
 
 describe("migration runner foundation", () => {
