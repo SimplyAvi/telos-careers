@@ -102,4 +102,10 @@ describe("integration fallback", () => {
     expect(await createDemoGeocodingProvider().geocode("New York")).toBeNull();
     expect(await createDemoGeocodingProvider().geocode("Springfield, IL")).toBeNull();
   });
+
+  it("scopes statewide resource searches to statewide fixtures", async () => {
+    const resources = await createDemoWorkforceResourceProvider().searchResources("Illinois");
+    expect(resources.length).toBeGreaterThan(0);
+    expect(resources.every((resource) => resource.location === "Illinois")).toBe(true);
+  });
 });

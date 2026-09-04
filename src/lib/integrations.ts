@@ -48,7 +48,12 @@ export function createDemoLaborMarketProvider(): LaborMarketProvider {
 }
 
 export function createDemoWorkforceResourceProvider(): WorkforceResourceProvider {
-  return { async searchResources(location) { return supportsDemoResourceLocation(location) ? demoResources : []; } };
+  return { async searchResources(location) {
+    const normalized = location.trim().toLowerCase();
+    if (!supportsDemoResourceLocation(location)) return [];
+    if (normalized === "illinois") return demoResources.filter((resource) => resource.location.trim().toLowerCase() === "illinois");
+    return demoResources;
+  } };
 }
 
 export function createDemoGeocodingProvider(): GeocodingProvider {
