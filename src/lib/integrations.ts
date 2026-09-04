@@ -14,9 +14,9 @@ export interface LaborMarketProvider { getOccupationSnapshot(occupation: string,
 export interface WorkforceResourceProvider { searchResources(location: string): Promise<WorkforceResource[]>; }
 export interface GeocodingProvider { geocode(location: string): Promise<{ latitude: number; longitude: number; provenance: ProviderProvenance } | null>; }
 
-const supportsDemoLocation = (location: string) => {
+const supportsDemoResourceLocation = (location: string) => {
   const normalized = location.trim().toLowerCase();
-  return normalized.includes("chicago") || normalized === "illinois" || normalized.endsWith(", il");
+  return normalized === "chicago" || normalized === "chicago, il" || normalized === "illinois";
 };
 
 const supportsDemoGeocodingLocation = (location: string) => {
@@ -42,7 +42,7 @@ export function createDemoLaborMarketProvider(): LaborMarketProvider {
 }
 
 export function createDemoWorkforceResourceProvider(): WorkforceResourceProvider {
-  return { async searchResources(location) { return supportsDemoLocation(location) ? demoResources : []; } };
+  return { async searchResources(location) { return supportsDemoResourceLocation(location) ? demoResources : []; } };
 }
 
 export function createDemoGeocodingProvider(): GeocodingProvider {

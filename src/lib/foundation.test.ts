@@ -42,9 +42,10 @@ describe("CRM and event workflows", () => {
     const application: Application = { id: "a1", candidateId: "c1", jobId: "j1", stage: "review", appliedAt: "2026-09-04", ownerId: "r1", notes: [] };
     expect(() => advanceApplication(application, "submitted")).toThrow("consent");
     expect(() => advanceApplication(application, "interview")).toThrow("sequentially");
+    expect(() => advanceApplication(application, "placed", { reason: "prior written approval", actor: "recruiter-1", timestamp: "2026-09-04T12:00:00Z", consentSource: "signed representation agreement" })).toThrow("sequentially");
     expect(() => advanceApplication(application, "interview", { reason: "prior written approval", actor: "recruiter-1", timestamp: "not-a-date", consentSource: "signed representation agreement" })).toThrow("auditable");
     expect(advanceApplication({ ...application, stage: "consent" }, "submitted").stage).toBe("submitted");
-    expect(advanceApplication(application, "interview", { reason: "prior written approval", actor: "recruiter-1", timestamp: "2026-09-04T12:00:00Z", consentSource: "signed representation agreement" }).authorizedSubmission?.actor).toBe("recruiter-1");
+    expect(advanceApplication(application, "submitted", { reason: "prior written approval", actor: "recruiter-1", timestamp: "2026-09-04T12:00:00Z", consentSource: "signed representation agreement" }).authorizedSubmission?.actor).toBe("recruiter-1");
   });
 
   it("creates an RSVP and follow-up work item", () => {
@@ -80,6 +81,7 @@ describe("integration fallback", () => {
 
   it("returns no demo location data for unsupported locations", async () => {
     expect(await createDemoWorkforceResourceProvider().searchResources("New York")).toEqual([]);
+    expect(await createDemoWorkforceResourceProvider().searchResources("Springfield, IL")).toEqual([]);
     expect(await createDemoGeocodingProvider().geocode("New York")).toBeNull();
     expect(await createDemoGeocodingProvider().geocode("Springfield, IL")).toBeNull();
   });
