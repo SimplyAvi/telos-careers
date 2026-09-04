@@ -21,7 +21,7 @@ export function advanceApplication(application: Application, next: PipelineStage
     }
     return { ...application, stage: next, authorizedSubmission: authorization };
   }
-  if (next === "submitted" && (application.consentStatus !== "granted" || !application.consentSource?.trim() || !application.consentAt || !isValidAuditTimestamp(application.consentAt))) {
+  if (next === "submitted" && (application.consentStatus !== "granted" || !application.consentSource?.trim() || !application.consentActor?.trim() || !application.consentAt || !isValidAuditTimestamp(application.consentAt))) {
     throw new Error("Explicit candidate consent is required before submission");
   }
   return { ...application, stage: next };
