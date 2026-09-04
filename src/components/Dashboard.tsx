@@ -1,10 +1,14 @@
 import { demoCandidate, demoJobs, demoResources } from "@/data/demo";
-import { integrationCatalog } from "@/lib/integrations";
+import { demoApplications, demoEvents, demoInvoice, demoPlacement } from "@/data/workflows";
+import { getIntegrationStatuses, integrationCatalog } from "@/lib/integrations";
 import { rankJobs } from "@/lib/matching";
+import { pipelineStages } from "@/lib/workflows";
 
 export function Dashboard() {
   const matches = rankJobs(demoCandidate, demoJobs);
   const bestMatch = matches[0];
+  const statuses = getIntegrationStatuses();
+  const revenue = demoPlacement.feeAmount;
 
   return (
     <main className="shell">
@@ -21,6 +25,7 @@ export function Dashboard() {
           <span>Best demo match</span>
           <strong>{bestMatch.job.title}</strong>
           <p>{bestMatch.score}% fit at {bestMatch.job.employer}</p>
+          <small>Explainable rules score - {bestMatch.matchedSkills.length} matched skills</small>
         </div>
       </section>
 
@@ -68,6 +73,12 @@ export function Dashboard() {
       </section>
 
       <section className="grid three">
+        <article className="card metric"><span>Pipeline</span><strong>{demoApplications.length} active applications</strong><small>{demoApplications.filter((application) => application.stage === "interview").length} interview-ready</small></article>
+        <article className="card metric"><span>Placement revenue</span><strong>${revenue.toLocaleString()}</strong><small>Invoice {demoInvoice.status} - 90-day guarantee</small></article>
+        <article className="card metric"><span>Next event</span><strong>{demoEvents[0].name}</strong><small>{demoEvents[0].tags.join(" / ")}</small></article>
+      </section>
+
+      <section className="grid three">
         <article className="card">
           <h2>Local map resources</h2>
           <ul>
@@ -82,14 +93,8 @@ export function Dashboard() {
 
         <article className="card">
           <h2>Recruiter CRM</h2>
-          <ol>
-            <li>Resume parsed</li>
-            <li>Recruiter review</li>
-            <li>Call scheduled</li>
-            <li>Candidate consent</li>
-            <li>Employer submission</li>
-            <li>Interview, offer, placement, invoice</li>
-          </ol>
+          <div className="pipeline">{pipelineStages.map((stage) => <span key={stage} className={demoApplications.some((application) => application.stage === stage) ? "active" : ""}>{stage}</span>)}</div>
+          <small>Submission is guarded by candidate consent. Agreements and fee terms remain attorney-review items.</small>
         </article>
 
         <article className="card">
@@ -102,6 +107,11 @@ export function Dashboard() {
             <li>Track referrals, interviews, placements.</li>
           </ol>
         </article>
+      </section>
+
+      <section className="card">
+        <h2>Integration health</h2>
+        <div className="statusGrid">{statuses.map((status) => <div key={status.name}><strong>{status.name}</strong><span className={status.mode}>{status.mode}</span><small>{status.message}</small></div>)}</div>
       </section>
 
       <section className="card">

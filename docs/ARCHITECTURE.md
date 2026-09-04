@@ -72,6 +72,35 @@ Semantic matching supports transferable skills and non-obvious career moves.
 - Employer job orders and approved job feeds.
 - Event sources such as workforce calendars and public career events, only where terms permit.
 
+## MVP implementation boundaries
+
+The first deployable surface is a Next.js modular monolith. Typed records live in `src/types/domain.ts`; pure matching, resume analysis, and workflow rules live in `src/lib/`. Demo fixtures in `src/data/` make the UI and API usable without credentials. API route handlers expose the same domain outputs at `/api/matches`, `/api/resume-analysis`, `/api/resources-events`, `/api/crm-pipeline`, and `/api/integrations/status`.
+
+```mermaid
+flowchart LR
+    UI[Dashboard] --> API[Route handlers]
+    API --> Domain[Typed domain models]
+    Domain --> Rules[Matching, resume, CRM and event rules]
+    Rules --> Demo[Demo fixtures]
+    Rules -. future adapter .-> BLS[BLS/OEWS]
+    Rules -. future adapter .-> ONET[O*NET]
+    Rules -. future adapter .-> COS[CareerOneStop]
+    Rules -. provider boundary .-> Maps[Maps/geocoding]
+```
+
+Provider interfaces deliberately return source metadata and safe demo results when environment variables are absent. Expected runtime configuration names are `BLS_API_KEY`, `ONET_API_KEY`, `CAREERONESTOP_API_KEY`, and `MAPS_PROVIDER`; values belong in the deployment secret store, never in the repository.
+
+Legal records are status and terms-summary schemas only. Representation and employer placement templates must be reviewed by counsel before use. Payment records model invoices, guarantee windows, and plans without embedding payment credentials.
+
+## Build order and licensing posture
+
+1. Persist the current typed records behind a database repository and add authentication/audit logging.
+2. Add provider adapters one at a time with contract tests, rate limits, attribution, and terms review.
+3. Add document extraction and semantic search behind isolated interfaces only after data retention and consent policy are approved.
+4. Add scheduling, payment, and legal-document vendors behind the same boundary pattern.
+
+Runtime dependencies remain limited to the existing permissive/open ecosystem. External services are integration boundaries rather than bundled SDKs. PostGIS, pgvector, Apache Tika, and payment/map vendors require a deployment-specific license and terms review before adoption; no new copyleft or source-available runtime dependency is introduced by this MVP.
+
 ## Security notes
 
 - Candidate data is sensitive.

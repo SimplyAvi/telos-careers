@@ -81,6 +81,10 @@ small {
   margin: 10px 0;
 }
 
+.metric { min-height: 130px; }
+.metric span, .metric small { display: block; color: var(--muted); }
+.metric strong { display: block; margin: 12px 0 6px; font-size: 1.35rem; color: var(--accent-2); }
+
 .grid {
   display: grid;
   gap: 20px;
@@ -132,6 +136,15 @@ li strong, li span {
   gap: 14px;
 }
 
+.pipeline { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0; }
+.pipeline span, .statusGrid .demo, .statusGrid .live { border-radius: 999px; padding: 7px 10px; background: rgba(255,255,255,0.08); color: var(--muted); font-size: .78rem; }
+.pipeline .active { background: rgba(103,232,249,.16); color: var(--accent); }
+.statusGrid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.statusGrid > div { display: grid; gap: 8px; min-width: 0; padding: 14px; border: 1px solid var(--border); border-radius: 14px; }
+.statusGrid small { line-height: 1.4; }
+.statusGrid .live { color: var(--accent-2); background: rgba(167,243,208,.12); width: fit-content; }
+.statusGrid .demo { width: fit-content; }
+
 .match,
 .integrations article {
   background: rgba(255,255,255,0.045);
@@ -167,7 +180,8 @@ li strong, li span {
   .hero,
   .two,
   .three,
-  .integrations {
+  .integrations,
+  .statusGrid {
     grid-template-columns: 1fr;
   }
 }

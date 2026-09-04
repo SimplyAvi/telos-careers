@@ -1,0 +1,36 @@
+import { describe, expect, it } from "vitest";
+import { demoCandidate, demoJobs } from "@/data/demo";
+import { getIntegrationStatuses } from "@/lib/integrations";
+import { analyzeResume } from "@/lib/resume-intelligence";
+import { advanceApplication, createFollowUps, rsvpToEvent } from "@/lib/workflows";
+import type { Application, Resume } from "@/types/domain";
+
+describe("resume intelligence", () => {
+  it("reports evidence-based strengths and gaps without inventing skills", () => {
+    const resume: Resume = { id: "r1", candidateId: demoCandidate.id, fileName: "resume.txt", text: "Supported Windows users and used ticketing workflows.", skills: [], titles: [], updatedAt: "2026-09-04", source: "upload" };
+    const result = analyzeResume(resume, demoJobs[0]!);
+    expect(result.strengths).toEqual(["windows", "ticketing"]);
+    expect(result.gaps).toContain("active directory");
+    expect(result.guidance.join(" ")).toContain("If truthful");
+  });
+});
+
+describe("CRM and event workflows", () => {
+  it("requires consent before employer submission", () => {
+    const application: Application = { id: "a1", candidateId: "c1", jobId: "j1", stage: "review", appliedAt: "2026-09-04", ownerId: "r1", notes: [] };
+    expect(() => advanceApplication(application, "submitted")).toThrow("consent");
+    expect(advanceApplication({ ...application, stage: "consent" }, "submitted").stage).toBe("submitted");
+  });
+
+  it("creates an RSVP and follow-up work item", () => {
+    expect(rsvpToEvent("e1", "c1").status).toBe("going");
+    expect(createFollowUps("e1", ["c1", "c2"], "2026-09-20")).toHaveLength(2);
+  });
+});
+
+describe("integration fallback", () => {
+  it("reports demo mode when credentials are not configured", () => {
+    expect(getIntegrationStatuses().every((status) => status.mode === "demo")).toBe(true);
+    expect(getIntegrationStatuses()[0]?.message).toContain("demo mode");
+  });
+});
