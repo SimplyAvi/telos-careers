@@ -13,8 +13,8 @@ export function Dashboard() {
   const bestMatch = matches[0];
   const resumeAnalysis = analyzeResume(demoResume, demoJobs[0]);
   const statuses = getIntegrationStatuses();
-  const collectedRevenue = demoInvoice.status === "paid" ? demoPlacement.feeAmount : 0;
-  const pendingRevenue = demoInvoice.status === "pending" ? demoPlacement.feeAmount : 0;
+  const collectedRevenue = demoInvoice.status === "paid" ? demoInvoice.amount : 0;
+  const pendingRevenue = demoInvoice.status === "pending" ? demoInvoice.amount : 0;
 
   return (
     <main className="shell">
