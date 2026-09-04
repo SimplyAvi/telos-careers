@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GET as matchesGET } from "@/app/api/matches/route";
+import { GET as marketIntelligenceGET } from "@/app/api/market-intelligence/route";
 import { GET as resourcesGET, POST as resourcesPOST } from "@/app/api/resources-events/route";
 import { GET as crmGET, POST as crmPOST } from "@/app/api/crm-pipeline/route";
 import { POST as matchResumePOST } from "@/app/api/match-resume/route";
@@ -47,9 +48,11 @@ describe("MVP API contracts", () => {
       const matchesResponse = matchesGET(new Request("http://localhost/api/matches?jobId=job-1"));
       const resourcesResponse = await resourcesGET(new Request("http://localhost/api/resources-events"));
       const crmResponse = crmGET();
+      const marketResponse = await marketIntelligenceGET(new Request("http://localhost/api/market-intelligence"));
       expect(matchesResponse.status).toBe(503);
       expect(resourcesResponse.status).toBe(503);
       expect(crmResponse.status).toBe(503);
+      expect(marketResponse.status).toBe(503);
       expect((await matchesResponse.json()).dataMode).toBe("postgres");
     } finally {
       vi.unstubAllEnvs();

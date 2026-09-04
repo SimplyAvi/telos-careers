@@ -1,7 +1,10 @@
 import { NextResponse } from "next/server";
 import { createDemoCareerOneStopProvider, createDemoLaborMarketProvider, createDemoONETProvider } from "@/lib/integrations";
+import { getRepositoryBackend, repositoryUnavailableResponse } from "@/lib/repository-factory";
 
 export async function GET(request: Request) {
+  const unavailable = repositoryUnavailableResponse(getRepositoryBackend());
+  if (unavailable) return unavailable;
   const query = new URL(request.url).searchParams;
   const occupation = query.get("occupation")?.trim() || "IT Support Specialist";
   const location = query.get("location")?.trim() || "Chicago, IL";
