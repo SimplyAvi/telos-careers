@@ -18,7 +18,8 @@ export async function getDatabaseStatus(environment: Readonly<Record<string, str
       appliedCount: migrations.appliedCount,
       pendingCount: migrations.pendingCount,
       checksums: migrations.migrations.map(({ id, checksum }) => ({ id, checksum })),
-      execution: "dry-run" as const,
+      execution: migrations.execution,
+      dryRunValidated: migrations.execution === "dry-run",
     },
   };
 }

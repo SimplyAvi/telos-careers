@@ -28,7 +28,7 @@ describe("MVP API contracts", () => {
     expect(body.mode).toBe(config.mode);
     expect(body.persistence).toBe(config.mode === "demo" ? "demo-in-memory" : "configured-database-adapter-pending");
     expect(body.livePersistenceReady).toBe(false);
-    expect(body.migrations).toMatchObject({ ready: true, count: 1, execution: "dry-run" });
+    expect(body.migrations).toMatchObject({ ready: true, count: 1, appliedCount: 0, pendingCount: 1, execution: "dry-run", dryRunValidated: true });
     expect(body.migrations.checksums[0].checksum).toMatch(/^[a-f0-9]{64}$/);
     expect(body.connection.redactedConnectionUrl).toBe(config.diagnostics.redactedConnectionUrl);
   });

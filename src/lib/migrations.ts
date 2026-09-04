@@ -24,6 +24,7 @@ export interface AppliedMigration {
 }
 
 export interface MigrationAdapter {
+  readonly execution: "dry-run" | "live";
   begin(): Promise<void>;
   getAppliedMigrations(): Promise<readonly AppliedMigration[]>;
   applyMigration(migration: Migration): Promise<void>;
@@ -84,6 +85,7 @@ export function discoverMigrations(directory = resolve(process.cwd(), "db/migrat
 }
 
 export interface MigrationRunResult {
+  execution: "dry-run" | "live";
   ready: boolean;
   migrationCount: number;
   appliedCount: number;
@@ -116,17 +118,23 @@ export async function runMigrations(adapter: MigrationAdapter, migrations = disc
     throw error;
   }
 
+  const appliedAfterRun = adapter.execution === "dry-run"
+    ? appliedById
+    : new Map((await adapter.getAppliedMigrations()).map((record) => [record.id, record]));
+
   return {
+    execution: adapter.execution,
     ready: true,
     migrationCount: ordered.length,
-    appliedCount: ordered.length - pending.length,
-    pendingCount: pending.length,
-    migrations: ordered.map((migration) => ({ id: migration.id, checksum: migration.checksum, status: pending.includes(migration) ? "pending" : "applied" })),
+    appliedCount: ordered.filter((migration) => appliedAfterRun.has(migration.id)).length,
+    pendingCount: ordered.filter((migration) => !appliedAfterRun.has(migration.id)).length,
+    migrations: ordered.map((migration) => ({ id: migration.id, checksum: migration.checksum, status: appliedAfterRun.has(migration.id) ? "applied" : "pending" })),
   };
 }
 
 /** A no-network adapter that validates and records migration plans without executing SQL. */
 export class DryRunMigrationAdapter implements MigrationAdapter {
+  readonly execution = "dry-run" as const;
   private readonly applied = new Map<string, AppliedMigration>();
   private transactionSnapshot: Map<string, AppliedMigration> | undefined;
 
@@ -151,6 +159,7 @@ export class DryRunMigrationAdapter implements MigrationAdapter {
 
 /** Boundary for the future PostgreSQL adapter. It never claims to execute or persist anything. */
 export class UnimplementedDatabaseMigrationAdapter implements MigrationAdapter {
+  readonly execution = "live" as const;
   private unavailable(): never {
     throw new Error("Live database migration adapter is not implemented; no SQL was executed.");
   }
