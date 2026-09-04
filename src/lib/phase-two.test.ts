@@ -85,6 +85,7 @@ describe("provider adapter boundaries", () => {
     expect(training[0]?.provider).toBe("Chicago Skills Collaborative");
     expect(training[0]?.credential).toBe("IT Support Certificate");
     expect(training[0]?.dataMode).toBe("demo");
+    expect((await createDemoCareerOneStopProvider().searchTraining("Chicago, IL"))).toHaveLength(1);
     expect(getIntegrationStatuses({}).find((status) => status.name === "O*NET")?.capabilities).toContain("skill normalization");
   });
 

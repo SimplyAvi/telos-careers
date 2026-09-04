@@ -90,7 +90,7 @@ export function createDemoONETProvider(): ONETProvider {
 export function createDemoCareerOneStopProvider(): CareerOneStopProvider {
   const resourceProvider = createDemoWorkforceResourceProvider();
   return { searchResources: resourceProvider.searchResources, async searchTraining(location) {
-    return location.trim().toLowerCase() === "illinois" ? [demoTrainingProgram] : [];
+    return supportsDemoResourceLocation(location) ? [demoTrainingProgram] : [];
   } };
 }
 
