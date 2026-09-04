@@ -24,11 +24,14 @@ export async function POST(request: Request) {
   const event = repositories.events.get(parsed.data.eventId);
   if (!event) return NextResponse.json({ error: "event not found" }, { status: 404 });
   if (parsed.data.action === "rsvp") {
-    const candidate = repositories.candidates.get(parsed.data.candidateId);
-    if (!candidate) return NextResponse.json({ error: "candidate not found" }, { status: 404 });
+    if (!repositories.candidates.get(parsed.data.candidateId)) return NextResponse.json({ error: "candidate not found" }, { status: 404 });
     const rsvp = rsvpToEvent(event.id, parsed.data.candidateId, repositories.rsvps.list());
     repositories.rsvps.save(rsvp);
     return NextResponse.json({ event, rsvp, dataMode: "demo", message: "RSVP recorded in the demo repository." }, { status: 201 });
+  }
+  for (const contact of parsed.data.contacts) {
+    const repository = contact.contactType === "candidate" ? repositories.candidates : repositories.employers;
+    if (!repository.get(contact.contactId)) return NextResponse.json({ error: `${contact.contactType} not found`, contactId: contact.contactId }, { status: 404 });
   }
   const followUps = createFollowUps(event.id, parsed.data.contacts, parsed.data.dueAt);
   followUps.forEach((followUp) => repositories.eventFollowUps.save(followUp));

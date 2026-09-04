@@ -68,6 +68,7 @@ describe("legal and payment contracts", () => {
     const invoice = createPlacementInvoice(placement, terms, "2026-09-15", "2026-09-04T00:00:00Z");
     expect(invoice.amount).toBe(10800);
     expect(createPaymentPlan(invoice, 2, "2026-10-15").installmentAmount).toBe(5400);
+    expect(createPaymentPlan({ ...invoice, amount: 100 }, 3, "2026-10-15").installmentAmounts).toEqual([33.33, 33.33, 33.34]);
     expect(terms.attorneyReviewRequired).toBe(true);
   });
 });

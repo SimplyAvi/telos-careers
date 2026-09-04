@@ -87,7 +87,7 @@ export interface Placement { id: string; applicationId: string; startDate: strin
 export interface FeeTerms { id: string; basis: "salary-percent" | "flat-fee"; percent?: number; flatAmount?: number; currency: "USD"; guaranteeDays: number; payer: "employer" | "candidate"; attorneyReviewRequired: boolean; }
 export interface Invoice { id: string; placementId: string; amount: number; currency?: "USD"; issuedAt?: string; dueDate: string; status: PaymentStatus; feeTermsId?: string; }
 export interface Agreement { id: string; kind: "representation" | "employer-placement"; partyId: string; status: AgreementStatus; attorneyReviewRequired: boolean; termsSummary: string; reviewNotes?: string[]; }
-export interface PaymentPlan { id: string; invoiceId: string; installments: number; installmentAmount?: number; nextDueDate: string; status: PaymentStatus; }
+export interface PaymentPlan { id: string; invoiceId: string; installments: number; installmentAmount?: number; installmentAmounts?: number[]; nextDueDate: string; status: PaymentStatus; }
 
 export interface CareerEvent { id: string; name: string; host: string; startsAt: string; location: string; latitude: number; longitude: number; tags: string[]; capacity: number; registrationUrl?: string; }
 export interface RSVP { id: string; eventId: string; candidateId: string; status: "going" | "waitlisted" | "cancelled"; checkedIn: boolean; }

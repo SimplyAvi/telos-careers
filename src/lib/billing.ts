@@ -16,7 +16,11 @@ export function createPlacementInvoice(placement: Placement, terms: FeeTerms, du
 
 export function createPaymentPlan(invoice: Invoice, installments: number, nextDueDate: string): PaymentPlan {
   if (!Number.isInteger(installments) || installments < 2) throw new Error("Payment plans require at least two installments");
-  return { id: `plan-${invoice.id}`, invoiceId: invoice.id, installments, installmentAmount: Math.round((invoice.amount / installments) * 100) / 100, nextDueDate, status: invoice.status };
+  const totalCents = Math.round(invoice.amount * 100);
+  const baseCents = Math.floor(totalCents / installments);
+  const remainderCents = totalCents % installments;
+  const installmentAmounts = Array.from({ length: installments }, (_, index) => (baseCents + (index === installments - 1 ? remainderCents : 0)) / 100);
+  return { id: `plan-${invoice.id}`, invoiceId: invoice.id, installments, installmentAmount: installmentAmounts[0], installmentAmounts, nextDueDate, status: invoice.status };
 }
 
 export function legalReviewLabel(attorneyReviewRequired: boolean): string {

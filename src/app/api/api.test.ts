@@ -14,6 +14,12 @@ describe("MVP API contracts", () => {
     expect(body.dataMode).toBe("demo");
   });
 
+  it("rejects an explicitly unknown match job", async () => {
+    const response = matchesGET(new Request("http://localhost/api/matches?jobId=missing-job"));
+    expect(response.status).toBe(404);
+    expect((await response.json()).error).toBe("job not found");
+  });
+
   it("validates resume input and returns truthful analysis metadata", async () => {
     const invalid = await resumePOST(new Request("http://localhost/api/resume-analysis", { method: "POST", body: JSON.stringify({ text: " " }) }));
     expect(invalid.status).toBe(400);
@@ -41,6 +47,15 @@ describe("MVP API contracts", () => {
     const rsvpResponse = await resourcesPOST(new Request("http://localhost/api/resources-events", { method: "POST", body: JSON.stringify({ action: "rsvp", eventId: "event-1", candidateId: "cand-demo" }) }));
     expect(rsvpResponse.status).toBe(201);
     expect((await rsvpResponse.json()).rsvp.status).toBe("going");
+  });
+
+  it("rejects follow-ups for unknown contacts", async () => {
+    const response = await resourcesPOST(new Request("http://localhost/api/resources-events", {
+      method: "POST",
+      body: JSON.stringify({ action: "follow-up", eventId: "event-1", dueAt: "2026-09-20T15:00:00Z", contacts: [{ contactId: "missing-contact", contactType: "candidate" }] }),
+    }));
+    expect(response.status).toBe(404);
+    expect((await response.json()).error).toBe("candidate not found");
   });
 
   it("rejects RSVP requests for unknown candidates and events", async () => {
