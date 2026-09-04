@@ -123,6 +123,7 @@ The route layer validates external input with Zod contracts, calls domain servic
 - Event workflow records RSVP, check-in-ready attendee tags, follow-up work items, employer leads, candidate referrals, and measurable interview or placement outcomes.
 - Recruiter workflow summarizes each application stage and its next action. Interview, offer, placement, invoice, and payment-plan records remain separate so each can later be audited and persisted independently.
 - Legal records are status and terms-summary schemas, not enforceable documents. Representation and employer placement agreements carry `attorneyReviewRequired` and review notes. Fee terms include payer, percentage or flat basis, currency, and guarantee period.
+- Payment-plan schedules preserve exact cent amounts on each installment; monthly due dates retain the preferred day and clamp to the target month’s last day when needed, so January 31 becomes February 28 or 29 and then March 31.
 - Geolocation uses a provider-neutral `GeoPoint` and haversine radius search. OSM-compatible, Mapbox, and Google-style providers fit behind `MapsProvider`; no paid SDK is bundled.
 
 ## Build order and licensing posture

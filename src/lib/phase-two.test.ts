@@ -76,6 +76,7 @@ describe("legal and payment contracts", () => {
     expect(unevenPlan.installmentAmounts).toEqual([33.33, 33.33, 33.34]);
     expect(unevenPlan.installmentSchedule.map((installment) => installment.amount)).toEqual([33.33, 33.33, 33.34]);
     expect(unevenPlan.installmentSchedule.reduce((total, installment) => total + installment.amount, 0)).toBe(100);
+    expect(createPaymentPlan(invoice, 2, "2026-01-31").installmentSchedule.map((installment) => installment.dueDate)).toEqual(["2026-01-31", "2026-02-28"]);
     expect(() => createPaymentPlan({ ...invoice, amount: -1 }, 2, "2026-10-15")).toThrow("Invoice amount must be a non-negative number");
     expect(() => createPaymentPlan({ ...invoice, amount: Number.NaN }, 2, "2026-10-15")).toThrow("Invoice amount must be a non-negative number");
     expect(() => createPaymentPlan({ ...invoice, amount: 100.005 }, 2, "2026-10-15")).toThrow("Invoice amount must use at most two decimal places");

@@ -3,6 +3,7 @@ import { demoCandidate, demoJobs } from "@/data/demo";
 import { demoApplications, demoPlacement } from "@/data/workflows";
 import { createDemoGeocodingProvider, createDemoLaborMarketProvider, createDemoWorkforceResourceProvider, getIntegrationStatuses } from "@/lib/integrations";
 import { analyzeResume } from "@/lib/resume-intelligence";
+import { isValidDateTime } from "@/lib/validation";
 import { advanceApplication, createFollowUps, rsvpToEvent } from "@/lib/workflows";
 import type { Application, Resume } from "@/types/domain";
 
@@ -13,6 +14,11 @@ describe("resume intelligence", () => {
     expect(result.strengths).toEqual(["windows", "ticketing"]);
     expect(result.gaps).toContain("active directory");
     expect(result.guidance.join(" ")).toContain("If truthful");
+  });
+
+  it("rejects calendar-invalid UTC timestamps", () => {
+    expect(isValidDateTime("2026-02-30T12:00:00Z")).toBe(false);
+    expect(isValidDateTime("2026-09-04T12:00:00Z")).toBe(true);
   });
 
   it("does not treat explicitly negated skills as strengths", () => {

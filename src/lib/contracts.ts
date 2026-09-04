@@ -1,11 +1,13 @@
 import { z } from "zod";
+import { isValidDateTime } from "@/lib/validation";
 
 export const pipelineStageSchema = z.enum(["new", "review", "consent", "submitted", "interview", "offer", "placed", "closed"]);
+const canonicalTimestampSchema = z.string().refine(isValidDateTime, "Timestamp must be canonical UTC with a Z suffix");
 
 export const authorizedSubmissionSchema = z.object({
   reason: z.string().trim().min(1),
   actor: z.string().trim().min(1),
-  timestamp: z.string().datetime({ offset: true }),
+  timestamp: canonicalTimestampSchema,
   consentSource: z.string().trim().min(1),
 });
 
@@ -13,7 +15,7 @@ export const crmTransitionRequestSchema = z.object({
   applicationId: z.string().trim().min(1),
   nextStage: pipelineStageSchema,
   authorization: authorizedSubmissionSchema.optional(),
-  transitionAt: z.string().datetime({ offset: true }).optional(),
+  transitionAt: canonicalTimestampSchema.optional(),
 });
 
 export const eventActionSchema = z.discriminatedUnion("action", [
@@ -21,7 +23,7 @@ export const eventActionSchema = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("follow-up"),
     eventId: z.string().trim().min(1),
-    dueAt: z.string().datetime({ offset: true }),
+    dueAt: canonicalTimestampSchema,
     contacts: z.array(z.object({ contactId: z.string().trim().min(1), contactType: z.enum(["candidate", "employer"]) })).min(1),
   }),
 ]);

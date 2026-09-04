@@ -18,9 +18,10 @@ export function isValidDate(value: string): boolean {
 }
 
 export function isValidDateTime(value: string): boolean {
-  if (typeof value !== "string" || !value.includes("T")) return false;
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/.test(value)) return false;
   const parsed = new Date(value);
-  return !Number.isNaN(parsed.getTime()) && /(?:Z|[+-]\d{2}:\d{2})$/.test(value);
+  const canonical = value.includes(".") ? value : value.replace("Z", ".000Z");
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString() === canonical;
 }
 
 export function assertValidDate(value: string, label = "date"): void {

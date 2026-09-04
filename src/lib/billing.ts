@@ -1,4 +1,5 @@
 import type { FeeTerms, Invoice, PaymentPlan, Placement } from "@/types/domain";
+import { assertValidDate } from "@/lib/validation";
 
 export function calculatePlacementFee(salary: number, terms: FeeTerms): number {
   if (!Number.isFinite(salary) || salary < 0) throw new Error("Salary must be a non-negative number");
@@ -17,6 +18,7 @@ export function createPlacementInvoice(placement: Placement, terms: FeeTerms, du
 export function createPaymentPlan(invoice: Invoice, installments: number, nextDueDate: string): PaymentPlan {
   if (!Number.isInteger(installments) || installments < 2) throw new Error("Payment plans require at least two installments");
   if (!Number.isFinite(invoice.amount) || invoice.amount < 0) throw new Error("Invoice amount must be a non-negative number");
+  assertValidDate(nextDueDate, "Payment plan due date");
   const roundedAmount = Math.round(invoice.amount * 100) / 100;
   if (Math.abs(invoice.amount - roundedAmount) > Number.EPSILON * Math.max(1, Math.abs(invoice.amount))) throw new Error("Invoice amount must use at most two decimal places");
   const totalCents = Math.round(invoice.amount * 100);
@@ -36,9 +38,12 @@ export function createPaymentPlan(invoice: Invoice, installments: number, nextDu
 }
 
 function addMonths(date: string, months: number): string {
-  const dueDate = new Date(`${date}T00:00:00Z`);
-  dueDate.setUTCMonth(dueDate.getUTCMonth() + months);
-  return dueDate.toISOString().slice(0, 10);
+  const [year, month, day] = date.split("-").map(Number);
+  const targetMonth = month - 1 + months;
+  const targetYear = year + Math.floor(targetMonth / 12);
+  const targetMonthIndex = targetMonth % 12;
+  const lastDay = new Date(Date.UTC(targetYear, targetMonthIndex + 1, 0)).getUTCDate();
+  return `${targetYear}-${String(targetMonthIndex + 1).padStart(2, "0")}-${String(Math.min(day, lastDay)).padStart(2, "0")}`;
 }
 
 export function legalReviewLabel(attorneyReviewRequired: boolean): string {
