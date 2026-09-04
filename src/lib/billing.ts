@@ -23,7 +23,22 @@ export function createPaymentPlan(invoice: Invoice, installments: number, nextDu
   const baseCents = Math.floor(totalCents / installments);
   const remainderCents = totalCents % installments;
   const installmentAmounts = Array.from({ length: installments }, (_, index) => (baseCents + (index === installments - 1 ? remainderCents : 0)) / 100);
-  return { id: `plan-${invoice.id}`, invoiceId: invoice.id, installments, installmentAmount: installmentAmounts[0], installmentAmounts, nextDueDate, status: invoice.status };
+  const id = `plan-${invoice.id}`;
+  const installmentSchedule = installmentAmounts.map((amount, index) => ({
+    id: `${id}-${index + 1}`,
+    paymentPlanId: id,
+    installmentNumber: index + 1,
+    amount,
+    dueDate: addMonths(nextDueDate, index),
+    status: invoice.status,
+  }));
+  return { id, invoiceId: invoice.id, installments, installmentAmount: installmentAmounts[0], installmentAmounts, installmentSchedule, nextDueDate, status: invoice.status };
+}
+
+function addMonths(date: string, months: number): string {
+  const dueDate = new Date(`${date}T00:00:00Z`);
+  dueDate.setUTCMonth(dueDate.getUTCMonth() + months);
+  return dueDate.toISOString().slice(0, 10);
 }
 
 export function legalReviewLabel(attorneyReviewRequired: boolean): string {

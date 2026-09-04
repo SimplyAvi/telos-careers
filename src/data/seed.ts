@@ -2,6 +2,7 @@ import { demoCandidate, demoJobs, demoResources } from "@/data/demo";
 import { demoApplications, demoEvents, demoInvoice, demoPlacement, demoEmployer, demoRecruiter } from "@/data/workflows";
 import { createRepositories, type DemoRepositories } from "@/lib/repositories";
 import { createFollowUps, rsvpToEvent } from "@/lib/workflows";
+import { createPaymentPlan } from "@/lib/billing";
 import type { Agency, Agreement, EventAttendee, FeeTerms, JobOrder, PaymentPlan, Resume, Submission, TrainingProgram } from "@/types/domain";
 
 export const demoResume: Resume = {
@@ -36,7 +37,7 @@ export const demoEmployerAgreement: Agreement = {
   attorneyReviewRequired: true, termsSummary: "Demo fee and guarantee summary; not enforceable legal language.",
   reviewNotes: ["Counsel must approve fee, guarantee, and payment terms."],
 };
-export const demoPaymentPlan: PaymentPlan = { id: "plan-1", invoiceId: demoInvoice.id, installments: 2, installmentAmount: 5400, nextDueDate: "2026-10-15", status: "pending" };
+export const demoPaymentPlan: PaymentPlan = createPaymentPlan(demoInvoice, 2, "2026-10-15");
 export const demoTrainingProgram: TrainingProgram = {
   id: "training-1", name: "IT Support Certificate Pathway", provider: "Chicago Skills Collaborative", location: "Illinois",
   credential: "IT Support Certificate", duration: "16 weeks", cost: 1200, mode: "hybrid", eligibilityTags: ["career-switcher", "WIOA-eligible review"],

@@ -32,6 +32,11 @@ describe("MVP API contracts", () => {
     expect(body.disclaimer).toContain("not a guarantee");
   });
 
+  it("returns a validation response for malformed resume JSON", async () => {
+    const response = await matchResumePOST(new Request("http://localhost/api/match-resume", { method: "POST", body: "{" }));
+    expect(response.status).toBe(400);
+  });
+
   it("uses repository jobs for resume matching", async () => {
     resetDemoRepositories();
     const repositories = getDemoRepositories();

@@ -22,7 +22,7 @@ const requestSchema = z.object({
 });
 
 export async function POST(request: Request) {
-  const payload: unknown = await request.json();
+  const payload: unknown = await request.json().catch(() => null);
   const parsed = requestSchema.safeParse(payload);
 
   if (!parsed.success) {

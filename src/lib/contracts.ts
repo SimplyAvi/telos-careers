@@ -5,7 +5,7 @@ export const pipelineStageSchema = z.enum(["new", "review", "consent", "submitte
 export const authorizedSubmissionSchema = z.object({
   reason: z.string().trim().min(1),
   actor: z.string().trim().min(1),
-  timestamp: z.string().datetime({ offset: false }),
+  timestamp: z.string().datetime({ offset: true }),
   consentSource: z.string().trim().min(1),
 });
 
@@ -13,7 +13,7 @@ export const crmTransitionRequestSchema = z.object({
   applicationId: z.string().trim().min(1),
   nextStage: pipelineStageSchema,
   authorization: authorizedSubmissionSchema.optional(),
-  transitionAt: z.string().datetime({ offset: false }).optional(),
+  transitionAt: z.string().datetime({ offset: true }).optional(),
 });
 
 export const eventActionSchema = z.discriminatedUnion("action", [
@@ -21,7 +21,7 @@ export const eventActionSchema = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("follow-up"),
     eventId: z.string().trim().min(1),
-    dueAt: z.string().datetime({ offset: false }),
+    dueAt: z.string().datetime({ offset: true }),
     contacts: z.array(z.object({ contactId: z.string().trim().min(1), contactType: z.enum(["candidate", "employer"]) })).min(1),
   }),
 ]);

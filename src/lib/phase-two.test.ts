@@ -15,6 +15,10 @@ describe("persistence-ready demo seed", () => {
     expect(repositories.interviews.list()).toHaveLength(1);
     expect(repositories.agreements.list()).toHaveLength(2);
     expect(repositories.paymentPlans.get("plan-1")?.installmentAmount).toBe(5400);
+    expect(repositories.paymentPlans.get("plan-1")?.installmentSchedule).toEqual([
+      expect.objectContaining({ installmentNumber: 1, amount: 5400, dueDate: "2026-10-15", status: "pending" }),
+      expect.objectContaining({ installmentNumber: 2, amount: 5400, dueDate: "2026-11-15", status: "pending" }),
+    ]);
     expect(repositories.trainingPrograms.list()).toHaveLength(1);
   });
 });
@@ -68,7 +72,10 @@ describe("legal and payment contracts", () => {
     const invoice = createPlacementInvoice(placement, terms, "2026-09-15", "2026-09-04T00:00:00Z");
     expect(invoice.amount).toBe(10800);
     expect(createPaymentPlan(invoice, 2, "2026-10-15").installmentAmount).toBe(5400);
-    expect(createPaymentPlan({ ...invoice, amount: 100 }, 3, "2026-10-15").installmentAmounts).toEqual([33.33, 33.33, 33.34]);
+    const unevenPlan = createPaymentPlan({ ...invoice, amount: 100 }, 3, "2026-10-15");
+    expect(unevenPlan.installmentAmounts).toEqual([33.33, 33.33, 33.34]);
+    expect(unevenPlan.installmentSchedule.map((installment) => installment.amount)).toEqual([33.33, 33.33, 33.34]);
+    expect(unevenPlan.installmentSchedule.reduce((total, installment) => total + installment.amount, 0)).toBe(100);
     expect(() => createPaymentPlan({ ...invoice, amount: -1 }, 2, "2026-10-15")).toThrow("Invoice amount must be a non-negative number");
     expect(() => createPaymentPlan({ ...invoice, amount: Number.NaN }, 2, "2026-10-15")).toThrow("Invoice amount must be a non-negative number");
     expect(() => createPaymentPlan({ ...invoice, amount: 100.005 }, 2, "2026-10-15")).toThrow("Invoice amount must use at most two decimal places");
