@@ -138,7 +138,10 @@ export class DryRunMigrationAdapter implements MigrationAdapter {
   private readonly applied = new Map<string, AppliedMigration>();
 
   constructor(applied: readonly AppliedMigration[] = []) {
-    applied.forEach((migration) => this.applied.set(migration.id, migration));
+    applied.forEach((migration) => {
+      if (this.applied.has(migration.id)) throw new Error(`Duplicate applied migration id: ${migration.id}`);
+      this.applied.set(migration.id, migration);
+    });
   }
 
   async begin(): Promise<void> {}

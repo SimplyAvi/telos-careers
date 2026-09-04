@@ -88,6 +88,13 @@ describe("migration runner foundation", () => {
     await expect(runMigrations(adapter, [migration!])).rejects.toThrow("Checksum mismatch for applied migration: 001_initial");
   });
 
+  it("rejects duplicate applied migration state", () => {
+    expect(() => new DryRunMigrationAdapter([
+      { id: "001_initial", checksum: "0".repeat(64) },
+      { id: "001_initial", checksum: "1".repeat(64) },
+    ])).toThrow("Duplicate applied migration id: 001_initial");
+  });
+
   it("restores dry-run state when a migration transaction fails", async () => {
     const adapter = new DryRunMigrationAdapter();
     const first = migration("001_first", 1);
