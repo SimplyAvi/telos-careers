@@ -2,7 +2,7 @@ import type { JobPosting, Resume } from "@/types/domain";
 
 const normalize = (value: string) => value.trim().toLowerCase();
 const knownSkills = ["customer support", "troubleshooting", "windows", "ticketing", "communication", "active directory", "networking", "powershell", "macos", "security", "documentation"];
-const escapeRegex = (value: string) => value.replace(/[-\/\\^$*+?.()|[\]{}]/g, "\\$&");
+const escapeRegex = (value: string) => value.replace(/[-/\\^$*+?.()|[\]{}]/g, "\\$&");
 
 const getSkillEvidence = (text: string, skill: string) => {
   const normalizedSkill = normalize(skill);
