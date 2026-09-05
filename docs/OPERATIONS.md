@@ -28,7 +28,7 @@ Operational diagnostics must never include secrets, credentials, private URLs, c
 
 ## Activity and notification hub
 
-The dashboard Activity and notifications hub is a user-facing explanation layer, not a replacement for durable operational monitoring. It shows recent and in-progress application events for the active role, with a status, safe message, and next action. Demo activity is process-scoped in memory and explicitly labeled; a configured database returns the fail-closed persistence boundary instead of showing seeded or in-memory data as live.
+The dashboard Activity and notifications hub is a user-facing explanation layer, not a replacement for durable operational monitoring. Its behavior and API surface are documented in the [README](../README.md). Demo activity is process-scoped in memory and explicitly labeled; a configured database returns the fail-closed persistence boundary instead of showing seeded or in-memory data as live.
 
 Events are emitted for resume analysis and matching, provider/resource searches, consent and submission transitions, payment and document workflows, employer review, validation failures, and readiness checks. User copy is intentionally non-technical. Technical codes and structured server diagnostics are separate, redacted, and bounded. Do not add raw provider responses, credentials, stack traces, resume text, private candidate details, or document contents to an event.
 
