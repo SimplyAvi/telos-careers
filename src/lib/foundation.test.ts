@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { demoCandidate, demoJobs } from "@/data/demo";
 import { demoApplications, demoPlacement } from "@/data/workflows";
-import { createDemoGeocodingProvider, createDemoLaborMarketProvider, createDemoWorkforceResourceProvider, getIntegrationStatuses } from "@/lib/integrations";
+import { createDemoCareerOneStopProvider, createDemoGeocodingProvider, createDemoLaborMarketProvider, createDemoWorkforceResourceProvider, getIntegrationStatuses } from "@/lib/integrations";
 import { analyzeResume } from "@/lib/resume-intelligence";
 import { isValidDateTime } from "@/lib/validation";
 import { advanceApplication, createApplicationFollowUp, createFollowUps, recordCandidateConsent, rsvpToEvent } from "@/lib/workflows";
@@ -149,7 +149,7 @@ describe("integration fallback", () => {
     const provider = createDemoCareerOneStopProvider();
     expect(await geocoder.geocode("60601")).toMatchObject({ latitude: 41.8864, longitude: -87.6186, provenance: { dataMode: "demo", provider: "Maps demo" } });
     expect(await geocoder.geocode("Illinois")).toMatchObject({ latitude: 40.6331, longitude: -89.3985, provenance: { dataMode: "demo", provider: "Maps demo" } });
-    expect(await provider.searchResources("60601")).toEqual(expect.arrayContaining([expect.objectContaining({ location: "Chicago, IL", provenance: { dataMode: "demo" } })]));
+    expect(await provider.searchResources("60601")).toEqual(expect.arrayContaining([expect.objectContaining({ location: "Chicago, IL", provenance: expect.objectContaining({ dataMode: "demo" }) })]));
     expect(await provider.searchTraining("60601")).toEqual([expect.objectContaining({ dataMode: "demo" })]);
     expect(await geocoder.geocode("Springfield, IL")).toBeNull();
   });
@@ -172,7 +172,9 @@ describe("integration fallback", () => {
     const provider = createDemoWorkforceResourceProvider();
     const nonprofit = await provider.searchResources("Chicago", { provider: "Telos Careers demo support", tag: "community support" });
     const recruiter = await provider.searchResources("Chicago", { provider: "Telos Careers demo support", tag: "referrals" });
-    expect(nonprofit).toEqual([expect.objectContaining({ type: "nonprofit", provenance: { dataMode: "demo" } })]);
-    expect(recruiter).toEqual([expect.objectContaining({ type: "recruiter", provenance: { dataMode: "demo" } })]);
+    expect(nonprofit).toHaveLength(1);
+    expect(nonprofit[0]).toMatchObject({ type: "nonprofit", provenance: { dataMode: "demo" } });
+    expect(recruiter).toHaveLength(1);
+    expect(recruiter[0]).toMatchObject({ type: "recruiter", provenance: { dataMode: "demo" } });
   });
 });

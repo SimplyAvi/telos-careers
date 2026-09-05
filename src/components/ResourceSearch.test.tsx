@@ -44,11 +44,11 @@ describe("ResourceSearch", () => {
     render(<ResourceSearch audience="candidate" initialLocation="Chicago, IL" targetRoles={["IT Support Specialist"]} />);
     await waitFor(() => expect(screen.getByRole("heading", { name: "2 options near Chicago, IL" })).toBeTruthy());
 
-    fireEvent.change(screen.getByLabelText("Resource type"), { target: { value: "american-job-center" } });
+    fireEvent.change(screen.getByLabelText(/^Resource type/), { target: { value: "american-job-center" } });
     fireEvent.change(screen.getByLabelText("Show"), { target: { value: "events" } });
     fireEvent.click(screen.getByRole("button", { name: "Search nearby" }));
 
-    await waitFor(() => expect(screen.getByText("Tech networking clinic")).toBeTruthy());
+    await waitFor(() => expect(screen.getAllByText("Tech networking clinic").length).toBeGreaterThan(0));
     expect(screen.getByText(/Source: Telos Careers demo event calendar/)).toBeTruthy();
     expect(fetchMock.mock.calls[1]?.[0]).toContain("category=events");
     expect(fetchMock.mock.calls[1]?.[0]).not.toContain("type=");
@@ -60,8 +60,8 @@ describe("ResourceSearch", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     render(<ResourceSearch audience="candidate" initialLocation="Chicago, IL" />);
-    await waitFor(() => expect(screen.getByText("Career Bridge Support Desk")).toBeTruthy());
-    fireEvent.change(screen.getByLabelText("Resource type"), { target: { value: "nonprofit" } });
+    await waitFor(() => expect(screen.getAllByText("Career Bridge Support Desk").length).toBeGreaterThan(0));
+    fireEvent.change(screen.getByLabelText(/^Resource type/), { target: { value: "nonprofit" } });
     fireEvent.click(screen.getByRole("button", { name: "Search nearby" }));
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
