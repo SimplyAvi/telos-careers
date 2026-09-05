@@ -31,20 +31,6 @@ export async function POST(request: Request) {
     return NextResponse.json(denied.body, { status: denied.status });
   }
 
-  const operationId = newActivityOperationId("candidate-intake");
-  recordActivityEvent(backend.repositories, {
-    operationId,
-    actor: { id: session!.actor.id, role: session!.actor.role },
-    audience: ["candidate", "admin"],
-    scope: { candidateId: session!.actor.candidateId },
-    operation: "candidate-intake",
-    status: "started",
-    title: "Saving your profile",
-    message: "Your profile details are being checked and saved in the current demo workspace.",
-    technicalCode: "candidate_intake_started",
-    nextAction: "Keep this tab open while the profile is saved.",
-  });
-
   const targetRoles = [...new Set(parsed.data.targetRoles.map((role) => role.trim()))];
   const candidate: CandidateProfile = {
     id: `candidate-${randomUUID().replaceAll("-", "").slice(0, 12)}`,
@@ -60,12 +46,26 @@ export async function POST(request: Request) {
     notes: parsed.data.notes,
   };
 
+  const operationId = newActivityOperationId("candidate-intake");
+  recordActivityEvent(backend.repositories, {
+    operationId,
+    actor: { id: session!.actor.id, role: session!.actor.role },
+    audience: ["candidate", "admin"],
+    scope: { candidateId: candidate.id },
+    operation: "candidate-intake",
+    status: "started",
+    title: "Saving your profile",
+    message: "Your profile details are being checked and saved in the current demo workspace.",
+    technicalCode: "candidate_intake_started",
+    nextAction: "Keep this tab open while the profile is saved.",
+  });
+
   backend.repositories.candidates.save(candidate);
   recordActivityEvent(backend.repositories, {
     operationId,
     actor: { id: session!.actor.id, role: session!.actor.role },
     audience: ["candidate", "admin"],
-    scope: { candidateId: session!.actor.candidateId },
+    scope: { candidateId: candidate.id },
     operation: "candidate-intake",
     status: "success",
     title: "Profile saved",

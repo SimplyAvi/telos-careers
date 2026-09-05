@@ -16,6 +16,15 @@ const SAFE_METADATA_KEY = /(?:count|status|mode|type|source|step|attempt|duratio
 const SAFE_METADATA_VALUE = /^[a-zA-Z0-9_.:/-]{1,80}$/;
 const SAFE_OPERATION_ID = /^[a-zA-Z0-9_.:-]{1,100}$/;
 const MAX_USER_TEXT = 240;
+const SAFE_TECHNICAL_CODES = new Set([
+  "operation_update", "resume_waiting", "resume_save_completed", "resume_save_job_missing", "resume_save_started", "resume_save_validation",
+  "candidate_intake_saved", "candidate_intake_started", "candidate_intake_validation", "crm_workflow_validation", "employer_review_validation", "finance_workflow_validation",
+  "market_intelligence_started", "market_intelligence_degraded", "market_intelligence_completed", "job_matching_completed", "job_matching_started", "job_matching_validation",
+  "resource_search_started", "resource_search_validation", "resource_search_degraded", "resource_search_completed", "resume_analysis_job_missing", "resume_analysis_ready", "resume_analysis_started", "resume_analysis_validation",
+  "crm_workflow_started", "crm_shortlist_completed", "crm_review_completed", "consent_request_pending", "consent_evidence_recorded", "crm_follow_up_created", "consent_submission_completed", "crm_transition_completed", "crm_workflow_failed",
+  "finance_workflow_started", "payment_demo_ready", "payment_demo_recorded", "document_workflow_generated", "document_review_recorded", "finance_workflow_failed",
+  "employer_interest_recorded", "employer_review_recorded", "readiness_check_passed", "readiness_check_review",
+]);
 const SAFE_NOTIFICATION_COPY = new Set([
   "Resume review needs a quick fix", "Resume text is required before Telos can start the review.", "Add resume text and try again.",
   "Reviewing your resume", "Telos is extracting skills and comparing them with the selected role.", "Keep this tab open while the review finishes.",
@@ -196,7 +205,7 @@ export function recordActivityEvent(repositories: DemoRepositories, input: Activ
     severity: input.severity ?? severityFor(input.status),
     title: safeNotificationText(input.title, input.operation, input.status, "title"),
     message: safeNotificationText(input.message, input.operation, input.status, "message"),
-    technicalCode: safeUserText(input.technicalCode, "operation_update").replace(/[^a-zA-Z0-9_.-]/g, "_").slice(0, 80),
+    technicalCode: SAFE_TECHNICAL_CODES.has(input.technicalCode) ? input.technicalCode : "operation_update",
     retryable: Boolean(input.retryable),
     nextAction: safeNotificationText(input.nextAction, input.operation, input.status, "nextAction"),
     metadata: safeMetadata(input.metadata),
