@@ -27,9 +27,14 @@ const getSkillEvidence = (text: string, skill: string) => {
 
 const hasSkillEvidence = (text: string, skill: string) => getSkillEvidence(text, skill).positive;
 
+export interface ResumeAnalysisOptions {
+  /** Candidate-reviewed skills are authoritative when a profile is being saved. */
+  reviewedSkills?: string[];
+}
+
 export interface ResumeAnalysis { skills: string[]; targetSkills: string[]; gaps: string[]; strengths: string[]; guidance: string[]; source: "rules-based-demo"; }
 
-export function analyzeResume(resume: Resume, job: JobPosting): ResumeAnalysis {
+export function analyzeResume(resume: Resume, job: JobPosting, options: ResumeAnalysisOptions = {}): ResumeAnalysis {
   const text = normalize(resume.text);
   const targetSkills = [...new Set([...job.requiredSkills, ...job.preferredSkills])];
   const detectableSkills = [...new Set([...knownSkills, ...targetSkills.map(normalize)])];
@@ -37,7 +42,9 @@ export function analyzeResume(resume: Resume, job: JobPosting): ResumeAnalysis {
     const evidence = getSkillEvidence(text, skill);
     return evidence.positive || !evidence.negated;
   });
-  const skills = [...new Set([...structuredSkills, ...detectableSkills.filter((skill) => hasSkillEvidence(text, skill))])];
+  const skills = options.reviewedSkills
+    ? [...new Set(options.reviewedSkills.map(normalize))]
+    : [...new Set([...structuredSkills, ...detectableSkills.filter((skill) => hasSkillEvidence(text, skill))])];
   const present = new Set(skills.map(normalize));
   const gaps = targetSkills.filter((skill) => !present.has(normalize(skill)));
   const strengths = targetSkills.filter((skill) => present.has(normalize(skill)));

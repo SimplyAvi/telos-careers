@@ -1,0 +1,54 @@
+import { randomUUID } from "node:crypto";
+import { NextResponse } from "next/server";
+import { resumeSaveSchema } from "@/lib/contracts";
+import { getRepositoryBackend, repositoryUnavailableResponse } from "@/lib/repository-factory";
+import { analyzeResume } from "@/lib/resume-intelligence";
+import { createTextResumeExtractor } from "@/lib/resume-extraction";
+import type { Resume } from "@/types/domain";
+
+type ResumeRouteContext = { params: Promise<{ candidateId: string }> };
+
+export async function POST(request: Request, { params }: ResumeRouteContext) {
+  const { candidateId } = await params;
+  const payload: unknown = await request.json().catch(() => null);
+  const parsed = resumeSaveSchema.safeParse(payload);
+
+  if (!parsed.success) {
+    return NextResponse.json({ error: "Resume save request is invalid", details: parsed.error.flatten() }, { status: 400 });
+  }
+
+  const backend = getRepositoryBackend();
+  const unavailable = repositoryUnavailableResponse(backend);
+  if (unavailable) return unavailable;
+
+  const candidate = backend.repositories.candidates.get(candidateId);
+  if (!candidate) return NextResponse.json({ error: "candidate not found", candidateId }, { status: 404 });
+
+  const job = parsed.data.jobId ? backend.repositories.jobs.get(parsed.data.jobId) : backend.repositories.jobs.get("job-1");
+  if (!job) return NextResponse.json({ error: "job not found", jobId: parsed.data.jobId }, { status: 404 });
+
+  const extracted = createTextResumeExtractor().extract(parsed.data);
+  const updatedAt = new Date().toISOString();
+  const resume: Resume = {
+    id: candidate.resumeId ?? `resume-${candidateId}-${randomUUID().replaceAll("-", "").slice(0, 8)}`,
+    candidateId,
+    fileName: extracted.fileName,
+    text: extracted.text,
+    skills: [...new Set(parsed.data.skills.map((skill) => skill.trim()))],
+    titles: candidate.targetRoles ?? [candidate.targetTitle],
+    updatedAt,
+    source: "upload",
+  };
+  backend.repositories.resumes.save(resume);
+  const savedCandidate = backend.repositories.candidates.save({ ...candidate, skills: resume.skills, resumeId: resume.id });
+
+  return NextResponse.json({
+    candidate: savedCandidate,
+    resume: { id: resume.id, fileName: resume.fileName, skills: resume.skills, updatedAt: resume.updatedAt, source: resume.source },
+    analysis: analyzeResume(resume, job, { reviewedSkills: resume.skills }),
+    jobId: job.id,
+    dataMode: backend.config.mode,
+    persistence: backend.persistence,
+    disclaimer: "Saved skills reflect candidate review. Rules-based analysis is guidance, not a guarantee of job fit or AI accuracy.",
+  }, { status: 201 });
+}

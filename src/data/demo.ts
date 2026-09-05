@@ -5,10 +5,12 @@ export const demoCandidate: CandidateProfile = {
   name: "Jordan Candidate",
   location: "Chicago, IL",
   targetTitle: "IT Support Specialist",
+  targetRoles: ["IT Support Specialist", "Help Desk Analyst"],
   careerStage: "career-switcher",
   workModes: ["remote", "hybrid", "onsite"],
   skills: ["customer support", "troubleshooting", "windows", "ticketing", "communication"],
   salaryTarget: 55000,
+  notes: "Open to structured career-switcher support.",
   resumeId: "resume-demo",
   consentStatus: "granted",
 };

@@ -29,9 +29,31 @@ export const eventActionSchema = z.discriminatedUnion("action", [
 ]);
 
 export const resumeAnalysisRequestSchema = z.object({
+  candidateId: z.string().trim().min(1).optional(),
   text: z.string().trim().min(1).max(100_000),
+  jobId: z.string().trim().min(1).optional(),
+});
+
+const skillListSchema = z.array(z.string().trim().min(1).max(80)).max(40);
+
+export const candidateIntakeSchema = z.object({
+  name: z.string().trim().min(2, "Name must be at least 2 characters").max(120),
+  email: z.string().trim().email("Enter a valid email address").max(254),
+  location: z.string().trim().min(2, "Location or ZIP is required").max(120),
+  targetRoles: z.array(z.string().trim().min(1).max(100)).min(1, "Add at least one target role").max(8),
+  skills: skillListSchema.min(1, "Add at least one skill"),
+  workModes: z.array(z.enum(["remote", "hybrid", "onsite"])).min(1, "Choose at least one work preference"),
+  notes: z.string().trim().max(2_000).optional().default(""),
+});
+
+export const resumeSaveSchema = z.object({
+  text: z.string().trim().min(1, "Resume text is required").max(100_000),
+  fileName: z.string().trim().min(1).max(120).default("resume.txt"),
+  skills: skillListSchema,
   jobId: z.string().trim().min(1).optional(),
 });
 
 export type CRMTransitionRequest = z.infer<typeof crmTransitionRequestSchema>;
 export type EventActionRequest = z.infer<typeof eventActionSchema>;
+export type CandidateIntakeRequest = z.infer<typeof candidateIntakeSchema>;
+export type ResumeSaveRequest = z.infer<typeof resumeSaveSchema>;

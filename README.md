@@ -5,6 +5,7 @@ Telos Careers is a career-navigation, resume-intelligence, local workforce-resou
 ## What this starter includes
 
 - Candidate profile demo.
+- Candidate/resume intake flow at the dashboard with validation, demo repository persistence, and explicit demo-mode labeling.
 - Resume-to-job matching logic.
 - Explainable job-fit scoring.
 - Transparent rules-based resume analysis for skills, gaps, and rewrite guidance.
@@ -15,6 +16,18 @@ Telos Careers is a career-navigation, resume-intelligence, local workforce-resou
 - API routes for matches, resume analysis, resources/events, CRM pipeline, market intelligence, integration status, and database status.
 - Database configuration, migration discovery/checksum validation, safe dry-run status diagnostics, and an explicit Postgres repository seam.
 - Behavior tests for matching, resume analysis, workflows, and integration fallbacks.
+
+### Candidate and resume intake
+
+In demo mode, a candidate can use the dashboard intake flow or its API boundary to:
+
+1. Submit name, email, location or ZIP, target roles, skills, work preferences, and optional notes.
+2. Paste text from a resume for rules-based analysis against the demo IT Support Specialist role.
+3. Review detected skills, remove false positives, add missing skills, and save the reviewed profile.
+
+The relevant routes are `POST /api/candidates`, `POST /api/resume-analysis`, and `POST /api/candidates/:candidateId/resume`. Resume text is stored only in the intended process-scoped demo repository and is not returned by the analysis response. Unknown candidate and job IDs return errors instead of falling back to demo records.
+
+The first extraction boundary accepts text only. PDF and DOCX parsing is intentionally not enabled yet. `src/lib/resume-extraction.ts` defines the extractor interface for a future Apache Tika or equivalent adapter, with binary upload limits and private-content handling to be designed before enabling document uploads. When `DATABASE_URL` is configured, the existing repository boundary returns a clear unavailable response; it never presents demo persistence as live storage.
 
 ## Development
 

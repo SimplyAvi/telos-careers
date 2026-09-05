@@ -7,6 +7,7 @@ import { discoverEventsNear, searchResourcesNear, distanceMiles } from "@/lib/di
 import { legalReviewLabel } from "@/lib/billing";
 import { getDatabaseStatus } from "@/lib/database-status";
 import { createFollowUps, pipelineStages, rsvpToEvent, summarizeEventOutcome, summarizePipeline } from "@/lib/workflows";
+import { CandidateIntake } from "@/components/CandidateIntake";
 
 export async function Dashboard() {
   const databaseStatus = await getDatabaseStatus();
@@ -63,6 +64,7 @@ export async function Dashboard() {
           <small>Explainable rules score - {bestMatch.matchedSkills.length} matched skills</small>
         </div>
       </section>
+      <CandidateIntake dataMode={databaseStatus.mode} persistence={databaseStatus.persistence} />
 
       <section className="grid two">
         <article className="card">
