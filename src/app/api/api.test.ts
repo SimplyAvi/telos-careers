@@ -74,6 +74,8 @@ describe("MVP API contracts", () => {
     const body = await valid.json();
     expect(valid.status).toBe(200);
     expect(body.analysis.strengths).toContain("windows");
+    expect(body.matches).toEqual(expect.arrayContaining([expect.objectContaining({ job: expect.objectContaining({ id: "job-1" }), matchedSkills: expect.arrayContaining(["windows", "ticketing"]) })]));
+    expect(body.dataMode).toBe("demo");
     expect(body.disclaimer).toContain("not a guarantee");
   });
 
@@ -128,6 +130,8 @@ describe("MVP API contracts", () => {
     expect(saveResponse.status).toBe(201);
     expect(saved.resume.skills).toEqual(["ticketing", "ServiceNow"]);
     expect(saved.analysis.skills).toEqual(["ticketing", "servicenow"]);
+    expect(saved.matches).toEqual(expect.arrayContaining([expect.objectContaining({ job: expect.objectContaining({ id: "job-1" }), matchedSkills: expect.arrayContaining(["ticketing"]) })]));
+    expect(saved.dataMode).toBe("demo");
     expect(getDemoRepositories().candidates.get(candidateId)?.skills).toEqual(["ticketing", "ServiceNow"]);
   });
 
