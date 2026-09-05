@@ -22,6 +22,14 @@ interface ResumeAnalysis {
   source: string;
 }
 
+interface ResumeMatch {
+  job: { id: string; title: string; employer: string; location: string; workMode: string };
+  score: number;
+  matchedSkills: string[];
+  missingRequiredSkills: string[];
+  explanation: string[];
+}
+
 interface IntakeProps {
   dataMode: string;
   persistence: string;
@@ -59,6 +67,7 @@ export function CandidateIntake({ dataMode, persistence }: IntakeProps) {
   const [candidate, setCandidate] = useState<Candidate | null>(null);
   const [resumeText, setResumeText] = useState("");
   const [analysis, setAnalysis] = useState<ResumeAnalysis | null>(null);
+  const [matches, setMatches] = useState<ResumeMatch[]>([]);
   const [reviewedSkills, setReviewedSkills] = useState<string[]>([]);
   const [skillToAdd, setSkillToAdd] = useState("");
   const [error, setError] = useState("");
@@ -120,6 +129,7 @@ export function CandidateIntake({ dataMode, persistence }: IntakeProps) {
       return;
     }
     setAnalysis(body.analysis);
+    setMatches(body.matches ?? []);
     setReviewedSkills(body.analysis.skills);
     setStep("review");
     setNotice("Review the detected skills. Remove false positives or add skills the text extractor missed before saving.");
@@ -153,6 +163,7 @@ export function CandidateIntake({ dataMode, persistence }: IntakeProps) {
       return;
     }
     setAnalysis(body.analysis);
+    setMatches(body.matches ?? []);
     setReviewedSkills(body.analysis.skills);
     setStep("saved");
     setNotice("Your profile and reviewed resume skills are saved in the demo repository.");
@@ -165,6 +176,7 @@ export function CandidateIntake({ dataMode, persistence }: IntakeProps) {
     setCandidate(null);
     setResumeText("");
     setAnalysis(null);
+    setMatches([]);
     setReviewedSkills([]);
     setSkillToAdd("");
     setError("");
@@ -235,6 +247,10 @@ export function CandidateIntake({ dataMode, persistence }: IntakeProps) {
           <div className="addSkill"><label htmlFor="add-skill">Add a missing skill</label><div><input id="add-skill" value={skillToAdd} onChange={(event) => setSkillToAdd(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); addSkill(); } }} placeholder="e.g. ServiceNow" /><button className="secondaryButton" type="button" onClick={addSkill}>Add skill</button></div></div>
           <div className="reviewColumns"><div><h3>Strengths</h3><p>{analysis?.strengths.join(", ") || "No target skills confirmed yet."}</p></div><div><h3>Development gaps</h3><p>{analysis?.gaps.join(", ") || "No gaps identified for the demo role."}</p></div></div>
           <ul className="guidanceList">{analysis?.guidance.map((guidance) => <li key={guidance}>{guidance}</li>)}</ul>
+          <div className="resumeMatches" aria-live="polite">
+            <div className="matchesHeader"><div><span className="stepLabel">Resume matches</span><h3>Roles ranked from your reviewed profile</h3></div><small>{dataMode} / {persistence} - rules-based demo</small></div>
+            {matches.length > 0 ? <div className="matchList">{matches.map((match) => <article key={match.job.id} className="match"><div><h4>{match.job.title}</h4><p>{match.job.employer} - {match.job.location} - {match.job.workMode}</p></div><strong>{match.score}%</strong><p>{match.explanation.join(". ")}.</p>{match.matchedSkills.length > 0 ? <small>Matched: {match.matchedSkills.join(", ")}</small> : null}{match.missingRequiredSkills.length > 0 ? <small>Missing: {match.missingRequiredSkills.join(", ")}</small> : <small>All required skills matched.</small>}</article>)}</div> : <p className="emptyMatches">No ranked roles are available in this data mode yet.</p>}
+          </div>
           {step === "review" ? <div className="buttonRow"><button className="secondaryButton" type="button" onClick={() => setStep("resume")}>Back to resume</button><button className="primaryButton" type="button" onClick={saveReviewedResume} disabled={busy}>{busy ? "Saving review..." : "Save reviewed profile"}<span aria-hidden="true">→</span></button></div> : <button className="secondaryButton" type="button" onClick={reset}>Start another profile</button>}
         </div>
       ) : null}
