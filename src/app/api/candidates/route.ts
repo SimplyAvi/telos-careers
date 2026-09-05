@@ -65,7 +65,7 @@ export async function POST(request: Request) {
     operationId,
     actor: { id: session!.actor.id, role: session!.actor.role },
     audience: ["candidate", "admin"],
-    scope: { candidateId: candidate.id },
+    scope: { candidateId: session!.actor.candidateId },
     operation: "candidate-intake",
     status: "success",
     title: "Profile saved",
