@@ -33,6 +33,56 @@ export type ProviderCredentialStatus = "ready" | "missing" | "not-required";
 export type AuthRole = "candidate" | "recruiter" | "admin" | "employer";
 export type AuthMode = "demo" | "provider";
 
+export type ActivityStatus = "started" | "waiting" | "success" | "warning" | "failed" | "blocked";
+export type ActivitySeverity = "info" | "success" | "warning" | "error";
+export type ActivityVisibility = "workspace" | "aggregate";
+export type ActivityOperation =
+  | "resume-analysis"
+  | "job-matching"
+  | "resource-search"
+  | "provider-call"
+  | "consent-submission"
+  | "payment"
+  | "document-generation"
+  | "readiness-check"
+  | "candidate-intake"
+  | "crm-workflow"
+  | "employer-review"
+  | "system";
+
+export interface ActivityScope {
+  candidateId?: string;
+  employerId?: string;
+  recruiterId?: string;
+  entityId?: string;
+  entityType?: string;
+}
+
+export interface ActivityActor {
+  id: string;
+  role: AuthRole;
+}
+
+export interface ApplicationEvent {
+  id: string;
+  operationId: string;
+  timestamp: string;
+  occurredAt: string;
+  actor?: ActivityActor;
+  audience: AuthRole[];
+  visibility: ActivityVisibility;
+  scope?: ActivityScope;
+  operation: ActivityOperation;
+  status: ActivityStatus;
+  severity: ActivitySeverity;
+  title: string;
+  message: string;
+  technicalCode: string;
+  retryable: boolean;
+  nextAction: string;
+  metadata: Record<string, string | number | boolean | null>;
+}
+
 export interface AuthActor {
   id: string;
   displayName: string;

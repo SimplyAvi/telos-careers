@@ -5,6 +5,7 @@ import { eventActionSchema, resourceSearchQuerySchema } from "@/lib/contracts";
 import { createFollowUps, rsvpToEvent } from "@/lib/workflows";
 import { getRepositoryBackend, repositoryUnavailableResponse } from "@/lib/repository-factory";
 import { authErrorResponse, getAuthSession, requireCandidateOwnership, isRecruiterWorkflow, requireRole } from "@/lib/auth";
+import { recordActivityEvent } from "@/lib/observability";
 
 const supportedQueryKeys = new Set(["location", "radiusMiles", "type", "category", "keyword", "provider", "tag"]);
 
@@ -46,9 +47,28 @@ export async function GET(request: Request) {
     const denied = authErrorResponse(access);
     return NextResponse.json(denied.body, { status: denied.status });
   }
+  const operationId = `resource-search-${Date.now()}`;
+  recordActivityEvent(repositories, {
+    operationId,
+    actor: { id: session!.actor.id, role: session!.actor.role },
+    audience: [session!.actor.role, "admin"],
+    visibility: "aggregate",
+    operation: "resource-search",
+    status: "started",
+    title: "Searching workforce support",
+    message: "Telos is checking maps, workforce resources, training, and event sources.",
+    technicalCode: "resource_search_started",
+    nextAction: "Keep this search open while provider results are checked.",
+  });
   const query = new URL(request.url).searchParams;
   const parsedQuery = parseSearchQuery(query);
-  if (!parsedQuery.success) return NextResponse.json({ error: "Invalid resource search filters", details: parsedQuery.error }, { status: 400 });
+  if (!parsedQuery.success) {
+    recordActivityEvent(repositories, {
+      actor: { id: session!.actor.id, role: session!.actor.role }, audience: [session!.actor.role, "admin"], visibility: "aggregate", operation: "resource-search", status: "failed",
+      title: "Search filters need a quick fix", message: "One or more search filters are not valid.", technicalCode: "resource_search_validation", nextAction: "Review the search filters and try again.", retryable: true,
+    });
+    return NextResponse.json({ error: "Invalid resource search filters", details: parsedQuery.error }, { status: 400 });
+  }
   const { location, radiusMiles, keyword, provider, tag } = parsedQuery.data;
   const trainingTypes = ["wioa-training", "apprenticeship", "community-college"];
   const requestedCategory = parsedQuery.data.category ?? "all";
@@ -95,6 +115,21 @@ export async function GET(request: Request) {
     ...(includeTraining ? [{ key: "training", result: training }] : []),
   ];
   const fallbackReasons = Object.fromEntries(displayedProviderResults.flatMap(({ key, result }) => result.metadata.fallbackReason ? [[key, result.metadata.fallbackReason]] : []));
+  const usedFallback = Object.keys(fallbackReasons).length > 0;
+  recordActivityEvent(repositories, {
+    operationId,
+    actor: { id: session!.actor.id, role: session!.actor.role },
+    audience: [session!.actor.role, "admin"],
+    visibility: "aggregate",
+    operation: usedFallback ? "provider-call" : "resource-search",
+    status: usedFallback ? "warning" : "success",
+    title: usedFallback ? "Search completed with demo support" : "Workforce search completed",
+    message: usedFallback ? "Some provider sources were unavailable, so clearly labeled demo results may be included." : "Nearby workforce support results are ready to review.",
+    technicalCode: usedFallback ? "resource_search_degraded" : "resource_search_completed",
+    retryable: usedFallback,
+    nextAction: usedFallback ? "Review the source labels and try again later for a fresh provider response." : "Review the results and open the source that fits your next step.",
+    metadata: { dataMode, providerCount: displayedProviderResults.length },
+  });
   return NextResponse.json({
     ...resourceSearchResponse,
     dataMode,

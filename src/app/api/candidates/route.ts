@@ -4,12 +4,20 @@ import { candidateIntakeSchema } from "@/lib/contracts";
 import { getRepositoryBackend, repositoryUnavailableResponse } from "@/lib/repository-factory";
 import { authErrorResponse, getAuthSession, requireRole } from "@/lib/auth";
 import type { CandidateProfile } from "@/types/domain";
+import { recordActivityEvent } from "@/lib/observability";
 
 export async function POST(request: Request) {
   const payload: unknown = await request.json().catch(() => null);
   const parsed = candidateIntakeSchema.safeParse(payload);
 
   if (!parsed.success) {
+    const validationBackend = getRepositoryBackend();
+    const validationSession = getAuthSession(request, validationBackend.repositories);
+    if (validationSession) recordActivityEvent(validationBackend.repositories, {
+      actor: { id: validationSession.actor.id, role: validationSession.actor.role }, scope: { candidateId: validationSession.actor.candidateId },
+      operation: "candidate-intake", status: "failed", title: "Profile needs a quick fix", message: "Some profile details are missing or need a different format.",
+      technicalCode: "candidate_intake_validation", nextAction: "Review the highlighted fields and submit again.", retryable: true,
+    });
     return NextResponse.json({ error: "Candidate profile is invalid", details: parsed.error.flatten() }, { status: 400 });
   }
 
@@ -22,6 +30,19 @@ export async function POST(request: Request) {
     const denied = authErrorResponse(access);
     return NextResponse.json(denied.body, { status: denied.status });
   }
+
+  const operationId = `candidate-intake-${Date.now()}`;
+  recordActivityEvent(backend.repositories, {
+    operationId,
+    actor: { id: session!.actor.id, role: session!.actor.role },
+    scope: { candidateId: session!.actor.candidateId },
+    operation: "candidate-intake",
+    status: "started",
+    title: "Saving your profile",
+    message: "Your profile details are being checked and saved in the current demo workspace.",
+    technicalCode: "candidate_intake_started",
+    nextAction: "Keep this tab open while the profile is saved.",
+  });
 
   const targetRoles = [...new Set(parsed.data.targetRoles.map((role) => role.trim()))];
   const candidate: CandidateProfile = {
@@ -39,6 +60,18 @@ export async function POST(request: Request) {
   };
 
   backend.repositories.candidates.save(candidate);
+  recordActivityEvent(backend.repositories, {
+    operationId,
+    actor: { id: session!.actor.id, role: session!.actor.role },
+    scope: { candidateId: candidate.id },
+    operation: "candidate-intake",
+    status: "success",
+    title: "Profile saved",
+    message: "Your profile is ready for resume review and job matching.",
+    technicalCode: "candidate_intake_saved",
+    nextAction: "Continue to resume review when you are ready.",
+    metadata: { dataMode: backend.config.mode },
+  });
   return NextResponse.json({
     candidate,
     dataMode: backend.config.mode,
