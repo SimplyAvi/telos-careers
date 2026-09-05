@@ -1,5 +1,5 @@
-import type { CareerEvent, EventDiscoveryResult, GeoPoint, ResourceSearchRequest, ResourceSearchResult, ResourceType, WorkforceResource } from "@/types/domain";
-import type { GeocodingProvider, WorkforceResourceProvider } from "@/lib/integrations";
+import type { CareerEvent, EventDiscoveryResult, GeoPoint, ResourceSearchRequest, ResourceSearchResult, ResourceType, TrainingProgram, WorkforceResource } from "@/types/domain";
+import type { GeocodingProvider, ProviderSearchFilters, WorkforceResourceProvider } from "@/lib/integrations";
 
 const EARTH_RADIUS_MILES = 3958.8;
 
@@ -23,29 +23,40 @@ export function filterByRadius<T extends GeoPoint>(records: T[], center: GeoPoin
 
 export async function searchResourcesNear(
   request: ResourceSearchRequest,
-  providers: { geocoder: GeocodingProvider; resources: WorkforceResourceProvider },
+  providers: { geocoder: GeocodingProvider; resources: WorkforceResourceProvider; training?: { searchTraining: (location: string, filters?: ProviderSearchFilters) => Promise<TrainingProgram[]> } },
 ): Promise<ResourceSearchResult> {
   const center = await providers.geocoder.geocode(request.location);
   if (!center) {
-    return { request, center: null, resources: [], dataMode: "demo", source: "maps demo", message: "Location is not available in the configured demo geocoder." };
+    return { request, center: null, resources: [], trainingPrograms: [], dataMode: "demo", source: "maps demo", message: "Location is not available in the configured demo geocoder." };
   }
-  const candidates = await providers.resources.searchResources(request.location);
+  const filters: ProviderSearchFilters = { keyword: request.keyword, provider: request.provider, tag: request.tag };
+  const category = request.category ?? "all";
+  const candidates = category === "training" || category === "events" ? [] : await providers.resources.searchResources(request.location, filters);
   const resources = filterByRadius(candidates, center, request.radiusMiles)
-    .filter((resource) => !request.resourceTypes?.length || request.resourceTypes.includes(resource.type))
-    .filter((resource) => !request.tag || resource.tags.some((tag) => tag.toLowerCase() === request.tag?.toLowerCase()));
+    .filter((resource) => resource.type !== "event")
+    .filter((resource) => !request.resourceTypes?.length || request.resourceTypes.includes(resource.type));
+  const trainingCandidates = category !== "all" && category !== "training" || !providers.training ? [] : await providers.training.searchTraining(request.location, filters);
+  const trainingPrograms = filterByRadius(trainingCandidates, center, request.radiusMiles);
+  const totalMatches = resources.length + trainingPrograms.length;
   return {
-    request, center, resources, dataMode: center.provenance.dataMode,
-    source: `${center.provenance.provider} + resource provider`,
-    message: resources.length ? "Resources are ordered by distance from the requested location." : "No resources matched the location and filters.",
+    request, center, resources, trainingPrograms, dataMode: center.provenance.dataMode,
+    source: `${center.provenance.provider} + resource providers`,
+    message: totalMatches ? "Results are ordered by distance from the requested location." : "No resources or training programs matched the location and filters.",
   };
 }
 
 export async function discoverEventsNear(
-  events: CareerEvent[], location: string, radiusMiles: number, geocoder: GeocodingProvider,
+  events: CareerEvent[], location: string, radiusMiles: number, geocoder: GeocodingProvider, filters: Pick<ProviderSearchFilters, "keyword" | "provider"> = {},
 ): Promise<EventDiscoveryResult> {
   const center = await geocoder.geocode(location);
   if (!center) return { location, radiusMiles, center: null, events: [], dataMode: "demo", source: "maps demo" };
-  return { location, radiusMiles, center, events: filterByRadius(events, center, radiusMiles), dataMode: center.provenance.dataMode, source: center.provenance.provider };
+  const keyword = filters.keyword?.trim().toLowerCase();
+  const provider = filters.provider?.trim().toLowerCase();
+  const filteredEvents = events.filter((event) => {
+    const searchable = [event.name, event.host, event.location, ...event.tags].join(" ").toLowerCase();
+    return (!keyword || searchable.includes(keyword)) && (!provider || event.host.toLowerCase().includes(provider));
+  });
+  return { location, radiusMiles, center, events: filterByRadius(filteredEvents, center, radiusMiles), dataMode: center.provenance.dataMode, source: center.provenance.provider };
 }
 
 export const supportedResourceTypes: ResourceType[] = ["american-job-center", "wioa-training", "apprenticeship", "community-college", "nonprofit", "recruiter", "event"];

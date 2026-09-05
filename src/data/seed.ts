@@ -47,6 +47,7 @@ export const demoEmployerAgreement: Agreement = {
 export const demoPaymentPlan: PaymentPlan = createPaymentPlan(demoInvoice, 2, "2026-10-15");
 export const demoTrainingProgram: TrainingProgram = {
   id: "training-1", name: "IT Support Certificate Pathway", provider: "Chicago Skills Collaborative", location: "Illinois",
+  latitude: 41.8781, longitude: -87.6298,
   credential: "IT Support Certificate", duration: "16 weeks", cost: 1200, mode: "hybrid", eligibilityTags: ["career-switcher", "WIOA-eligible review"],
   occupations: ["IT Support Specialist", "Help Desk Analyst"], funding: ["WIOA review recommended"], url: "#", dataMode: "demo",
   provenance: { provider: "CareerOneStop demo", dataMode: "demo", retrievedAt: "2026-09-04T00:00:00Z", sourceContext: "Telos Careers starter fixture" },

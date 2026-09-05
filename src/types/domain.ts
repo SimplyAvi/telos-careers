@@ -125,6 +125,8 @@ export interface TrainingProgram {
   cost?: number;
   mode: "online" | "in-person" | "hybrid";
   location: string;
+  latitude: number;
+  longitude: number;
   eligibilityTags: string[];
   occupations: string[];
   funding: string[];
@@ -134,8 +136,25 @@ export interface TrainingProgram {
 }
 export interface IntegrationStatus { name: string; configured: boolean; configurationStatus: "configured" | "missing"; dataMode: ProviderDataMode; source: string; message: string; capabilities: string[]; }
 
-export interface ResourceSearchRequest { location: string; radiusMiles: number; resourceTypes?: ResourceType[]; tag?: string; }
-export interface ResourceSearchResult { request: ResourceSearchRequest; center: GeoPoint | null; resources: WorkforceResource[]; dataMode: ProviderDataMode; source: string; message: string; }
+export type ResourceSearchCategory = "all" | "resources" | "training" | "events";
+export interface ResourceSearchRequest {
+  location: string;
+  radiusMiles: number;
+  resourceTypes?: ResourceType[];
+  category?: ResourceSearchCategory;
+  keyword?: string;
+  provider?: string;
+  tag?: string;
+}
+export interface ResourceSearchResult {
+  request: ResourceSearchRequest;
+  center: GeoPoint | null;
+  resources: WorkforceResource[];
+  trainingPrograms: TrainingProgram[];
+  dataMode: ProviderDataMode;
+  source: string;
+  message: string;
+}
 export interface EventDiscoveryResult { location: string; radiusMiles: number; center: GeoPoint | null; events: CareerEvent[]; dataMode: ProviderDataMode; source: string; }
 export interface PipelineSummary { counts: Record<PipelineStage, number>; total: number; active: number; nextActions: Array<{ applicationId: string; stage: PipelineStage; action: string }>; }
 export interface AvailabilitySlot { id: string; startsAt: string; endsAt: string; timezone: string; }

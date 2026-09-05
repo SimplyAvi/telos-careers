@@ -1,10 +1,30 @@
 import { NextResponse } from "next/server";
-import { createDemoGeocodingProvider, createDemoWorkforceResourceProvider } from "@/lib/integrations";
-import { discoverEventsNear, searchResourcesNear, supportedResourceTypes } from "@/lib/discovery";
-import { eventActionSchema } from "@/lib/contracts";
+import { createDemoCareerOneStopProvider, createDemoGeocodingProvider, createDemoWorkforceResourceProvider } from "@/lib/integrations";
+import { discoverEventsNear, searchResourcesNear } from "@/lib/discovery";
+import { eventActionSchema, resourceSearchQuerySchema } from "@/lib/contracts";
 import { createFollowUps, rsvpToEvent } from "@/lib/workflows";
 import { getRepositoryBackend, repositoryUnavailableResponse } from "@/lib/repository-factory";
-import { authErrorResponse, getAuthSession, requireCandidateOwnership, requireSession, isRecruiterWorkflow } from "@/lib/auth";
+import { authErrorResponse, getAuthSession, requireCandidateOwnership, isRecruiterWorkflow, requireRole } from "@/lib/auth";
+
+const supportedQueryKeys = new Set(["location", "radiusMiles", "type", "category", "keyword", "provider", "tag"]);
+
+function parseSearchQuery(query: URLSearchParams) {
+  const unknownKeys = [...new Set([...query.keys()].filter((key) => !supportedQueryKeys.has(key)))];
+  if (unknownKeys.length) return { success: false as const, error: `Unknown search filter(s): ${unknownKeys.join(", ")}` };
+  const rawRadius = query.get("radiusMiles");
+  if (rawRadius !== null && (!rawRadius.trim() || !Number.isFinite(Number(rawRadius)))) return { success: false as const, error: "radiusMiles: Radius must be a number" };
+  const parsed = resourceSearchQuerySchema.safeParse({
+    location: query.get("location") ?? undefined,
+    radiusMiles: query.get("radiusMiles") ?? undefined,
+    type: query.getAll("type"),
+    category: query.get("category") ?? undefined,
+    keyword: query.get("keyword") ?? undefined,
+    provider: query.get("provider") ?? undefined,
+    tag: query.get("tag") ?? undefined,
+  });
+  if (!parsed.success) return { success: false as const, error: parsed.error.issues.map((issue) => `${issue.path.join(".") || "filter"}: ${issue.message}`).join("; ") };
+  return { success: true as const, data: parsed.data };
+}
 
 export async function GET(request: Request) {
   const backend = getRepositoryBackend();
@@ -12,25 +32,25 @@ export async function GET(request: Request) {
   if (unavailable) return unavailable;
   const repositories = backend.repositories;
   const session = getAuthSession(request, repositories);
-  const authenticated = requireSession(session);
-  if (!authenticated.allowed) {
-    const denied = authErrorResponse(authenticated);
+  const access = requireRole(session, ["candidate", "recruiter", "admin"]);
+  if (!access.allowed) {
+    const denied = authErrorResponse(access);
     return NextResponse.json(denied.body, { status: denied.status });
   }
   const query = new URL(request.url).searchParams;
-  const location = query.get("location")?.trim() || "Chicago, IL";
-  const parsedRadius = Number(query.get("radiusMiles") || 25);
-  const radiusMiles = Number.isFinite(parsedRadius) && parsedRadius > 0 ? Math.min(parsedRadius, 250) : 25;
-  const requestedTypes = query.getAll("type").filter((type): type is (typeof supportedResourceTypes)[number] => supportedResourceTypes.includes(type as (typeof supportedResourceTypes)[number]));
-  const resourceSearch = await searchResourcesNear({ location, radiusMiles, tag: query.get("tag") || undefined, resourceTypes: requestedTypes.length ? requestedTypes : undefined }, { geocoder: createDemoGeocodingProvider(), resources: createDemoWorkforceResourceProvider() });
-  const eventSearch = await discoverEventsNear(repositories.events.list(), location, radiusMiles, createDemoGeocodingProvider());
+  const parsedQuery = parseSearchQuery(query);
+  if (!parsedQuery.success) return NextResponse.json({ error: "Invalid resource search filters", details: parsedQuery.error }, { status: 400 });
+  const { location, radiusMiles, category, keyword, provider, tag } = parsedQuery.data;
+  const resourceSearch = await searchResourcesNear({ location, radiusMiles, category, keyword, provider, tag, resourceTypes: parsedQuery.data.type.length ? parsedQuery.data.type : undefined }, { geocoder: createDemoGeocodingProvider(), resources: createDemoWorkforceResourceProvider(), training: createDemoCareerOneStopProvider() });
+  const eventSearch = await discoverEventsNear(repositories.events.list(), location, radiusMiles, createDemoGeocodingProvider(), { keyword, provider });
+  const includeEvents = category !== "resources" && category !== "training" && (!parsedQuery.data.type.length || parsedQuery.data.type.includes("event"));
   const visibleRsvps = session!.actor.role === "candidate"
     ? repositories.rsvps.list().filter((rsvp) => rsvp.candidateId === session!.actor.candidateId)
     : ["recruiter", "admin"].includes(session!.actor.role) ? repositories.rsvps.list() : [];
   return NextResponse.json({
     ...resourceSearch,
-    events: eventSearch.events,
-    eventSearch,
+    events: includeEvents ? eventSearch.events : [],
+    eventSearch: includeEvents ? eventSearch : { ...eventSearch, events: [] },
     rsvps: visibleRsvps,
     followUps: session!.actor.role === "candidate"
       ? repositories.eventFollowUps.list().filter((followUp) => followUp.contactType === "candidate" && followUp.contactId === session!.actor.candidateId)

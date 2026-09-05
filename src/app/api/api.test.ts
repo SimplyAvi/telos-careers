@@ -198,11 +198,33 @@ describe("MVP API contracts", () => {
     const body = await response.json();
     expect(response.status).toBe(200);
     expect(body.resources.every((resource: { location: string }) => resource.location === "Chicago, IL")).toBe(true);
+    expect(body.trainingPrograms).toEqual(expect.arrayContaining([expect.objectContaining({ id: "training-1", dataMode: "demo" })]));
+    expect(body.resources).not.toEqual(expect.arrayContaining([expect.objectContaining({ id: "training-1" })]));
+    expect(body.resources).not.toEqual(expect.arrayContaining([expect.objectContaining({ type: "event" })]));
+    expect(body.events).toEqual(expect.arrayContaining([expect.objectContaining({ id: "event-1" })]));
+    expect(body.source).toContain("demo data");
     const rsvpResponse = await resourcesPOST(new Request("http://localhost/api/resources-events", { method: "POST", body: JSON.stringify({ action: "rsvp", eventId: "event-1", candidateId: "cand-demo" }) }));
     expect(rsvpResponse.status).toBe(201);
     expect((await rsvpResponse.json()).rsvp.status).toBe("going");
     const afterMutation = await resourcesGET(new Request("http://localhost/api/resources-events?location=Chicago&radiusMiles=25"));
     expect((await afterMutation.json()).rsvps).toEqual(expect.arrayContaining([expect.objectContaining({ eventId: "event-1", candidateId: "cand-demo", status: "going" })]));
+  });
+
+  it("validates search filters and keeps category boundaries explicit", async () => {
+    const invalid = await resourcesGET(new Request("http://localhost/api/resources-events?radiusMiles=not-a-number"));
+    expect(invalid.status).toBe(400);
+    expect((await invalid.json()).details).toContain("Radius must be a number");
+
+    const unknown = await resourcesGET(new Request("http://localhost/api/resources-events?audience=private"));
+    expect(unknown.status).toBe(400);
+    expect((await unknown.json()).details).toContain("Unknown search filter");
+
+    const trainingOnly = await resourcesGET(new Request("http://localhost/api/resources-events?category=training&keyword=IT%20Support%20Specialist"));
+    const trainingBody = await trainingOnly.json();
+    expect(trainingOnly.status).toBe(200);
+    expect(trainingBody.resources).toEqual([]);
+    expect(trainingBody.events).toEqual([]);
+    expect(trainingBody.trainingPrograms).toHaveLength(1);
   });
 
   it("rejects follow-ups for unknown contacts", async () => {

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { isValidDateTime } from "@/lib/validation";
+import type { ResourceSearchCategory, ResourceType } from "@/types/domain";
 
 export const pipelineStageSchema = z.enum(["new", "review", "consent", "submitted", "interview", "offer", "placed", "closed"]);
 const canonicalTimestampSchema = z.string().refine(isValidDateTime, "Timestamp must be canonical UTC with a Z suffix");
@@ -44,6 +45,25 @@ export const eventActionSchema = z.discriminatedUnion("action", [
     contacts: z.array(z.object({ contactId: z.string().trim().min(1), contactType: z.enum(["candidate", "employer"]) })).min(1),
   }),
 ]);
+
+export const resourceTypeSchema = z.enum(["american-job-center", "wioa-training", "apprenticeship", "community-college", "nonprofit", "recruiter", "event"] satisfies [ResourceType, ...ResourceType[]]);
+export const resourceCategorySchema = z.enum(["all", "resources", "training", "events"] satisfies [ResourceSearchCategory, ...ResourceSearchCategory[]]);
+const resourceRadiusSchema = z.preprocess(
+  (value) => value === undefined ? 25 : value,
+  z.union([
+    z.number(),
+    z.string().trim().refine((value) => Number.isFinite(Number(value)), "Radius must be a number").transform(Number),
+  ]).pipe(z.number().finite("Radius must be a number").min(1, "Radius must be at least 1 mile").max(250, "Radius cannot exceed 250 miles")),
+);
+export const resourceSearchQuerySchema = z.object({
+  location: z.string().trim().min(2, "Location or ZIP must be at least 2 characters").max(120, "Location must be 120 characters or fewer").default("Chicago, IL"),
+  radiusMiles: resourceRadiusSchema,
+  type: z.array(resourceTypeSchema).max(7, "Too many resource types").default([]),
+  category: resourceCategorySchema.default("all"),
+  keyword: z.string().trim().max(120, "Keyword must be 120 characters or fewer").optional(),
+  provider: z.string().trim().max(120, "Provider must be 120 characters or fewer").optional(),
+  tag: z.string().trim().max(80, "Tag must be 80 characters or fewer").optional(),
+}).strict();
 
 export const resumeAnalysisRequestSchema = z.object({
   candidateId: z.string().trim().min(1).optional(),

@@ -87,7 +87,7 @@ flowchart LR
     Rules -. provider boundary .-> Maps[Maps/geocoding]
 ```
 
-Provider interfaces and workforce-resource fixtures expose source metadata; supported demo providers return safe demo results when environment variables are absent, and unsupported demo queries return no result. Expected runtime configuration names are `BLS_API_KEY`, `ONET_API_KEY`, `CAREERONESTOP_API_KEY`, `MAPS_PROVIDER`, `PAYMENTS_PROVIDER`, and `SCHEDULING_PROVIDER`; values belong in the deployment secret store, never in the repository.
+Provider interfaces and workforce-resource fixtures expose source metadata; supported demo providers return safe demo results when environment variables are absent, and unsupported demo queries return no result. Resource discovery keeps `WorkforceResource`, `TrainingProgram`, and `CareerEvent` typed separately while sharing a provider-neutral `GeoPoint` and haversine radius search. The dashboard calls `GET /api/resources-events` with validated location, radius, category, type, keyword, and provider filters. Expected runtime configuration names are `BLS_API_KEY`, `ONET_API_KEY`, `CAREERONESTOP_API_KEY`, `MAPS_PROVIDER`, `PAYMENTS_PROVIDER`, and `SCHEDULING_PROVIDER`; values belong in the deployment secret store, never in the repository. A configured provider name is only configuration status until an adapter returns live-provenance records.
 
 ## Persistence application boundary
 
@@ -114,7 +114,7 @@ The route layer validates POST payloads with Zod contracts, validates GET query 
 | `/api/candidates` | Validate and create a candidate intake profile | Demo persistence is process-scoped; configured mode fails closed |
 | `/api/candidates/:candidateId/resume` | Save text resume and reviewed skills, then return analysis and ranked matches | Unknown IDs fail; candidate skills are merged deterministically |
 | `/api/resume-analysis` | Analyze submitted text and return ranked matches for a selected candidate and job | Text-only boundary, no resume echo, truthful rewrite guidance |
-| `/api/resources-events` | Radius-filter resources and events by location | Geocoder/provider fallback and bounded radius |
+| `/api/resources-events` | Search resources, training programs, and events by location/ZIP, radius, category, type, keyword, and provider | Validated filters, geocoder/provider fallback, bounded radius, distinct typed outputs, and demo/live provenance |
 | `/api/resources-events` `POST` | Record RSVP or create follow-up work items | Validated event actions, demo repository response |
 | `/api/crm-pipeline` | Return recruiter queue, job orders, interviews, tasks, placements, invoices, payment plans, and audit projections; admin receives aggregate health only | Recruiter role for private records |
 | `/api/crm-pipeline` `POST` | Review, shortlist, request/record consent, submit, schedule interviews, advance stages, and create follow-ups | Candidate consent and canonical UTC audit fields are required for submission |

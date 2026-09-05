@@ -12,11 +12,12 @@ import { demoResources } from "@/data/demo";
 import type { ProviderProvenance } from "@/types/domain";
 
 export interface LaborMarketProvider { getOccupationSnapshot(occupation: string, location: string): Promise<{ source: string; wageMedian: number; outlook: string; provenance: ProviderProvenance } | null>; }
-export interface WorkforceResourceProvider { searchResources(location: string): Promise<WorkforceResource[]>; }
+export interface ProviderSearchFilters { keyword?: string; provider?: string; tag?: string; }
+export interface WorkforceResourceProvider { searchResources(location: string, filters?: ProviderSearchFilters): Promise<WorkforceResource[]>; }
 export interface GeocodingProvider { geocode(location: string): Promise<{ latitude: number; longitude: number; provenance: ProviderProvenance } | null>; }
 export type BLSOEWSProvider = LaborMarketProvider;
 export interface ONETProvider { getOccupationSkills(occupation: string): Promise<{ occupation: string; skills: string[]; provenance: ProviderProvenance } | null>; }
-export type CareerOneStopProvider = WorkforceResourceProvider & { searchTraining(location: string): Promise<TrainingProgram[]> };
+export type CareerOneStopProvider = WorkforceResourceProvider & { searchTraining(location: string, filters?: ProviderSearchFilters): Promise<TrainingProgram[]> };
 export type MapsProvider = GeocodingProvider;
 export interface PaymentProvider { createInvoice(invoice: Invoice): Promise<{ externalId: string; status: Invoice["status"]; provenance: ProviderProvenance }>; }
 export interface SchedulingProvider { listAvailability(applicationId: string): Promise<{ applicationId: string; slots: AvailabilitySlot[]; provenance: ProviderProvenance }>; }
@@ -68,11 +69,21 @@ export function createDemoLaborMarketProvider(): LaborMarketProvider {
 }
 
 export function createDemoWorkforceResourceProvider(): WorkforceResourceProvider {
-  return { async searchResources(location) {
+  return { async searchResources(location, filters = {}) {
     const normalized = location.trim().toLowerCase();
     if (!supportsDemoResourceLocation(location)) return [];
-    if (normalized === "illinois") return demoResources.filter((resource) => resource.location.trim().toLowerCase() === "illinois");
-    return demoResources;
+    const locationResults = normalized === "illinois"
+      ? demoResources.filter((resource) => resource.location.trim().toLowerCase() === "illinois")
+      : demoResources;
+    const keyword = filters.keyword?.trim().toLowerCase();
+    const provider = filters.provider?.trim().toLowerCase();
+    const tag = filters.tag?.trim().toLowerCase();
+    return locationResults.filter((resource) => {
+      const searchable = [resource.name, resource.location, resource.type, ...resource.tags].join(" ").toLowerCase();
+      return (!keyword || searchable.includes(keyword))
+        && (!provider || resource.provenance.provider.toLowerCase().includes(provider))
+        && (!tag || resource.tags.some((item) => item.toLowerCase() === tag));
+    });
   } };
 }
 
@@ -89,8 +100,17 @@ export function createDemoONETProvider(): ONETProvider {
 
 export function createDemoCareerOneStopProvider(): CareerOneStopProvider {
   const resourceProvider = createDemoWorkforceResourceProvider();
-  return { searchResources: resourceProvider.searchResources, async searchTraining(location) {
-    return supportsDemoResourceLocation(location) ? [demoTrainingProgram] : [];
+  return { searchResources: resourceProvider.searchResources, async searchTraining(location, filters = {}) {
+    if (!supportsDemoResourceLocation(location)) return [];
+    const keyword = filters.keyword?.trim().toLowerCase();
+    const provider = filters.provider?.trim().toLowerCase();
+    const tag = filters.tag?.trim().toLowerCase();
+    const searchable = [demoTrainingProgram.name, demoTrainingProgram.provider, demoTrainingProgram.credential, demoTrainingProgram.location, ...demoTrainingProgram.eligibilityTags, ...demoTrainingProgram.occupations, ...demoTrainingProgram.funding].join(" ").toLowerCase();
+    return (!keyword || searchable.includes(keyword))
+      && (!provider || demoTrainingProgram.provenance.provider.toLowerCase().includes(provider) || demoTrainingProgram.provider.toLowerCase().includes(provider))
+      && (!tag || [...demoTrainingProgram.eligibilityTags, ...demoTrainingProgram.occupations].some((item) => item.toLowerCase() === tag))
+      ? [demoTrainingProgram]
+      : [];
   } };
 }
 
