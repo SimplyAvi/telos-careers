@@ -14,12 +14,20 @@ export async function GET(request: Request) {
     return NextResponse.json(denied.body, { status: denied.status });
   }
   const session = getAuthSession(request, backend.repositories)!;
+  const activityScope = session.actor.role === "candidate" && session.actor.candidateId
+    ? { candidateId: session.actor.candidateId }
+    : session.actor.role === "recruiter" && session.actor.recruiterId
+      ? { recruiterId: session.actor.recruiterId }
+      : undefined;
+  if (session.actor.role !== "admin" && !activityScope) return NextResponse.json({ error: "Activity scope is unavailable" }, { status: 403 });
+  const activityVisibility = activityScope ? "workspace" as const : "aggregate" as const;
   const operationId = newActivityOperationId("market-intelligence");
   recordActivityEvent(backend.repositories, {
     operationId,
     actor: { id: session.actor.id, role: session.actor.role },
     audience: [session.actor.role, "admin"],
-    visibility: "aggregate",
+    visibility: activityVisibility,
+    scope: activityScope,
     operation: "provider-call",
     status: "started",
     title: "Checking labor market sources",
@@ -42,7 +50,8 @@ export async function GET(request: Request) {
     operationId,
     actor: { id: session.actor.id, role: session.actor.role },
     audience: [session.actor.role, "admin"],
-    visibility: "aggregate",
+    visibility: activityVisibility,
+    scope: activityScope,
     operation: "provider-call",
     status: usedFallback ? "warning" : "success",
     title: usedFallback ? "Market sources used fallback data" : "Market sources are ready",
