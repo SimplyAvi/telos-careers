@@ -16,16 +16,16 @@ const crmAdvanceSchema = z.object({
   nextStage: pipelineStageSchema,
   authorization: authorizedSubmissionSchema.optional(),
   transitionAt: canonicalTimestampSchema.optional(),
-});
+}).strict();
 
 export const crmTransitionRequestSchema = z.union([
   crmAdvanceSchema,
-  z.object({ action: z.literal("review"), applicationId: z.string().trim().min(1), transitionAt: canonicalTimestampSchema.optional() }),
-  z.object({ action: z.literal("shortlist"), candidateId: z.string().trim().min(1), jobId: z.string().trim().min(1), reason: z.string().trim().min(1).max(500), transitionAt: canonicalTimestampSchema.optional() }),
-  z.object({ action: z.literal("request-consent"), applicationId: z.string().trim().min(1), transitionAt: canonicalTimestampSchema.optional() }),
-  z.object({ action: z.literal("record-consent"), applicationId: z.string().trim().min(1), consentSource: z.string().trim().min(1).max(200), consentAt: canonicalTimestampSchema, reason: z.string().trim().min(1).max(500), transitionAt: canonicalTimestampSchema.optional() }),
-  z.object({ action: z.literal("create-follow-up"), applicationId: z.string().trim().min(1), contactId: z.string().trim().min(1), contactType: z.enum(["candidate", "employer"]), dueAt: canonicalTimestampSchema, channel: z.enum(["call", "email", "message"]), note: z.string().trim().min(1).max(500), transitionAt: canonicalTimestampSchema.optional() }),
-  z.object({ action: z.literal("schedule-interview"), applicationId: z.string().trim().min(1), scheduledAt: canonicalTimestampSchema, format: z.enum(["phone", "video", "onsite"]), transitionAt: canonicalTimestampSchema.optional() }),
+  z.object({ action: z.literal("review"), applicationId: z.string().trim().min(1), transitionAt: canonicalTimestampSchema.optional() }).strict(),
+  z.object({ action: z.literal("shortlist"), candidateId: z.string().trim().min(1), jobId: z.string().trim().min(1), reason: z.string().trim().min(1).max(500), transitionAt: canonicalTimestampSchema.optional() }).strict(),
+  z.object({ action: z.literal("request-consent"), applicationId: z.string().trim().min(1), transitionAt: canonicalTimestampSchema.optional() }).strict(),
+  z.object({ action: z.literal("record-consent"), applicationId: z.string().trim().min(1), consentSource: z.string().trim().min(1).max(200), consentAt: canonicalTimestampSchema, reason: z.string().trim().min(1).max(500), transitionAt: canonicalTimestampSchema.optional() }).strict(),
+  z.object({ action: z.literal("create-follow-up"), applicationId: z.string().trim().min(1), contactId: z.string().trim().min(1), contactType: z.enum(["candidate", "employer"]), dueAt: canonicalTimestampSchema, channel: z.enum(["call", "email", "message"]), note: z.string().trim().min(1).max(500), transitionAt: canonicalTimestampSchema.optional() }).strict(),
+  z.object({ action: z.literal("schedule-interview"), applicationId: z.string().trim().min(1), scheduledAt: canonicalTimestampSchema, format: z.enum(["phone", "video", "onsite"]), transitionAt: canonicalTimestampSchema.optional() }).strict(),
 ]);
 
 export const employerReviewActionSchema = z.object({

@@ -288,6 +288,8 @@ describe("MVP API contracts", () => {
     const unknownJob = await crmPOST(demoRequest("http://localhost/api/crm-pipeline", "recruiter", { method: "POST", body: JSON.stringify({ action: "shortlist", candidateId: "cand-demo", jobId: "missing-job", reason: "Missing job." }) }));
     expect(unknownJob.status).toBe(404);
     expect((await unknownJob.json()).error).toBe("job not found");
+    const mixedAction = await crmPOST(demoRequest("http://localhost/api/crm-pipeline", "recruiter", { method: "POST", body: JSON.stringify({ action: "review", applicationId: "app-1", nextStage: "submitted" }) }));
+    expect(mixedAction.status).toBe(400);
   });
 
   it("records a narrow employer decision only for an authorized submission", async () => {
