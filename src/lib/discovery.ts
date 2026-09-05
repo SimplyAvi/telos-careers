@@ -36,7 +36,9 @@ export async function searchResourcesNear(
     .filter((resource) => resource.type !== "event")
     .filter((resource) => !request.resourceTypes?.length || request.resourceTypes.includes(resource.type));
   const trainingCandidates = category !== "all" && category !== "training" || !providers.training ? [] : await providers.training.searchTraining(request.location, filters);
-  const trainingPrograms = filterByRadius(trainingCandidates, center, request.radiusMiles);
+  const trainingTypes = new Set(["wioa-training", "apprenticeship", "community-college"]);
+  const trainingPrograms = filterByRadius(trainingCandidates, center, request.radiusMiles)
+    .filter(() => !request.resourceTypes?.length || request.resourceTypes.some((type) => trainingTypes.has(type)));
   const totalMatches = resources.length + trainingPrograms.length;
   return {
     request, center, resources, trainingPrograms, dataMode: center.provenance.dataMode,

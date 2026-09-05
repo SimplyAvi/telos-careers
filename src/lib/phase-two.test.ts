@@ -45,6 +45,17 @@ describe("location discovery", () => {
     expect(noProviderMatch.trainingPrograms).toEqual([]);
   });
 
+  it("keeps explicit type filters from leaking across typed outputs", async () => {
+    const provider = createDemoCareerOneStopProvider();
+    const eventResult = await searchResourcesNear({ location: "Chicago, IL", radiusMiles: 25, resourceTypes: ["event"] }, { geocoder: createDemoGeocodingProvider(), resources: provider, training: provider });
+    expect(eventResult.resources).toEqual([]);
+    expect(eventResult.trainingPrograms).toEqual([]);
+
+    const resourceResult = await searchResourcesNear({ location: "Chicago, IL", radiusMiles: 25, resourceTypes: ["american-job-center"] }, { geocoder: createDemoGeocodingProvider(), resources: provider, training: provider });
+    expect(resourceResult.resources).toEqual([expect.objectContaining({ type: "american-job-center" })]);
+    expect(resourceResult.trainingPrograms).toEqual([]);
+  });
+
   it("returns an honest empty result for an unsupported location", async () => {
     const result = await searchResourcesNear({ location: "New York, NY", radiusMiles: 25 }, { geocoder: createDemoGeocodingProvider(), resources: createDemoCareerOneStopProvider() });
     expect(result.center).toBeNull();
