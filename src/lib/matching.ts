@@ -15,9 +15,12 @@ export function scoreJobMatch(candidate: CandidateProfile, job: JobPosting): Mat
   const preferredScore = preferred.length === 0 ? 10 : (matchedPreferred.length / preferred.length) * 10;
   const salaryScore = candidate.salaryTarget <= job.salaryMax ? 15 : 0;
   const workModeScore = candidate.workModes.includes(job.workMode) ? 15 : 0;
-  const targetRoles = [...new Set([...(candidate.targetRoles ?? []), candidate.targetTitle].map(normalize).filter(Boolean))];
-  const titleMatches = targetRoles.some((role) => normalize(job.title).includes(role));
-  const titleScore = titleMatches ? 20 : 10;
+  const normalizedJobTitle = normalize(job.title);
+  const primaryRoleMatches = normalizedJobTitle.includes(normalize(candidate.targetTitle));
+  const targetRoles = [...new Set((candidate.targetRoles ?? []).map(normalize).filter(Boolean))];
+  const alternativeRoleMatches = targetRoles.some((role) => role !== normalize(candidate.targetTitle) && normalizedJobTitle.includes(role));
+  const titleMatches = primaryRoleMatches || alternativeRoleMatches;
+  const titleScore = primaryRoleMatches ? 30 : titleMatches ? 20 : 10;
   const score = Math.round(requiredScore + preferredScore + salaryScore + workModeScore + titleScore);
 
   const salaryFit =

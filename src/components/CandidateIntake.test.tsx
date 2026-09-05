@@ -19,13 +19,13 @@ describe("CandidateIntake", () => {
     fireEvent.change(screen.getByLabelText(/Skills/), { target: { value: "ticketing" } });
     fireEvent.click(screen.getByLabelText("Hybrid"));
     fireEvent.click(screen.getByRole("button", { name: /Continue to resume text/ }));
-    await waitFor(() => expect(screen.getByLabelText("Paste resume text")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByLabelText("Paste resume text")).toBeTruthy());
     fireEvent.change(screen.getByLabelText("Paste resume text"), { target: { value: "Supported ticketing workflows." } });
     fireEvent.click(screen.getByRole("button", { name: /Analyze my resume/ }));
 
-    await waitFor(() => expect(screen.getByRole("heading", { name: "Roles ranked from your reviewed profile" })).toBeInTheDocument());
-    expect(screen.getByText("Support Specialist")).toBeInTheDocument();
-    expect(screen.getByText("82%")).toBeInTheDocument();
-    expect(screen.getByText("demo / in-memory - rules-based demo")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Roles ranked from your reviewed profile" })).toBeTruthy());
+    expect(screen.getByText("Support Specialist")).toBeTruthy();
+    expect(screen.getByText("82%")).toBeTruthy();
+    expect(screen.getByText("demo / in-memory - rules-based demo")).toBeTruthy();
   });
 });

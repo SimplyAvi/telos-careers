@@ -219,7 +219,7 @@ export function CandidateIntake({ dataMode, persistence }: IntakeProps) {
           <fieldset>
             <legend>Work preferences</legend>
             <div className="preferenceGrid">
-              {workModeOptions.map((option) => <label key={option.value} className={`preference ${workModes.includes(option.value) ? "selected" : ""}`}><input type="checkbox" checked={workModes.includes(option.value)} onChange={() => toggleWorkMode(option.value)} /><span><strong>{option.label}</strong><small>{option.detail}</small></span></label>)}
+              {workModeOptions.map((option) => <label key={option.value} className={`preference ${workModes.includes(option.value) ? "selected" : ""}`}><input aria-label={option.label} type="checkbox" checked={workModes.includes(option.value)} onChange={() => toggleWorkMode(option.value)} /><span><strong>{option.label}</strong><small>{option.detail}</small></span></label>)}
             </div>
           </fieldset>
           <button className="primaryButton" type="submit" disabled={busy}>{busy ? "Saving profile..." : "Continue to resume text"}<span aria-hidden="true">→</span></button>
