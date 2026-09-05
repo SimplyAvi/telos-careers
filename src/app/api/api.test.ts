@@ -9,6 +9,7 @@ import { POST as candidatesPOST } from "@/app/api/candidates/route";
 import { POST as candidateResumePOST } from "@/app/api/candidates/[candidateId]/resume/route";
 import { GET as databaseStatusGET } from "@/app/api/database/status/route";
 import { GET as employerCandidatesGET, POST as employerCandidatesPOST } from "@/app/api/employer-candidates/route";
+import { GET as integrationStatusGET } from "@/app/api/integrations/status/route";
 import { readDatabaseConfig } from "@/lib/database-config";
 import { getDemoRepositories, resetDemoRepositories } from "@/lib/demo-store";
 import { DEMO_PERSONA_HEADER } from "@/lib/auth";
@@ -48,6 +49,25 @@ describe("MVP API contracts", () => {
     expect(body.matches).toHaveLength(1);
     expect(body.matches[0].job.id).toBe("job-1");
     expect(body.dataMode).toBe("demo");
+  });
+
+  it("returns candidate-safe provider metadata and keeps employer access separate", async () => {
+    const candidateResponse = await marketIntelligenceGET(demoRequest("http://localhost/api/market-intelligence", "candidate"));
+    const candidateBody = await candidateResponse.json();
+    expect(candidateResponse.status).toBe(200);
+    expect(candidateBody.dataMode).toBe("demo");
+    expect(candidateBody.providerReadiness.labor).toMatchObject({ provider: "BLS OEWS", dataMode: "demo", readiness: "disabled" });
+    expect(candidateBody.labor.provenance.dataMode).toBe("demo");
+
+    const employerMarket = await marketIntelligenceGET(demoRequest("http://localhost/api/market-intelligence", "employer"));
+    expect(employerMarket.status).toBe(403);
+    const employerStatus = await integrationStatusGET(demoRequest("http://localhost/api/integrations/status", "employer"));
+    expect(employerStatus.status).toBe(403);
+    const recruiterStatus = await integrationStatusGET(demoRequest("http://localhost/api/integrations/status", "recruiter"));
+    expect(recruiterStatus.status).toBe(200);
+    const statusBody = await recruiterStatus.json();
+    expect(statusBody.integrations.find((status: { name: string }) => status.name === "CareerOneStop")).toMatchObject({ readiness: "missing", dataMode: "demo" });
+    expect(JSON.stringify(statusBody)).not.toMatch(/API_KEY|secret|token/i);
   });
 
   it("fails closed at the API boundary when a database is configured", async () => {
@@ -202,6 +222,10 @@ describe("MVP API contracts", () => {
     expect(body.resources).not.toEqual(expect.arrayContaining([expect.objectContaining({ id: "training-1" })]));
     expect(body.resources).not.toEqual(expect.arrayContaining([expect.objectContaining({ type: "event" })]));
     expect(body.events).toEqual(expect.arrayContaining([expect.objectContaining({ id: "event-1" })]));
+    expect(body.dataMode).toBe("demo");
+    expect(body.providerReadiness.resources).toMatchObject({ provider: "CareerOneStop", credentialStatus: "missing", dataMode: "demo" });
+    expect(body.providerReadiness.maps).toMatchObject({ provider: "OpenStreetMap-compatible boundary", credentialStatus: "not-required", dataMode: "demo" });
+    expect(body.retrievedAt).toMatch(/^\d{4}-\d{2}-\d{2}T.*Z$/);
     expect(body.source).toContain("demo data");
     const rsvpResponse = await resourcesPOST(new Request("http://localhost/api/resources-events", { method: "POST", body: JSON.stringify({ action: "rsvp", eventId: "event-1", candidateId: "cand-demo" }) }));
     expect(rsvpResponse.status).toBe(201);
@@ -229,6 +253,13 @@ describe("MVP API contracts", () => {
     expect(trainingBody.resources).toEqual([]);
     expect(trainingBody.events).toEqual([]);
     expect(trainingBody.trainingPrograms).toHaveLength(1);
+
+    const typeOnlyTraining = await resourcesGET(new Request("http://localhost/api/resources-events?type=wioa-training"));
+    const typeOnlyTrainingBody = await typeOnlyTraining.json();
+    expect(typeOnlyTraining.status).toBe(200);
+    expect(typeOnlyTrainingBody.resources).toEqual([]);
+    expect(typeOnlyTrainingBody.trainingPrograms).toHaveLength(1);
+    expect(typeOnlyTrainingBody.events).toEqual([]);
   });
 
   it("rejects follow-ups for unknown contacts", async () => {

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { createDemoCareerOneStopProvider, createDemoGeocodingProvider, createDemoWorkforceResourceProvider } from "@/lib/integrations";
+import { createProviderRegistry, invokeProvider } from "@/lib/integrations";
 import { discoverEventsNear, searchResourcesNear } from "@/lib/discovery";
 import { eventActionSchema, resourceSearchQuerySchema } from "@/lib/contracts";
 import { createFollowUps, rsvpToEvent } from "@/lib/workflows";
@@ -49,22 +49,69 @@ export async function GET(request: Request) {
   const query = new URL(request.url).searchParams;
   const parsedQuery = parseSearchQuery(query);
   if (!parsedQuery.success) return NextResponse.json({ error: "Invalid resource search filters", details: parsedQuery.error }, { status: 400 });
-  const { location, radiusMiles, category, keyword, provider, tag } = parsedQuery.data;
-  const resourceSearch = await searchResourcesNear({ location, radiusMiles, category, keyword, provider, tag, resourceTypes: parsedQuery.data.type.length ? parsedQuery.data.type : undefined }, { geocoder: createDemoGeocodingProvider(), resources: createDemoWorkforceResourceProvider(), training: createDemoCareerOneStopProvider() });
-  const eventSearch = await discoverEventsNear(repositories.events.list(), location, radiusMiles, createDemoGeocodingProvider(), { keyword, provider });
+  const { location, radiusMiles, keyword, provider, tag } = parsedQuery.data;
+  const trainingTypes = ["wioa-training", "apprenticeship", "community-college"];
+  const requestedCategory = parsedQuery.data.category ?? "all";
+  const category = requestedCategory === "all" && parsedQuery.data.type.length > 0 && parsedQuery.data.type.every((type) => trainingTypes.includes(type)) ? "training" : requestedCategory;
   const includeEvents = category !== "resources" && category !== "training" && (!parsedQuery.data.type.length || parsedQuery.data.type.includes("event"));
+  const resourceTypes = ["american-job-center", "nonprofit", "recruiter"];
+  const includeResources = category !== "events" && category !== "training" && (!parsedQuery.data.type.length || parsedQuery.data.type.some((type) => resourceTypes.includes(type)));
+  const includeTraining = category !== "events" && category !== "resources" && (!parsedQuery.data.type.length || parsedQuery.data.type.some((type) => trainingTypes.includes(type)));
+  const registry = createProviderRegistry();
+  const filters = { keyword, provider, tag };
+  const geocode = await invokeProvider(registry.maps, (geocoder) => geocoder.geocode(location));
+  const demoOnlyCareerOneStop = { ...registry.careerOneStop, live: undefined };
+  const resources = await invokeProvider(includeResources ? registry.careerOneStop : demoOnlyCareerOneStop, (resourceProvider) => resourceProvider.searchResources(location, filters));
+  const training = await invokeProvider(includeTraining ? registry.careerOneStop : demoOnlyCareerOneStop, (trainingProvider) => trainingProvider.searchTraining(location, filters));
+  const resourceSearch = await searchResourcesNear(
+    { location, radiusMiles, category, keyword, provider, tag, resourceTypes: parsedQuery.data.type.length ? parsedQuery.data.type : undefined },
+    {
+      geocoder: { geocode: async () => geocode.value },
+      resources: { searchResources: async () => resources.value },
+      training: { searchTraining: async () => training.value },
+    },
+  );
+  const eventSearch = await discoverEventsNear(repositories.events.list(), location, radiusMiles, { geocode: async () => geocode.value }, { keyword, provider });
+  const eventResponse = { ...eventSearch, dataMode: "demo" as const };
   const visibleRsvps = session!.actor.role === "candidate"
     ? repositories.rsvps.list().filter((rsvp) => rsvp.candidateId === session!.actor.candidateId)
     : ["recruiter", "admin"].includes(session!.actor.role) ? repositories.rsvps.list() : [];
+  const displayedDataModes = [
+    geocode.metadata.dataMode,
+    ...(includeResources ? [resources.metadata.dataMode] : []),
+    ...(includeTraining ? [training.metadata.dataMode] : []),
+    ...(includeEvents ? [eventResponse.dataMode] : []),
+  ];
+  const dataMode = displayedDataModes.every((mode) => mode === "live") ? "live" : "demo";
+  const resourceSearchDataModes = [
+    geocode.metadata.dataMode,
+    ...(includeResources ? [resources.metadata.dataMode] : []),
+    ...(includeTraining ? [training.metadata.dataMode] : []),
+  ];
+  const resourceSearchResponse = { ...resourceSearch, dataMode: resourceSearchDataModes.every((mode) => mode === "live") ? "live" as const : "demo" as const };
+  const displayedProviderResults = [
+    { key: "maps", result: geocode },
+    ...(includeResources ? [{ key: "resources", result: resources }] : []),
+    ...(includeTraining ? [{ key: "training", result: training }] : []),
+  ];
+  const fallbackReasons = Object.fromEntries(displayedProviderResults.flatMap(({ key, result }) => result.metadata.fallbackReason ? [[key, result.metadata.fallbackReason]] : []));
   return NextResponse.json({
-    ...resourceSearch,
+    ...resourceSearchResponse,
+    dataMode,
     events: includeEvents ? eventSearch.events : [],
-    eventSearch: includeEvents ? eventSearch : { ...eventSearch, events: [] },
+    eventSearch: includeEvents ? eventResponse : { ...eventResponse, events: [] },
     rsvps: visibleRsvps,
     followUps: session!.actor.role === "candidate"
       ? repositories.eventFollowUps.list().filter((followUp) => followUp.contactType === "candidate" && followUp.contactId === session!.actor.candidateId)
       : ["recruiter", "admin"].includes(session!.actor.role) ? repositories.eventFollowUps.list() : [],
-    source: "demo data; verify public provider terms before importing live records",
+    providerReadiness: {
+      maps: geocode.metadata,
+      ...(includeResources ? { resources: resources.metadata } : {}),
+      ...(includeTraining ? { training: training.metadata } : {}),
+    },
+    fallbackReasons,
+    retrievedAt: new Date().toISOString(),
+    source: dataMode === "live" ? "Live provider sources" : "One or more provider sources are demo data/fallback",
   });
 }
 
