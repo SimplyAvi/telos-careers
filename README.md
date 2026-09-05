@@ -47,7 +47,7 @@ Local development requires no provider credentials. Demo mode remains active whe
 
 | Provider | Environment variables | Live-capable behavior |
 | --- | --- | --- |
-| BLS OEWS | `BLS_API_KEY` (optional), `BLS_API_URL`, `BLS_SERIES_ID` | Posts a bounded request to the configured BLS timeseries endpoint and parses the official timeseries response. |
+| BLS OEWS | `BLS_API_KEY` (optional), `BLS_API_URL`, `BLS_SERIES_ID`, `BLS_SERIES_OCCUPATION`, `BLS_SERIES_LOCATION` | Posts a bounded request only when the configured series mapping matches the requested occupation and location, then parses the official timeseries response. |
 | O*NET Web Services | `ONET_API_KEY`, `ONET_API_URL` | Requires both the runtime key and endpoint. |
 | CareerOneStop | `CAREERONESTOP_API_KEY`, `CAREERONESTOP_USER_ID`, `CAREERONESTOP_API_URL` | Requires all three values for resource and training requests. |
 | Maps/geocoding | `MAPS_PROVIDER`, optional `MAPS_API_KEY`, `MAPS_API_URL` | Requires provider name and endpoint; a public endpoint may omit the key. |

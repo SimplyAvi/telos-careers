@@ -11,7 +11,7 @@ import { demoTrainingProgram } from "@/data/seed";
 import { demoResources } from "@/data/demo";
 import type { ProviderProvenance } from "@/types/domain";
 
-export interface LaborMarketSnapshot { source: string; wageMedian: number; outlook: string; provenance: ProviderProvenance; }
+export interface LaborMarketSnapshot { source: string; wageMedian: number; outlook: string; seriesId: string; provenance: ProviderProvenance; }
 export interface LaborMarketProvider { getOccupationSnapshot(occupation: string, location: string): Promise<LaborMarketSnapshot | null>; }
 export interface ProviderSearchFilters { keyword?: string; provider?: string; tag?: string; }
 export interface WorkforceResourceProvider { searchResources(location: string, filters?: ProviderSearchFilters): Promise<WorkforceResource[]>; }
@@ -27,6 +27,8 @@ export interface IntegrationEnvironment {
   BLS_API_KEY?: string;
   BLS_API_URL?: string;
   BLS_SERIES_ID?: string;
+  BLS_SERIES_OCCUPATION?: string;
+  BLS_SERIES_LOCATION?: string;
   ONET_API_KEY?: string;
   ONET_API_URL?: string;
   CAREERONESTOP_API_KEY?: string;
@@ -158,12 +160,17 @@ const apiHeaders = (apiKey: string | undefined, additional: Record<string, strin
   ...additional,
 });
 
-export function createLiveBLSProvider(endpoint: string, apiKey: string | undefined, fetchImplementation: FetchImplementation = fetch, timeoutMs = 5_000, seriesId = ""): LaborMarketProvider {
+interface BLSSeriesSelection { seriesId: string; occupation: string; location: string; }
+
+export function createLiveBLSProvider(endpoint: string, apiKey: string | undefined, fetchImplementation: FetchImplementation = fetch, timeoutMs = 5_000, selection: BLSSeriesSelection = { seriesId: "", occupation: "", location: "" }): LaborMarketProvider {
   return { async getOccupationSnapshot(occupation, location) {
+    const matchesRequest = selection.occupation.trim().toLowerCase() === occupation.trim().toLowerCase()
+      && selection.location.trim().toLowerCase() === location.trim().toLowerCase();
+    if (!selection.seriesId || !matchesRequest) throw new ProviderRequestError("invalid-response", "BLS has no configured series for this occupation and location; demo fallback is active.");
     const body = await fetchProviderJson(endpoint, {
       method: "POST",
       headers: apiHeaders(apiKey, { "Content-Type": "application/json" }),
-      body: JSON.stringify({ seriesid: [seriesId], startyear: String(new Date().getUTCFullYear() - 1), endyear: String(new Date().getUTCFullYear()) }),
+      body: JSON.stringify({ seriesid: [selection.seriesId], startyear: String(new Date().getUTCFullYear() - 1), endyear: String(new Date().getUTCFullYear()) }),
     }, fetchImplementation, timeoutMs);
     if (!body || typeof body !== "object" || Array.isArray(body)) throw new ProviderRequestError("invalid-response", "BLS returned an incomplete response; demo fallback is active.");
     const response = body as { status?: unknown; Results?: { series?: unknown } };
@@ -171,10 +178,11 @@ export function createLiveBLSProvider(endpoint: string, apiKey: string | undefin
     const series = response.Results && Array.isArray(response.Results.series) ? response.Results.series[0] : undefined;
     const data = series && typeof series === "object" && !Array.isArray(series) && Array.isArray((series as { data?: unknown }).data)
       ? (series as { data: unknown[] }).data[0] : undefined;
+    const returnedSeriesId = series && typeof series === "object" && !Array.isArray(series) ? (series as { seriesID?: unknown }).seriesID : undefined;
     const value = data && typeof data === "object" && !Array.isArray(data) ? (data as { value?: unknown }).value : undefined;
     const wageMedian = typeof value === "string" ? Number(value) : NaN;
-    if (!Number.isFinite(wageMedian)) throw new ProviderRequestError("invalid-response", "BLS returned an incomplete timeseries response; demo fallback is active.");
-    return { source: "BLS OEWS", wageMedian, outlook: "Not provided by BLS timeseries", provenance: { provider: "BLS OEWS", dataMode: "live", retrievedAt: nowUtc(), sourceContext: `${occupation} in ${location}` } };
+    if (returnedSeriesId !== selection.seriesId || !Number.isFinite(wageMedian)) throw new ProviderRequestError("invalid-response", "BLS returned an incomplete or mismatched timeseries response; demo fallback is active.");
+    return { source: "BLS OEWS", wageMedian, outlook: "Not provided by BLS timeseries", seriesId: selection.seriesId, provenance: { provider: "BLS OEWS", dataMode: "live", retrievedAt: nowUtc(), sourceContext: `BLS series ${selection.seriesId} for ${occupation} in ${location}` } };
   } };
 }
 
@@ -309,9 +317,9 @@ export function getIntegrationStatuses(env: ProviderEnvironment = process.env): 
   return [
     externalStatus({
       name: "BLS OEWS", source: "BLS OEWS", configured: Boolean(blsKey || blsEndpoint || blsSeriesId), endpointConfigured: Boolean(blsEndpoint),
-      credentialStatus: blsKey ? "ready" : "not-required", readiness: blsEndpoint && blsSeriesId ? "ready" : "disabled",
+      credentialStatus: blsKey ? "ready" : "not-required", readiness: blsEndpoint && blsSeriesId && configured(env.BLS_SERIES_OCCUPATION) && configured(env.BLS_SERIES_LOCATION) ? "ready" : "disabled",
       capabilities: ["regional wages", "occupation outlook"], readyMessage: "Live BLS requests are enabled; responses are labeled with live provenance.",
-      missingMessage: blsKey ? "BLS credentials are present, but BLS_API_URL and BLS_SERIES_ID are required; demo mode fallback is active." : "BLS uses safe demo data until BLS_API_URL and BLS_SERIES_ID are supplied.",
+      missingMessage: blsKey ? "BLS credentials are present, but BLS_API_URL, BLS_SERIES_ID, BLS_SERIES_OCCUPATION, and BLS_SERIES_LOCATION are required; demo mode fallback is active." : "BLS uses safe demo data until the BLS endpoint and an occupation/location series mapping are supplied.",
       fallbackReason: "BLS live endpoint is not enabled.",
     }),
     externalStatus({
@@ -364,8 +372,8 @@ export function createProviderRegistry(environment: ProviderEnvironment = proces
   const onetEndpoint = requestEndpoint(environment.ONET_API_URL);
   const careerOneStopEndpoint = requestEndpoint(environment.CAREERONESTOP_API_URL);
   const mapsEndpoint = requestEndpoint(environment.MAPS_API_URL);
-  const blsLive = status("BLS OEWS").readiness === "ready" && blsEndpoint && configured(environment.BLS_SERIES_ID)
-    ? createLiveBLSProvider(blsEndpoint, configured(environment.BLS_API_KEY), fetchImplementation, timeoutMs, configured(environment.BLS_SERIES_ID)) : undefined;
+  const blsLive = status("BLS OEWS").readiness === "ready" && blsEndpoint && configured(environment.BLS_SERIES_ID) && configured(environment.BLS_SERIES_OCCUPATION) && configured(environment.BLS_SERIES_LOCATION)
+    ? createLiveBLSProvider(blsEndpoint, configured(environment.BLS_API_KEY), fetchImplementation, timeoutMs, { seriesId: configured(environment.BLS_SERIES_ID)!, occupation: configured(environment.BLS_SERIES_OCCUPATION)!, location: configured(environment.BLS_SERIES_LOCATION)! }) : undefined;
   const onetLive = status("O*NET").readiness === "ready" && onetEndpoint && configured(environment.ONET_API_KEY) ? createLiveONETProvider(onetEndpoint, configured(environment.ONET_API_KEY)!, fetchImplementation, timeoutMs) : undefined;
   const careerOneStopLive = status("CareerOneStop").readiness === "ready" && careerOneStopEndpoint && configured(environment.CAREERONESTOP_API_KEY) && configured(environment.CAREERONESTOP_USER_ID)
     ? createLiveCareerOneStopProvider(careerOneStopEndpoint, configured(environment.CAREERONESTOP_API_KEY)!, configured(environment.CAREERONESTOP_USER_ID)!, fetchImplementation, timeoutMs) : undefined;
@@ -383,7 +391,7 @@ export function createDemoLaborMarketProvider(): LaborMarketProvider {
   return { async getOccupationSnapshot(occupation, location) {
     const supportedOccupation = ["support", "it support specialist", "help desk analyst"].includes(occupation.trim().toLowerCase());
     return supportedOccupation && supportsDemoResourceLocation(location)
-      ? { source: `demo BLS/O*NET snapshot for ${occupation} in ${location}`, wageMedian: 62000, outlook: "Review live source before making a decision", provenance: { provider: "BLS/O*NET demo", dataMode: "demo", retrievedAt: "2026-09-04T00:00:00Z", sourceContext: `Demo snapshot for ${location}` } }
+      ? { source: `demo BLS/O*NET snapshot for ${occupation} in ${location}`, wageMedian: 62000, outlook: "Review live source before making a decision", seriesId: "demo", provenance: { provider: "BLS/O*NET demo", dataMode: "demo", retrievedAt: "2026-09-04T00:00:00Z", sourceContext: `Demo snapshot for ${location}` } }
       : null;
   } };
 }

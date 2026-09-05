@@ -50,11 +50,15 @@ export async function GET(request: Request) {
   const parsedQuery = parseSearchQuery(query);
   if (!parsedQuery.success) return NextResponse.json({ error: "Invalid resource search filters", details: parsedQuery.error }, { status: 400 });
   const { location, radiusMiles, category, keyword, provider, tag } = parsedQuery.data;
+  const includeEvents = category !== "resources" && category !== "training" && (!parsedQuery.data.type.length || parsedQuery.data.type.includes("event"));
+  const includeResources = category !== "events" && category !== "training" && (!parsedQuery.data.type.length || parsedQuery.data.type.some((type) => type !== "event"));
+  const includeTraining = category !== "events" && category !== "resources" && (!parsedQuery.data.type.length || parsedQuery.data.type.some((type) => ["wioa-training", "apprenticeship", "community-college"].includes(type)));
   const registry = createProviderRegistry();
   const filters = { keyword, provider, tag };
   const geocode = await invokeProvider(registry.maps, (geocoder) => geocoder.geocode(location));
-  const resources = await invokeProvider(registry.careerOneStop, (resourceProvider) => resourceProvider.searchResources(location, filters));
-  const training = await invokeProvider(registry.careerOneStop, (trainingProvider) => trainingProvider.searchTraining(location, filters));
+  const demoOnlyCareerOneStop = { ...registry.careerOneStop, live: undefined };
+  const resources = await invokeProvider(includeResources ? registry.careerOneStop : demoOnlyCareerOneStop, (resourceProvider) => resourceProvider.searchResources(location, filters));
+  const training = await invokeProvider(includeTraining ? registry.careerOneStop : demoOnlyCareerOneStop, (trainingProvider) => trainingProvider.searchTraining(location, filters));
   const resourceSearch = await searchResourcesNear(
     { location, radiusMiles, category, keyword, provider, tag, resourceTypes: parsedQuery.data.type.length ? parsedQuery.data.type : undefined },
     {
@@ -65,9 +69,6 @@ export async function GET(request: Request) {
   );
   const eventSearch = await discoverEventsNear(repositories.events.list(), location, radiusMiles, { geocode: async () => geocode.value }, { keyword, provider });
   const eventResponse = { ...eventSearch, dataMode: "demo" as const };
-  const includeEvents = category !== "resources" && category !== "training" && (!parsedQuery.data.type.length || parsedQuery.data.type.includes("event"));
-  const includeResources = category !== "events" && category !== "training" && (!parsedQuery.data.type.length || parsedQuery.data.type.some((type) => type !== "event"));
-  const includeTraining = category !== "events" && category !== "resources" && (!parsedQuery.data.type.length || parsedQuery.data.type.some((type) => ["wioa-training", "apprenticeship", "community-college"].includes(type)));
   const visibleRsvps = session!.actor.role === "candidate"
     ? repositories.rsvps.list().filter((rsvp) => rsvp.candidateId === session!.actor.candidateId)
     : ["recruiter", "admin"].includes(session!.actor.role) ? repositories.rsvps.list() : [];
@@ -78,6 +79,7 @@ export async function GET(request: Request) {
     ...(includeEvents ? [eventResponse.dataMode] : []),
   ];
   const dataMode = displayedDataModes.every((mode) => mode === "live") ? "live" : "demo";
+  const providerResults = [geocode, resources, training];
   const fallbackReasons = Object.fromEntries(providerResults.flatMap((result, index) => result.metadata.fallbackReason ? [[ ["maps", "resources", "training"][index], result.metadata.fallbackReason ]] : []));
   return NextResponse.json({
     ...resourceSearch,

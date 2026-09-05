@@ -8,6 +8,8 @@ describe("Phase 9 provider registry", () => {
       BLS_API_KEY: configuredValue,
       BLS_API_URL: "https://provider.example.test/wages?value=configured-value",
       BLS_SERIES_ID: "OEUM001234567890",
+      BLS_SERIES_OCCUPATION: "IT Support Specialist",
+      BLS_SERIES_LOCATION: "Chicago, IL",
       MAPS_PROVIDER: "Mapbox",
     }).statuses;
     const serialized = JSON.stringify(statuses);
@@ -39,7 +41,7 @@ describe("Phase 9 provider registry", () => {
       status: "REQUEST_SUCCEEDED",
       Results: { series: [{ seriesID: "OEUM001234567890", data: [{ year: "2025", period: "A01", value: "74500" }] }] },
     }), { status: 200 }));
-    const registry = createProviderRegistry({ BLS_API_URL: "https://api.bls.gov/publicAPI/v2/timeseries/data/", BLS_SERIES_ID: "OEUM001234567890" }, fetchMock);
+    const registry = createProviderRegistry({ BLS_API_URL: "https://api.bls.gov/publicAPI/v2/timeseries/data/", BLS_SERIES_ID: "OEUM001234567890", BLS_SERIES_OCCUPATION: "IT Support Specialist", BLS_SERIES_LOCATION: "Chicago, IL" }, fetchMock);
     const result = await invokeProvider(registry.bls, (provider) => provider.getOccupationSnapshot("IT Support Specialist", "Chicago, IL"));
     expect(result.value).toMatchObject({ wageMedian: 74500, outlook: "Not provided by BLS timeseries", provenance: { dataMode: "live" } });
     expect(JSON.parse((fetchMock.mock.calls[0]?.[1] as RequestInit).body as string).seriesid).toEqual(["OEUM001234567890"]);
@@ -47,17 +49,26 @@ describe("Phase 9 provider registry", () => {
 
   it("falls back when BLS reports a request failure", async () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ status: "REQUEST_FAILED", message: ["Invalid series id"] }), { status: 200 }));
-    const registry = createProviderRegistry({ BLS_API_URL: "https://api.bls.gov/publicAPI/v2/timeseries/data/", BLS_SERIES_ID: "invalid" }, fetchMock);
+    const registry = createProviderRegistry({ BLS_API_URL: "https://api.bls.gov/publicAPI/v2/timeseries/data/", BLS_SERIES_ID: "invalid", BLS_SERIES_OCCUPATION: "IT Support Specialist", BLS_SERIES_LOCATION: "Chicago, IL" }, fetchMock);
     const result = await invokeProvider(registry.bls, (provider) => provider.getOccupationSnapshot("IT Support Specialist", "Chicago, IL"));
     expect(result.value.provenance.dataMode).toBe("demo");
     expect(result.metadata.fallbackReason).toContain("rejected");
+  });
+
+  it("does not label an unmapped BLS request as live", async () => {
+    const fetchMock = vi.fn();
+    const registry = createProviderRegistry({ BLS_API_URL: "https://api.bls.gov/publicAPI/v2/timeseries/data/", BLS_SERIES_ID: "OEUM001234567890", BLS_SERIES_OCCUPATION: "IT Support Specialist", BLS_SERIES_LOCATION: "Chicago, IL" }, fetchMock);
+    const result = await invokeProvider(registry.bls, (provider) => provider.getOccupationSnapshot("Nurse", "New York"));
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(result.value.provenance.dataMode).toBe("demo");
+    expect(result.metadata.fallbackReason).toContain("no configured series");
   });
 
   it("normalizes a live provider timeout and returns labeled demo fallback data", async () => {
     const fetchMock = vi.fn((_input: string | URL | Request, init?: RequestInit) => new Promise<Response>((_resolve, reject) => {
       init?.signal?.addEventListener("abort", () => reject(new Error("aborted")));
     }));
-    const registry = createProviderRegistry({ BLS_API_URL: "https://api.bls.gov/publicAPI/v2/timeseries/data/", BLS_SERIES_ID: "OEUM001234567890", PROVIDER_TIMEOUT_MS: "100" }, fetchMock);
+    const registry = createProviderRegistry({ BLS_API_URL: "https://api.bls.gov/publicAPI/v2/timeseries/data/", BLS_SERIES_ID: "OEUM001234567890", BLS_SERIES_OCCUPATION: "IT Support Specialist", BLS_SERIES_LOCATION: "Chicago, IL", PROVIDER_TIMEOUT_MS: "100" }, fetchMock);
     const result = await invokeProvider(registry.bls, (provider) => provider.getOccupationSnapshot("IT Support Specialist", "Chicago, IL"));
     expect(result.value).toMatchObject({ provenance: { dataMode: "demo", provider: "BLS/O*NET demo" } });
     expect(result.metadata).toMatchObject({ dataMode: "demo", readiness: "ready" });
