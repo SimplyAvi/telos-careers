@@ -1,0 +1,94 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { getDemoAuthHeaders } from "@/lib/demo-auth-client";
+import type { PipelineStage } from "@/types/domain";
+
+type ApplicationRow = {
+  id: string; candidateId: string; jobId: string; stage: PipelineStage; consentStatus?: string; consentAt?: string;
+  candidate?: { name: string; location: string; targetTitle: string; email?: string };
+  job?: { title: string; employer?: string; workMode: string };
+  submission?: { status: string; submittedAt?: string };
+};
+type CrmData = {
+  applications: ApplicationRow[];
+  summary: { counts: Record<PipelineStage, number>; active: number; total: number; nextActions: Array<{ applicationId: string; stage: PipelineStage; action: string }> };
+  jobOrders: Array<{ id: string; title: string; employerId: string; openings: number; status: string }>;
+  interviews: Array<{ id: string; applicationId: string; scheduledAt: string; format: string; status: string }>;
+  invoices: Array<{ id: string; amount: number; dueDate: string; status: string }>;
+  paymentPlans: Array<{ id: string; installments: number; nextDueDate: string; status: string }>;
+  followUps: Array<{ id: string; applicationId: string; dueAt: string; channel: string; note: string; status: string }>;
+  dataMode: string;
+};
+
+const nextStage: Partial<Record<PipelineStage, PipelineStage>> = { submitted: "interview", interview: "offer", offer: "placed" };
+const dateLabel = (value: string) => new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric" }).format(new Date(value));
+
+export function RecruiterDashboard() {
+  const [data, setData] = useState<CrmData | null>(null);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [busy, setBusy] = useState("");
+  const [taskApplicationId, setTaskApplicationId] = useState("");
+  const [taskNote, setTaskNote] = useState("Follow up on candidate availability.");
+  const [taskDueAt, setTaskDueAt] = useState("2026-09-10T11:00");
+
+  const load = async () => {
+    const response = await fetch("/api/crm-pipeline", { headers: getDemoAuthHeaders() });
+    const body = await response.json();
+    if (!response.ok) throw new Error(body.error || "Recruiter workspace could not be loaded.");
+    setData(body);
+    setTaskApplicationId((current) => current || body.applications[0]?.id || "");
+  };
+  useEffect(() => { load().catch((cause: unknown) => setError(cause instanceof Error ? cause.message : "Recruiter workspace could not be loaded.")); }, []);
+
+  const act = async (key: string, payload: Record<string, unknown>) => {
+    setBusy(key); setError(""); setNotice("");
+    try {
+      const response = await fetch("/api/crm-pipeline", { method: "POST", headers: { "Content-Type": "application/json", ...getDemoAuthHeaders() }, body: JSON.stringify(payload) });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error || "That CRM action was not accepted.");
+      setNotice(body.message || "CRM action recorded.");
+      await load();
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "That CRM action was not accepted."); }
+    finally { setBusy(""); }
+  };
+
+  const createTask = (event: React.FormEvent) => {
+    event.preventDefault();
+    const application = data?.applications.find((item) => item.id === taskApplicationId);
+    if (!application) return setError("Choose an application before creating a follow-up.");
+    void act("task", { action: "create-follow-up", applicationId: application.id, contactId: application.candidateId, contactType: "candidate", dueAt: new Date(taskDueAt).toISOString(), channel: "call", note: taskNote });
+  };
+
+  const queue = useMemo(() => data?.applications ?? [], [data]);
+  if (!data && !error) return <section className="card dashboardLoading" aria-live="polite">Loading recruiter operations workspace...</section>;
+  if (error && !data) return <section className="card formAlert error" role="alert">{error}</section>;
+  if (!data) return null;
+
+  return (
+    <section className="crmDashboard" aria-labelledby="recruiter-dashboard-title">
+      <div className="dashboardHeading"><div><p className="eyebrow">Operations console</p><h2 id="recruiter-dashboard-title">Recruiter command center</h2><p>Keep every candidate decision, employer handoff, and next action traceable from one queue.</p></div><span className="dataBadge">{data.dataMode} mode</span></div>
+      {error ? <p className="formAlert error" role="alert">{error}</p> : null}
+      {notice ? <p className="formAlert success" role="status">{notice}</p> : null}
+      <div className="grid four crmMetrics"><article className="card metric"><span>Active pipeline</span><strong>{data.summary.active}</strong><small>{data.summary.total} applications tracked</small></article><article className="card metric"><span>Needs consent</span><strong>{data.summary.counts.consent}</strong><small>Candidate authorization checkpoint</small></article><article className="card metric"><span>Interviews</span><strong>{data.interviews.filter((item) => item.status === "scheduled").length}</strong><small>Scheduled conversations</small></article><article className="card metric"><span>Open follow-ups</span><strong>{data.followUps.filter((item) => item.status === "open").length}</strong><small>Tasks needing an owner</small></article></div>
+
+      <div className="crmLayout">
+        <section className="card crmQueue" aria-labelledby="queue-title"><div className="sectionHeading"><div><p className="eyebrow">Work queue</p><h3 id="queue-title">Candidate pipeline</h3></div><span className="mutedLabel">Consent evidence stays attached</span></div><div className="stageRail">{Object.entries(data.summary.counts).map(([stage, count]) => <span key={stage} className={count ? "active" : ""}>{stage} <strong>{count}</strong></span>)}</div>
+          <div className="queueList">{queue.map((application) => {
+            const candidateName = application.candidate?.name ?? application.candidateId;
+            const action = application.stage === "new" ? { label: "Review", payload: { action: "review", applicationId: application.id } } : application.stage === "review" ? { label: "Request consent", payload: { action: "request-consent", applicationId: application.id } } : application.stage === "consent" && application.consentStatus !== "granted" ? { label: "Record consent", payload: { action: "record-consent", applicationId: application.id, consentSource: "signed representation agreement", consentAt: new Date().toISOString(), reason: "Candidate approved employer submission." } } : application.stage === "consent" ? { label: "Submit to employer", payload: { applicationId: application.id, nextStage: "submitted" } } : nextStage[application.stage] ? { label: `Advance to ${nextStage[application.stage]}`, payload: { applicationId: application.id, nextStage: nextStage[application.stage] } } : undefined;
+            return <article className="queueRow" key={application.id}><div className="queueIdentity"><span className="avatar" aria-hidden="true">{candidateName.split(" ").map((part) => part[0]).join("").slice(0, 2)}</span><div><strong>{candidateName}</strong><span>{application.job?.title ?? application.jobId} - {application.job?.employer ?? "Employer context pending"}</span><small>{application.id} - {application.job?.workMode ?? "work mode unknown"}</small></div></div><span className={`statusBadge status-${application.stage}`}>{application.stage}</span><div className="queueAction">{action ? <button type="button" className="secondaryButton" disabled={Boolean(busy)} onClick={() => void act(application.id, action.payload)}>{busy === application.id ? "Saving..." : action.label}</button> : <span className="mutedLabel">No action due</span>}</div></article>;
+          })}</div>
+          {queue.length === 0 ? <p className="emptyState">No applications are in the queue yet. Shortlist a candidate to begin a consent-aware workflow.</p> : null}
+        </section>
+
+        <aside className="crmSide"><section className="card" aria-labelledby="task-title"><p className="eyebrow">Next action</p><h3 id="task-title">Create a follow-up</h3><form className="taskForm" onSubmit={createTask}><label>Application<select value={taskApplicationId} onChange={(event) => setTaskApplicationId(event.target.value)}>{queue.map((item) => <option key={item.id} value={item.id}>{item.id} - {item.candidate?.name ?? item.candidateId}</option>)}</select></label><label>Due <input type="datetime-local" value={taskDueAt} onChange={(event) => setTaskDueAt(event.target.value)} required /></label><label>Note<textarea value={taskNote} onChange={(event) => setTaskNote(event.target.value)} rows={3} required /></label><button className="primaryButton" type="submit" disabled={Boolean(busy)}>Create task</button></form></section>
+          <section className="card" aria-labelledby="job-orders-title"><p className="eyebrow">Demand</p><h3 id="job-orders-title">Job orders</h3><ul className="crmList">{data.jobOrders.map((order) => <li key={order.id}><strong>{order.title}</strong><span>{order.openings} opening{order.openings === 1 ? "" : "s"} - {order.status}</span></li>)}</ul></section>
+        </aside>
+      </div>
+
+      <div className="grid two"><section className="card" aria-labelledby="interviews-title"><div className="sectionHeading"><div><p className="eyebrow">Calendar</p><h3 id="interviews-title">Interview schedule</h3></div></div>{data.interviews.length ? <ul className="timeline">{data.interviews.map((item) => <li key={item.id}><span className="timelineDot" aria-hidden="true" /><div><strong>{dateLabel(item.scheduledAt)} - {item.format}</strong><small>{item.applicationId} - {item.status}</small></div></li>)}</ul> : <p className="emptyState">No interviews scheduled. Submit an authorized candidate to unlock scheduling.</p>}</section><section className="card" aria-labelledby="billing-title"><p className="eyebrow">Revenue operations</p><h3 id="billing-title">Invoice and payment plan</h3>{data.invoices.map((invoice) => <div className="financeRow" key={invoice.id}><div><strong>{invoice.id}</strong><span>${invoice.amount.toLocaleString()} - due {dateLabel(invoice.dueDate)}</span></div><span className={`statusBadge status-${invoice.status}`}>{invoice.status}</span></div>)}{data.paymentPlans.map((plan) => <div className="financeRow" key={plan.id}><div><strong>{plan.installments}-part payment plan</strong><span>Next due {dateLabel(plan.nextDueDate)}</span></div><span className="statusBadge status-pending">{plan.status}</span></div>)}<small className="privacyNote">Demo payment state only. A configured database still fails closed until a live repository adapter and payment provider are approved.</small></section></div>
+    </section>
+  );
+}

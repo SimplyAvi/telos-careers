@@ -112,6 +112,8 @@ export interface PaymentPlan { id: string; invoiceId: string; installments: numb
 export interface CareerEvent { id: string; name: string; host: string; startsAt: string; location: string; latitude: number; longitude: number; tags: string[]; capacity: number; registrationUrl?: string; }
 export interface RSVP { id: string; eventId: string; candidateId: string; status: "going" | "waitlisted" | "cancelled"; checkedIn: boolean; }
 export interface EventFollowUp { id: string; eventId: string; contactId: string; contactType: "candidate" | "employer"; dueAt: string; channel: "call" | "email" | "message"; status: "open" | "done"; }
+export interface FollowUpTask { id: string; applicationId: string; contactId: string; contactType: "candidate" | "employer"; dueAt: string; channel: "call" | "email" | "message"; status: "open" | "done"; note: string; createdBy: string; createdAt: string; }
+export interface EmployerReview { id: string; applicationId: string; employerId: string; action: "interested" | "rejected"; reason?: string; actor: string; createdAt: string; }
 export interface EventAttendee { id: string; eventId: string; contactId: string; contactType: "candidate" | "employer"; tags: string[]; checkedIn: boolean; notes?: string[]; }
 export interface EventOutcome { eventId: string; attendeeCount: number; employerLeads: number; candidateReferrals: number; interviewsScheduled: number; placementsAttributed: number; }
 export interface TrainingProgram {

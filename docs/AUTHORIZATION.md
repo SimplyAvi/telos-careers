@@ -8,7 +8,7 @@ Protected route handlers resolve a typed `AuthSession` through `src/lib/auth.ts`
 
 - `candidate` or `candidate:<candidate-id>` - self-owned candidate profile and resume access.
 - `recruiter` - recruiter CRM and candidate workflow access.
-- `admin` - operational oversight with recruiter workflow access.
+- `admin` - operational oversight with aggregate workflow health only; recruiter-private records and actions require the recruiter role.
 - `employer` - the seeded employer review surface.
 
 The browser role cockpit stores the active demo persona in local storage and labels every switch as **Demo only**. Persona selection is not a credential, session token, or proof of identity. No passwords are accepted, stored, hashed, or implied to be production-ready.
@@ -16,8 +16,9 @@ The browser role cockpit stores the active demo persona in local storage and lab
 ## Access rules
 
 - Candidate profile, resume analysis, resume writes, and resume saves require candidate-role ownership of the requested candidate ID.
-- Recruiter and admin roles can use CRM workflow endpoints. Pipeline transitions continue to enforce explicit candidate consent and canonical UTC audit timestamps.
+- Recruiters can use private CRM workflow endpoints. Admins can read aggregate pipeline health, but cannot read recruiter-private queue records or perform recruiter actions. Pipeline transitions continue to enforce explicit candidate consent and canonical UTC audit timestamps.
 - Employer access is restricted to applications for that employer's job order with submitted status, granted candidate consent, matching consent actor/source/timestamp, and an explicit `authorizedSubmission` evidence record. Employer responses use a reduced projection and do not include private resume text, notes, or email.
+- Employer review actions are limited to interest or rejection for an authorized submitted application. Each action is stored with the employer actor, application and employer context, reason, and canonical UTC timestamp.
 - Unknown candidate, job, and application IDs return clear 404 responses. An invalid persona or wrong role returns a 401/403 response without falling back to another persona.
 - Configured database mode remains fail-closed. The auth layer does not turn the unimplemented PostgreSQL adapter into demo persistence or expose seeded data as live data.
 

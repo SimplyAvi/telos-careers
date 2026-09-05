@@ -14,6 +14,7 @@ Telos Careers is a career-navigation, resume-intelligence, local workforce-resou
 - Typed provider boundaries with safe demo fallbacks and provenance metadata.
 - Integration catalog with license cautions.
 - API routes for matches, candidate intake and resumes, resume analysis, resources/events, CRM pipeline, employer review, market intelligence, integration status, and database status.
+- Phase 7 recruiter operations and employer review dashboards with real demo actions for candidate review, shortlist, consent evidence, employer submission, interview scheduling, stage progression, follow-up tasks, and narrow employer decisions.
 - Database configuration, migration discovery/checksum validation, safe dry-run status diagnostics, and an explicit Postgres repository seam.
 - Behavior tests for matching, resume analysis, workflows, and integration fallbacks.
 
@@ -30,6 +31,14 @@ The relevant routes are `POST /api/candidates`, `POST /api/resume-analysis`, and
 The first extraction boundary accepts text only. PDF and DOCX parsing is intentionally not enabled yet. `src/lib/resume-extraction.ts` defines the extractor interface for a future Apache Tika or equivalent adapter, with binary upload limits and private-content handling to be designed before enabling document uploads. When `DATABASE_URL` is configured, the existing repository boundary returns a clear unavailable response; it never presents demo persistence as live storage.
 
 The Phase 6 role boundary, consent evidence rules, employer data projection, and future production auth provider seam are documented in [`docs/AUTHORIZATION.md`](docs/AUTHORIZATION.md). Demo personas are not production authentication and do not accept passwords.
+
+### Phase 7 CRM flows
+
+The recruiter operations console is available under the recruiter demo persona. Its queue supports review, shortlist, consent request and recording, consent-backed employer submission, interview scheduling, offer/placement progression, and follow-up task creation. Every consent record carries candidate actor, source, reason, employer/job context through the application, and canonical UTC timestamps. Unknown candidate, job, application, and contact IDs fail with clear API errors.
+
+The employer console is a reduced projection of submitted applications for that employer's job orders. Employers can record interest or rejection with a reason and UTC audit timestamp, but cannot access resume text, email, private notes, unrelated candidates, or recruiter workflow records. Admin oversight remains aggregate-only and cannot use recruiter-private CRM actions.
+
+Demo mode is process-scoped in-memory state and resets when the server process restarts. It is safe for product review, not live persistence, scheduling, payment processing, or production authentication. When `DATABASE_URL` is configured, all CRM reads and writes fail closed until a PostgreSQL repository adapter is implemented. Future live follow-ups include transactional repositories for the new CRM task and employer-review records, a reviewed authentication provider and tenant membership model, calendar scheduling, payment-provider reconciliation, and production audit retention.
 
 ## Development
 

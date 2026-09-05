@@ -127,6 +127,7 @@ small {
 
 .two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 
 .card {
   padding: 24px;
@@ -315,10 +316,81 @@ li strong, li span {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
+.dashboardHeading, .sectionHeading, .queueIdentity, .financeRow { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.dashboardHeading { margin-bottom: 20px; }
+.dashboardHeading h2, .sectionHeading h3 { margin-bottom: 6px; }
+.dashboardHeading p:not(.eyebrow), .sectionHeading p { color: var(--muted); margin: 0; line-height: 1.55; }
+.dataBadge { flex: 0 0 auto; border: 1px solid rgba(167,243,208,.35); border-radius: 999px; color: var(--accent-2); background: rgba(167,243,208,.1); padding: 8px 12px; font-size: .76rem; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; }
+.dataBadgeWarm { color: #fcd34d; border-color: rgba(251,191,36,.35); background: rgba(251,191,36,.1); }
+.crmMetrics { margin-bottom: 20px; }
+.crmLayout { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(260px, .75fr); gap: 20px; align-items: start; }
+.crmSide { display: grid; gap: 0; min-width: 0; }
+.crmQueue { min-width: 0; }
+.mutedLabel { color: var(--muted); font-size: .76rem; line-height: 1.4; }
+.stageRail { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 5px; margin: 22px 0; }
+.stageRail span { min-width: 0; padding: 8px 5px; border: 1px solid var(--border); border-radius: 10px; color: var(--muted); font-size: .7rem; text-align: center; text-transform: uppercase; overflow-wrap: anywhere; }
+.stageRail span.active { color: var(--accent); border-color: rgba(103,232,249,.4); background: rgba(103,232,249,.08); }
+.stageRail strong { display: block; margin-top: 3px; font-size: .9rem; }
+.queueList { display: grid; gap: 10px; }
+.queueRow { display: grid; grid-template-columns: minmax(0, 1.4fr) auto minmax(125px, auto); gap: 14px; align-items: center; padding: 14px; border: 1px solid var(--border); border-radius: 15px; background: rgba(255,255,255,.035); }
+.queueIdentity { justify-content: flex-start; align-items: center; min-width: 0; }
+.queueIdentity > div { display: grid; gap: 3px; min-width: 0; }
+.queueIdentity strong, .queueIdentity span, .queueIdentity small { overflow-wrap: anywhere; }
+.queueIdentity span, .queueIdentity small { color: var(--muted); line-height: 1.35; }
+.avatar { display: grid; place-items: center; flex: 0 0 38px; width: 38px; height: 38px; border-radius: 12px; color: var(--bg); background: var(--accent-2); font-size: .72rem; font-weight: 800; }
+.statusBadge { display: inline-flex; align-items: center; justify-content: center; width: fit-content; border-radius: 999px; padding: 6px 9px; font-size: .7rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; white-space: nowrap; }
+.status-new, .status-review, .status-consent { color: #fcd34d; background: rgba(251,191,36,.13); }
+.status-submitted, .status-interview, .status-pending { color: var(--accent); background: rgba(103,232,249,.12); }
+.status-offer, .status-placed, .status-paid, .status-interested { color: var(--accent-2); background: rgba(167,243,208,.12); }
+.status-closed, .status-rejected, .status-overdue { color: #fecaca; background: rgba(248,113,113,.12); }
+.queueAction { justify-self: end; }
+.taskForm { display: grid; gap: 13px; }
+.taskForm label { display: grid; gap: 6px; color: var(--text); font-size: .82rem; font-weight: 700; }
+.taskForm input, .taskForm select, .taskForm textarea { width: 100%; border: 1px solid var(--border); border-radius: 10px; background: rgba(0,0,0,.18); color: var(--text); font: inherit; padding: 10px 11px; }
+.taskForm input:focus, .taskForm select:focus, .taskForm textarea:focus { border-color: var(--accent); outline: none; box-shadow: 0 0 0 3px rgba(103,232,249,.12); }
+.crmList { list-style: none; padding: 0; margin: 0; }
+.crmList li { display: grid; gap: 3px; padding: 11px 0; border-bottom: 1px solid var(--border); }
+.crmList li:last-child { border-bottom: 0; }
+.crmList span, .timeline small, .financeRow span { color: var(--muted); }
+.timeline { list-style: none; padding: 0; margin: 0; display: grid; gap: 0; }
+.timeline li { display: flex; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--border); }
+.timeline li:last-child { border-bottom: 0; }
+.timelineDot { flex: 0 0 10px; width: 10px; height: 10px; margin-top: 5px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 5px rgba(103,232,249,.1); }
+.timeline li div { display: grid; gap: 4px; }
+.financeRow { align-items: center; padding: 12px 0; border-bottom: 1px solid var(--border); }
+.financeRow > div { display: grid; gap: 4px; min-width: 0; }
+.privacyNote { display: block; margin-top: 14px; line-height: 1.45; }
+.emptyState, .dashboardLoading { color: var(--muted); line-height: 1.55; }
+.employerDashboard .dashboardHeading { align-items: center; }
+.employerReviewGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.employerCandidateCard { min-width: 0; padding: 18px; border: 1px solid var(--border); border-radius: 17px; background: rgba(255,255,255,.035); }
+.employerCandidateCard .sectionHeading > div:first-child { display: flex; gap: 10px; align-items: center; min-width: 0; }
+.employerCandidateCard h3 { margin: 0 0 3px; }
+.employerCandidateCard .sectionHeading p { font-size: .82rem; }
+.employerCandidateCard dl { margin: 18px 0; }
+.employerCandidateCard dd { max-width: 62%; text-align: right; overflow-wrap: anywhere; }
+.reviewState { padding: 10px 12px; color: var(--accent-2); border-radius: 10px; background: rgba(167,243,208,.07); line-height: 1.45; }
+
+@media (max-width: 900px) {
+  .crmLayout, .employerReviewGrid { grid-template-columns: 1fr; }
+  .stageRail { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+
+@media (max-width: 620px) {
+  .dashboardHeading, .sectionHeading, .financeRow { display: grid; }
+  .dataBadge { justify-self: start; }
+  .queueRow { grid-template-columns: minmax(0, 1fr) auto; }
+  .queueAction { grid-column: 1 / -1; justify-self: stretch; }
+  .queueAction button { width: 100%; }
+  .stageRail { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .employerCandidateCard dd { max-width: 58%; }
+}
+
 @media (max-width: 900px) {
   .hero,
   .two,
   .three,
+  .four,
   .integrations,
   .statusGrid {
     grid-template-columns: 1fr;

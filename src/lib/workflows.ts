@@ -1,5 +1,5 @@
-import type { Application, AuthorizedSubmission, EventAttendee, EventFollowUp, EventOutcome, Interview, PipelineStage, PipelineSummary, Placement, RSVP } from "@/types/domain";
-import { validateConsentEvidence } from "@/lib/validation";
+import type { Application, AuthorizedSubmission, EventAttendee, EventFollowUp, EventOutcome, FollowUpTask, Interview, PipelineStage, PipelineSummary, Placement, RSVP } from "@/types/domain";
+import { assertValidConsentEvidence, assertValidDateTime, validateConsentEvidence } from "@/lib/validation";
 
 export const pipelineStages: PipelineStage[] = ["new", "review", "consent", "submitted", "interview", "offer", "placed", "closed"];
 const isValidAuditTimestamp = (value: string) => {
@@ -38,6 +38,26 @@ export function advanceApplication(application: Application, next: PipelineStage
     return { ...application, stage: next, authorizedSubmission: recordedAuthorization };
   }
   return { ...application, stage: next };
+}
+
+export function requestCandidateConsent(application: Application): Application {
+  if (application.stage !== "review") throw new Error("Consent can be requested only after candidate review");
+  return { ...application, stage: "consent", consentStatus: "requested" };
+}
+
+export function recordCandidateConsent(application: Application, consentSource: string, consentAt: string, reason: string, transitionAt = new Date().toISOString()): Application {
+  if (application.stage !== "consent") throw new Error("Candidate consent can be recorded only after a consent request");
+  const updated = { ...application, consentStatus: "granted" as const, consentSource: consentSource.trim(), consentActor: application.candidateId, consentAt };
+  assertValidConsentEvidence(updated, transitionAt);
+  if (!reason.trim()) throw new Error("Consent reason is required");
+  return updated;
+}
+
+export function createApplicationFollowUp(application: Application, contactId: string, contactType: FollowUpTask["contactType"], dueAt: string, channel: FollowUpTask["channel"], note: string, createdBy: string, createdAt = new Date().toISOString()): FollowUpTask {
+  assertValidDateTime(dueAt, "Follow-up dueAt");
+  assertValidDateTime(createdAt, "Follow-up createdAt");
+  if (!note.trim()) throw new Error("Follow-up note is required");
+  return { id: `task-${application.id}-${contactType}-${contactId}`, applicationId: application.id, contactId, contactType, dueAt, channel, status: "open", note: note.trim(), createdBy, createdAt };
 }
 
 export function rsvpToEvent(eventId: string, candidateId: string, existing: RSVP[] = []): RSVP {

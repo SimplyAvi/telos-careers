@@ -1,0 +1,27 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { RecruiterDashboard } from "@/components/RecruiterDashboard";
+
+const dashboardResponse = {
+  dataMode: "demo",
+  applications: [{ id: "app-2", candidateId: "cand-demo", jobId: "job-1", stage: "consent", candidate: { name: "Jordan Candidate", location: "Chicago, IL", targetTitle: "IT Support Specialist" }, job: { title: "IT Support Specialist", employer: "Northside Health Group", workMode: "hybrid" } }],
+  summary: { counts: { new: 0, review: 0, consent: 1, submitted: 0, interview: 0, offer: 0, placed: 0, closed: 0 }, active: 1, total: 1, nextActions: [] },
+  jobOrders: [{ id: "order-1", title: "IT Support Specialist", employerId: "emp-1", openings: 1, status: "active" }],
+  interviews: [], invoices: [], paymentPlans: [], followUps: [],
+};
+
+describe("RecruiterDashboard", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("loads the operations queue and wires a consent action to the API", async () => {
+    const fetchMock = vi.fn((_: string, init?: RequestInit) => init?.method === "POST"
+      ? Promise.resolve(new Response(JSON.stringify({ message: "Candidate consent saved." }), { status: 200 }))
+      : Promise.resolve(new Response(JSON.stringify(dashboardResponse), { status: 200 })));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<RecruiterDashboard />);
+    expect(await screen.findByRole("heading", { name: "Recruiter command center" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Record consent" }));
+    await waitFor(() => expect(screen.getByRole("status").textContent).toContain("Candidate consent saved."));
+    expect(fetchMock).toHaveBeenCalledWith("/api/crm-pipeline", expect.objectContaining({ method: "POST" }));
+  });
+});

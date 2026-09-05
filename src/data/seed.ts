@@ -3,7 +3,7 @@ import { demoApplications, demoEvents, demoInvoice, demoPlacement, demoEmployer,
 import { createRepositories, type DemoRepositories } from "@/lib/repositories";
 import { createFollowUps, rsvpToEvent } from "@/lib/workflows";
 import { createPaymentPlan } from "@/lib/billing";
-import type { Agency, Agreement, EventAttendee, FeeTerms, JobOrder, PaymentPlan, Resume, Submission, TrainingProgram } from "@/types/domain";
+import type { Agency, Agreement, EmployerReview, EventAttendee, FeeTerms, FollowUpTask, JobOrder, PaymentPlan, Resume, Submission, TrainingProgram } from "@/types/domain";
 
 export const demoResume: Resume = {
   id: "resume-demo",
@@ -24,6 +24,13 @@ export const demoJobOrder: JobOrder = {
 export const demoSubmission: Submission = {
   id: "submission-1", applicationId: "app-1", employerId: demoEmployer.id, consentAt: "2026-08-20T14:30:00Z",
   submittedAt: "2026-08-20T15:00:00Z", status: "submitted",
+};
+export const demoFollowUpTask: FollowUpTask = {
+  id: "task-app-2-consent", applicationId: "app-2", contactId: demoCandidate.id, contactType: "candidate",
+  dueAt: "2026-09-08T15:00:00Z", channel: "call", status: "open", note: "Confirm representation agreement and submission preferences.", createdBy: demoRecruiter.id, createdAt: "2026-09-05T13:00:00Z",
+};
+export const demoEmployerReview: EmployerReview = {
+  id: "employer-review-app-1", applicationId: "app-1", employerId: demoEmployer.id, action: "interested", reason: "Hiring manager confirmed transferable support experience", actor: demoEmployer.id, createdAt: "2026-08-21T16:00:00Z",
 };
 export const demoInterview = { id: "interview-1", applicationId: "app-1", scheduledAt: "2026-08-22T16:00:00Z", format: "video" as const, status: "completed" as const };
 export const demoFeeTerms: FeeTerms = { id: "fee-1", basis: "salary-percent", percent: 15, currency: "USD", guaranteeDays: 90, payer: "employer", attorneyReviewRequired: true };
@@ -64,6 +71,8 @@ export function createDemoRepositories(): DemoRepositories {
   repositories.jobOrders.save(demoJobOrder);
   demoApplications.forEach((application) => repositories.applications.save(application));
   repositories.submissions.save(demoSubmission);
+  repositories.followUpTasks.save(demoFollowUpTask);
+  repositories.employerReviews.save(demoEmployerReview);
   repositories.interviews.save(demoInterview);
   repositories.placements.save(demoPlacement);
   repositories.invoices.save(demoInvoice);

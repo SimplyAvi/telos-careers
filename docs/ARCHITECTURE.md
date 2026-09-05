@@ -116,9 +116,10 @@ The route layer validates POST payloads with Zod contracts, validates GET query 
 | `/api/resume-analysis` | Analyze submitted text and return ranked matches for a selected candidate and job | Text-only boundary, no resume echo, truthful rewrite guidance |
 | `/api/resources-events` | Radius-filter resources and events by location | Geocoder/provider fallback and bounded radius |
 | `/api/resources-events` `POST` | Record RSVP or create follow-up work items | Validated event actions, demo repository response |
-| `/api/crm-pipeline` | Return pipeline, agreements, placements, and payment status | Consent-gated transitions |
-| `/api/crm-pipeline` `POST` | Evaluate a pipeline transition | Narrow authorized `review` to `submitted` exception |
+| `/api/crm-pipeline` | Return recruiter queue, job orders, interviews, tasks, placements, invoices, payment plans, and audit projections; admin receives aggregate health only | Recruiter role for private records |
+| `/api/crm-pipeline` `POST` | Review, shortlist, request/record consent, submit, schedule interviews, advance stages, and create follow-ups | Candidate consent and canonical UTC audit fields are required for submission |
 | `/api/employer-candidates` | Return employer-scoped candidate review projections | Employer role, job ownership, submitted status, and consent evidence are required |
+| `/api/employer-candidates` `POST` | Record employer interest or rejection | Narrow employer action with actor, reason, application context, and UTC audit timestamp |
 | `/api/market-intelligence` | Return labor, occupation skills, and training fixtures | BLS/O*NET/CareerOneStop provenance |
 | `/api/integrations/status` | Report configuration and capability status | Configured does not imply live |
 | `/api/database/status` | Report database mode, persistence readiness, migration checksums/counts, and live-validation configuration | Redacted diagnostics and no-network dry-run |
@@ -128,6 +129,7 @@ The route layer validates POST payloads with Zod contracts, validates GET query 
 - Candidate submission requires explicit consent status, source, actor, and timestamp. The only authorized skipped transition is `review` to `submitted`, and its audit timestamp must be valid and no later than the transition timestamp.
 - Event workflow records RSVP, check-in-ready attendee tags, follow-up work items, employer leads, candidate referrals, and measurable interview or placement outcomes.
 - Recruiter workflow summarizes each application stage and its next action. Interview, offer, placement, invoice, and payment-plan records remain separate so each can later be audited and persisted independently.
+- Phase 7 adds application follow-up tasks and employer-review decisions as separate records. The demo repository persists them for the process lifetime; the future PostgreSQL adapter must preserve their actor, context, reason, and canonical UTC timestamps transactionally.
 - Legal records are status and terms-summary schemas, not enforceable documents. Representation and employer placement agreements carry `attorneyReviewRequired` and review notes. Fee terms include payer, percentage or flat basis, currency, and guarantee period.
 - Payment-plan schedules preserve exact cent amounts on each installment; monthly due dates retain the preferred day and clamp to the target month’s last day when needed, so January 31 becomes February 28 or 29 and then March 31.
 - Geolocation uses a provider-neutral `GeoPoint` and haversine radius search. OSM-compatible, Mapbox, and Google-style providers fit behind `MapsProvider`; no paid SDK is bundled.

@@ -21,6 +21,7 @@ function createUnimplementedPostgresRepositories(): DemoRepositories {
     agreements: new UnimplementedPostgresRepository("agreements"), feeTerms: new UnimplementedPostgresRepository("fee terms"), paymentPlans: new UnimplementedPostgresRepository("payment plans"),
     resources: new UnimplementedPostgresRepository("resources"), events: new UnimplementedPostgresRepository("events"), trainingPrograms: new UnimplementedPostgresRepository("training programs"),
     rsvps: new UnimplementedPostgresRepository("rsvps"), eventAttendees: new UnimplementedPostgresRepository("event attendees"), eventFollowUps: new UnimplementedPostgresRepository("event follow-ups"),
+    followUpTasks: new UnimplementedPostgresRepository("follow-up tasks"), employerReviews: new UnimplementedPostgresRepository("employer reviews"),
   };
 }
 
