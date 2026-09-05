@@ -282,6 +282,12 @@ describe("MVP API contracts", () => {
     const unknownTask = await crmPOST(demoRequest("http://localhost/api/crm-pipeline", "recruiter", { method: "POST", body: JSON.stringify({ action: "create-follow-up", applicationId: "missing-application", contactId: "cand-demo", contactType: "candidate", dueAt: "2026-09-11T15:00:00Z", channel: "call", note: "Missing application." }) }));
     expect(unknownTask.status).toBe(404);
     expect((await unknownTask.json()).error).toBe("application not found");
+    const unknownCandidate = await crmPOST(demoRequest("http://localhost/api/crm-pipeline", "recruiter", { method: "POST", body: JSON.stringify({ action: "shortlist", candidateId: "missing-candidate", jobId: "job-1", reason: "Missing candidate." }) }));
+    expect(unknownCandidate.status).toBe(404);
+    expect((await unknownCandidate.json()).error).toBe("candidate not found");
+    const unknownJob = await crmPOST(demoRequest("http://localhost/api/crm-pipeline", "recruiter", { method: "POST", body: JSON.stringify({ action: "shortlist", candidateId: "cand-demo", jobId: "missing-job", reason: "Missing job." }) }));
+    expect(unknownJob.status).toBe(404);
+    expect((await unknownJob.json()).error).toBe("job not found");
   });
 
   it("records a narrow employer decision only for an authorized submission", async () => {

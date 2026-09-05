@@ -37,6 +37,7 @@ export function GET(request: Request) {
   });
   return NextResponse.json({
     stages: pipelineStages, applications, summary: summarizePipeline(repositories.applications.list()),
+    candidates: repositories.candidates.list(), jobs: repositories.jobs.list(),
     jobOrders: repositories.jobOrders.list(), interviews: repositories.interviews.list(), placements: repositories.placements.list(),
     invoices: repositories.invoices.list(), paymentPlans: repositories.paymentPlans.list(), followUps: repositories.followUpTasks.list(), employerReviews: repositories.employerReviews.list(),
     recruiter: repositories.recruiters.get(session!.actor.recruiterId ?? "rec-1"), legalReview: legalReviewLabel(true), dataMode: backend.config.mode,

@@ -12,6 +12,8 @@ type ApplicationRow = {
 };
 type CrmData = {
   applications: ApplicationRow[];
+  candidates: Array<{ id: string; name: string; targetTitle: string; location: string }>;
+  jobs: Array<{ id: string; title: string; employer: string; workMode: string }>;
   summary: { counts: Record<PipelineStage, number>; active: number; total: number; nextActions: Array<{ applicationId: string; stage: PipelineStage; action: string }> };
   jobOrders: Array<{ id: string; title: string; employerId: string; openings: number; status: string }>;
   interviews: Array<{ id: string; applicationId: string; scheduledAt: string; format: string; status: string }>;
@@ -35,6 +37,9 @@ export function RecruiterDashboard() {
   const [scheduleApplicationId, setScheduleApplicationId] = useState("");
   const [scheduleAt, setScheduleAt] = useState("2026-09-10T15:00");
   const [scheduleFormat, setScheduleFormat] = useState("video");
+  const [shortlistCandidateId, setShortlistCandidateId] = useState("");
+  const [shortlistJobId, setShortlistJobId] = useState("");
+  const [shortlistReason, setShortlistReason] = useState("Strong match for the role requirements.");
 
   const load = async () => {
     const response = await fetch("/api/crm-pipeline", { headers: getDemoAuthHeaders() });
@@ -43,6 +48,8 @@ export function RecruiterDashboard() {
     setData(body);
     setTaskApplicationId((current) => current || body.applications[0]?.id || "");
     setScheduleApplicationId((current) => current || body.applications[0]?.id || "");
+    setShortlistCandidateId((current) => current || body.candidates[0]?.id || "");
+    setShortlistJobId((current) => current || body.jobs[0]?.id || "");
   };
   useEffect(() => { load().catch((cause: unknown) => setError(cause instanceof Error ? cause.message : "Recruiter workspace could not be loaded.")); }, []);
 
@@ -73,6 +80,14 @@ export function RecruiterDashboard() {
     void act("interview", { action: "schedule-interview", applicationId: application.id, scheduledAt: new Date(scheduleAt).toISOString(), format: scheduleFormat });
   };
 
+  const shortlist = (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!shortlistCandidateId) return setError("Choose a candidate before shortlisting.");
+    if (!shortlistJobId) return setError("Choose a job before shortlisting.");
+    if (!shortlistReason.trim()) return setError("Add a reason before shortlisting.");
+    void act("shortlist", { action: "shortlist", candidateId: shortlistCandidateId, jobId: shortlistJobId, reason: shortlistReason.trim() });
+  };
+
   const queue = useMemo(() => data?.applications ?? [], [data]);
   if (!data && !error) return <section className="card dashboardLoading" aria-live="polite">Loading recruiter operations workspace...</section>;
   if (error && !data) return <section className="card formAlert error" role="alert">{error}</section>;
@@ -95,7 +110,8 @@ export function RecruiterDashboard() {
           {queue.length === 0 ? <p className="emptyState">No applications are in the queue yet. Shortlist a candidate to begin a consent-aware workflow.</p> : null}
         </section>
 
-        <aside className="crmSide"><section className="card" aria-labelledby="task-title"><p className="eyebrow">Next action</p><h3 id="task-title">Create a follow-up</h3><form className="taskForm" onSubmit={createTask}><label>Application<select value={taskApplicationId} onChange={(event) => setTaskApplicationId(event.target.value)}>{queue.map((item) => <option key={item.id} value={item.id}>{item.id} - {item.candidate?.name ?? item.candidateId}</option>)}</select></label><label>Due <input type="datetime-local" value={taskDueAt} onChange={(event) => setTaskDueAt(event.target.value)} required /></label><label>Note<textarea value={taskNote} onChange={(event) => setTaskNote(event.target.value)} rows={3} required /></label><button className="primaryButton" type="submit" disabled={Boolean(busy)}>Create task</button></form></section>
+        <aside className="crmSide"><section className="card" aria-labelledby="shortlist-title"><p className="eyebrow">Candidate intake</p><h3 id="shortlist-title">Shortlist for a job</h3><form className="taskForm" onSubmit={shortlist}><label>Candidate<select value={shortlistCandidateId} onChange={(event) => setShortlistCandidateId(event.target.value)} required><option value="">Choose a candidate</option>{data.candidates.map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.name} - {candidate.targetTitle}</option>)}</select></label><label>Job<select value={shortlistJobId} onChange={(event) => setShortlistJobId(event.target.value)} required><option value="">Choose a job</option>{data.jobs.map((job) => <option key={job.id} value={job.id}>{job.title} - {job.employer}</option>)}</select></label><label>Reason<textarea value={shortlistReason} onChange={(event) => setShortlistReason(event.target.value)} rows={2} required /></label><button className="primaryButton" type="submit" disabled={Boolean(busy)}>Shortlist candidate</button></form></section>
+          <section className="card" aria-labelledby="task-title"><p className="eyebrow">Next action</p><h3 id="task-title">Create a follow-up</h3><form className="taskForm" onSubmit={createTask}><label>Application<select value={taskApplicationId} onChange={(event) => setTaskApplicationId(event.target.value)}>{queue.map((item) => <option key={item.id} value={item.id}>{item.id} - {item.candidate?.name ?? item.candidateId}</option>)}</select></label><label>Due <input type="datetime-local" value={taskDueAt} onChange={(event) => setTaskDueAt(event.target.value)} required /></label><label>Note<textarea value={taskNote} onChange={(event) => setTaskNote(event.target.value)} rows={3} required /></label><button className="primaryButton" type="submit" disabled={Boolean(busy)}>Create task</button></form></section>
           <section className="card" aria-labelledby="job-orders-title"><p className="eyebrow">Demand</p><h3 id="job-orders-title">Job orders</h3><ul className="crmList">{data.jobOrders.map((order) => <li key={order.id}><strong>{order.title}</strong><span>{order.openings} opening{order.openings === 1 ? "" : "s"} - {order.status}</span></li>)}</ul></section>
           <section className="card" aria-labelledby="schedule-title"><p className="eyebrow">Calendar</p><h3 id="schedule-title">Schedule an interview</h3><form className="taskForm" onSubmit={scheduleInterview}><label>Application<select value={scheduleApplicationId} onChange={(event) => setScheduleApplicationId(event.target.value)} required><option value="">Choose an application</option>{queue.map((item) => <option key={item.id} value={item.id}>{item.id} - {item.candidate?.name ?? item.candidateId}</option>)}</select></label><label>Date and time <input type="datetime-local" value={scheduleAt} onChange={(event) => setScheduleAt(event.target.value)} required /></label><label>Format<select value={scheduleFormat} onChange={(event) => setScheduleFormat(event.target.value)}><option value="video">Video</option><option value="phone">Phone</option><option value="onsite">Onsite</option></select></label><button className="primaryButton" type="submit" disabled={Boolean(busy)}>Schedule interview</button></form></section>
         </aside>
