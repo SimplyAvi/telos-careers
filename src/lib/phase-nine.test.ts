@@ -7,6 +7,7 @@ describe("Phase 9 provider registry", () => {
     const statuses = createProviderRegistry({
       BLS_API_KEY: configuredValue,
       BLS_API_URL: "https://provider.example.test/wages?value=configured-value",
+      BLS_SERIES_ID: "OEUM001234567890",
       MAPS_PROVIDER: "Mapbox",
     }).statuses;
     const serialized = JSON.stringify(statuses);
@@ -32,11 +33,30 @@ describe("Phase 9 provider registry", () => {
     expect((fetchMock.mock.calls[0]?.[1] as RequestInit).headers).toMatchObject({ "X-API-Key": configuredValue });
   });
 
+  it("parses an official BLS timeseries response", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      status: "REQUEST_SUCCEEDED",
+      Results: { series: [{ seriesID: "OEUM001234567890", data: [{ year: "2025", period: "A01", value: "74500" }] }] },
+    }), { status: 200 }));
+    const registry = createProviderRegistry({ BLS_API_URL: "https://api.bls.gov/publicAPI/v2/timeseries/data/", BLS_SERIES_ID: "OEUM001234567890" }, fetchMock);
+    const result = await invokeProvider(registry.bls, (provider) => provider.getOccupationSnapshot("IT Support Specialist", "Chicago, IL"));
+    expect(result.value).toMatchObject({ wageMedian: 74500, outlook: "Not provided by BLS timeseries", provenance: { dataMode: "live" } });
+    expect(JSON.parse((fetchMock.mock.calls[0]?.[1] as RequestInit).body as string).seriesid).toEqual(["OEUM001234567890"]);
+  });
+
+  it("falls back when BLS reports a request failure", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ status: "REQUEST_FAILED", message: ["Invalid series id"] }), { status: 200 }));
+    const registry = createProviderRegistry({ BLS_API_URL: "https://api.bls.gov/publicAPI/v2/timeseries/data/", BLS_SERIES_ID: "invalid" }, fetchMock);
+    const result = await invokeProvider(registry.bls, (provider) => provider.getOccupationSnapshot("IT Support Specialist", "Chicago, IL"));
+    expect(result.value.provenance.dataMode).toBe("demo");
+    expect(result.metadata.fallbackReason).toContain("rejected");
+  });
+
   it("normalizes a live provider timeout and returns labeled demo fallback data", async () => {
     const fetchMock = vi.fn((_input: string | URL | Request, init?: RequestInit) => new Promise<Response>((_resolve, reject) => {
       init?.signal?.addEventListener("abort", () => reject(new Error("aborted")));
     }));
-    const registry = createProviderRegistry({ BLS_LIVE_ENABLED: "true", PROVIDER_TIMEOUT_MS: "100" }, fetchMock);
+    const registry = createProviderRegistry({ BLS_API_URL: "https://api.bls.gov/publicAPI/v2/timeseries/data/", BLS_SERIES_ID: "OEUM001234567890", PROVIDER_TIMEOUT_MS: "100" }, fetchMock);
     const result = await invokeProvider(registry.bls, (provider) => provider.getOccupationSnapshot("IT Support Specialist", "Chicago, IL"));
     expect(result.value).toMatchObject({ provenance: { dataMode: "demo", provider: "BLS/O*NET demo" } });
     expect(result.metadata).toMatchObject({ dataMode: "demo", readiness: "ready" });
@@ -50,5 +70,18 @@ describe("Phase 9 provider registry", () => {
     expect(result.value).toMatchObject({ provenance: { dataMode: "demo" } });
     expect(result.metadata.fallbackReason).toContain("incomplete response");
     expect(result.metadata.fallbackReason).not.toContain("runtime-value");
+  });
+
+  it("rejects malformed CareerOneStop records before radius filtering", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify([{ id: "resource-without-fields" }]), { status: 200 }));
+    const registry = createProviderRegistry({
+      CAREERONESTOP_API_KEY: "runtime-value",
+      CAREERONESTOP_USER_ID: "runtime-user",
+      CAREERONESTOP_API_URL: "https://careeronestop.example.test",
+    }, fetchMock);
+    const result = await invokeProvider(registry.careerOneStop, (provider) => provider.searchResources("Chicago"));
+    expect(result.value).toEqual(expect.any(Array));
+    expect(result.value[0]?.provenance.dataMode).toBe("demo");
+    expect(result.metadata.fallbackReason).toContain("incomplete resource response");
   });
 });

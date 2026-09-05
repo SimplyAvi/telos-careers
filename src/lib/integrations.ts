@@ -26,7 +26,7 @@ export interface SchedulingProvider { listAvailability(applicationId: string): P
 export interface IntegrationEnvironment {
   BLS_API_KEY?: string;
   BLS_API_URL?: string;
-  BLS_LIVE_ENABLED?: string;
+  BLS_SERIES_ID?: string;
   ONET_API_KEY?: string;
   ONET_API_URL?: string;
   CAREERONESTOP_API_KEY?: string;
@@ -52,7 +52,6 @@ export class ProviderRequestError extends Error {
 
 const nowUtc = () => new Date().toISOString();
 const configured = (value: string | undefined) => value?.trim() || undefined;
-const isTrue = (value: string | undefined) => ["1", "true", "yes"].includes(value?.trim().toLowerCase() ?? "");
 const providerTimeout = (environment: ProviderEnvironment) => {
   const value = Number(environment.PROVIDER_TIMEOUT_MS ?? 5_000);
   return Number.isFinite(value) && value >= 100 && value <= 30_000 ? value : 5_000;
@@ -156,18 +155,38 @@ const apiHeaders = (apiKey: string | undefined, additional: Record<string, strin
   ...additional,
 });
 
-export function createLiveBLSProvider(endpoint: string, apiKey: string | undefined, fetchImplementation: FetchImplementation = fetch, timeoutMs = 5_000): LaborMarketProvider {
+export function createLiveBLSProvider(endpoint: string, apiKey: string | undefined, fetchImplementation: FetchImplementation = fetch, timeoutMs = 5_000, seriesId = ""): LaborMarketProvider {
   return { async getOccupationSnapshot(occupation, location) {
-    const url = new URL(endpoint);
-    url.searchParams.set("occupation", occupation);
-    url.searchParams.set("location", location);
-    const body = await fetchProviderJson(url.toString(), { headers: apiHeaders(apiKey) }, fetchImplementation, timeoutMs) as Record<string, unknown>;
-    const wageMedian = typeof body.wageMedian === "number" ? body.wageMedian : typeof body.medianWage === "number" ? body.medianWage : NaN;
-    const outlook = typeof body.outlook === "string" ? body.outlook : undefined;
-    if (!Number.isFinite(wageMedian) || !outlook) throw new ProviderRequestError("invalid-response", "BLS returned an incomplete response; demo fallback is active.");
-    return { source: "BLS OEWS", wageMedian, outlook, provenance: { provider: "BLS OEWS", dataMode: "live", retrievedAt: nowUtc(), sourceContext: `${occupation} in ${location}` } };
+    const body = await fetchProviderJson(endpoint, {
+      method: "POST",
+      headers: apiHeaders(apiKey, { "Content-Type": "application/json" }),
+      body: JSON.stringify({ seriesid: [seriesId], startyear: String(new Date().getUTCFullYear() - 1), endyear: String(new Date().getUTCFullYear()) }),
+    }, fetchImplementation, timeoutMs);
+    if (!body || typeof body !== "object" || Array.isArray(body)) throw new ProviderRequestError("invalid-response", "BLS returned an incomplete response; demo fallback is active.");
+    const response = body as { status?: unknown; Results?: { series?: unknown } };
+    if (response.status !== "REQUEST_SUCCEEDED") throw new ProviderRequestError("http", "BLS rejected the timeseries request; demo fallback is active.");
+    const series = response.Results && Array.isArray(response.Results.series) ? response.Results.series[0] : undefined;
+    const data = series && typeof series === "object" && !Array.isArray(series) && Array.isArray((series as { data?: unknown }).data)
+      ? (series as { data: unknown[] }).data[0] : undefined;
+    const value = data && typeof data === "object" && !Array.isArray(data) ? (data as { value?: unknown }).value : undefined;
+    const wageMedian = typeof value === "string" ? Number(value) : NaN;
+    if (!Number.isFinite(wageMedian)) throw new ProviderRequestError("invalid-response", "BLS returned an incomplete timeseries response; demo fallback is active.");
+    return { source: "BLS OEWS", wageMedian, outlook: "Not provided by BLS timeseries", provenance: { provider: "BLS OEWS", dataMode: "live", retrievedAt: nowUtc(), sourceContext: `${occupation} in ${location}` } };
   } };
 }
+
+const resourceTypes = new Set(["american-job-center", "wioa-training", "apprenticeship", "community-college", "nonprofit", "recruiter", "event"]);
+const isRecord = (value: unknown): value is Record<string, unknown> => Boolean(value) && typeof value === "object" && !Array.isArray(value);
+const hasCoordinates = (value: Record<string, unknown>) => typeof value.latitude === "number" && Number.isFinite(value.latitude) && typeof value.longitude === "number" && Number.isFinite(value.longitude);
+const validResource = (value: unknown): value is WorkforceResource => isRecord(value)
+  && typeof value.id === "string" && typeof value.name === "string" && typeof value.type === "string" && resourceTypes.has(value.type)
+  && typeof value.location === "string" && hasCoordinates(value) && Array.isArray(value.tags) && value.tags.every((tag) => typeof tag === "string") && typeof value.url === "string";
+const validTraining = (value: unknown): value is TrainingProgram => isRecord(value)
+  && typeof value.id === "string" && typeof value.name === "string" && typeof value.provider === "string" && typeof value.credential === "string"
+  && typeof value.duration === "string" && ["online", "in-person", "hybrid"].includes(value.mode as string) && typeof value.location === "string"
+  && hasCoordinates(value) && Array.isArray(value.eligibilityTags) && value.eligibilityTags.every((tag) => typeof tag === "string")
+  && Array.isArray(value.occupations) && value.occupations.every((occupation) => typeof occupation === "string") && Array.isArray(value.funding)
+  && value.funding.every((item) => typeof item === "string") && typeof value.url === "string";
 
 export function createLiveONETProvider(endpoint: string, apiKey: string, fetchImplementation: FetchImplementation = fetch, timeoutMs = 5_000): ONETProvider {
   return { async getOccupationSkills(occupation) {
@@ -194,12 +213,14 @@ export function createLiveCareerOneStopProvider(endpoint: string, apiKey: string
     async searchResources(location, filters = {}) {
       const body = await request<unknown>("resources", location, filters);
       if (!Array.isArray(body)) throw new ProviderRequestError("invalid-response", "CareerOneStop returned an incomplete resource response; demo fallback is active.");
-      return body.map((resource) => ({ ...(resource as WorkforceResource), provenance: { provider: "CareerOneStop", dataMode: "live", retrievedAt: nowUtc(), sourceContext: `Workforce resources near ${location}` } }));
+      if (!body.every(validResource)) throw new ProviderRequestError("invalid-response", "CareerOneStop returned an incomplete resource response; demo fallback is active.");
+      return body.map((resource) => ({ ...resource, provenance: { provider: "CareerOneStop", dataMode: "live", retrievedAt: nowUtc(), sourceContext: `Workforce resources near ${location}` } }));
     },
     async searchTraining(location, filters = {}) {
       const body = await request<unknown>("training", location, filters);
       if (!Array.isArray(body)) throw new ProviderRequestError("invalid-response", "CareerOneStop returned an incomplete training response; demo fallback is active.");
-      return body.map((program) => ({ ...(program as TrainingProgram), provenance: { provider: "CareerOneStop", dataMode: "live", retrievedAt: nowUtc(), sourceContext: `Training programs near ${location}` }, dataMode: "live" as const }));
+      if (!body.every(validTraining)) throw new ProviderRequestError("invalid-response", "CareerOneStop returned an incomplete training response; demo fallback is active.");
+      return body.map((program) => ({ ...program, provenance: { provider: "CareerOneStop", dataMode: "live", retrievedAt: nowUtc(), sourceContext: `Training programs near ${location}` }, dataMode: "live" as const }));
     },
   };
 }
@@ -270,7 +291,7 @@ function externalStatus({
 export function getIntegrationStatuses(env: ProviderEnvironment = process.env): IntegrationStatus[] {
   const blsKey = configured(env.BLS_API_KEY);
   const blsEndpoint = safeEndpoint(env.BLS_API_URL);
-  const blsEnabled = isTrue(env.BLS_LIVE_ENABLED);
+  const blsSeriesId = configured(env.BLS_SERIES_ID);
   const onetKey = configured(env.ONET_API_KEY);
   const onetEndpoint = safeEndpoint(env.ONET_API_URL);
   const careerOneStopKey = configured(env.CAREERONESTOP_API_KEY);
@@ -284,10 +305,10 @@ export function getIntegrationStatuses(env: ProviderEnvironment = process.env): 
 
   return [
     externalStatus({
-      name: "BLS OEWS", source: "BLS OEWS", configured: Boolean(blsKey || blsEndpoint || blsEnabled), endpointConfigured: Boolean(blsEndpoint || blsEnabled),
-      credentialStatus: blsKey ? "ready" : "not-required", readiness: blsEndpoint || blsEnabled ? "ready" : "disabled",
+      name: "BLS OEWS", source: "BLS OEWS", configured: Boolean(blsKey || blsEndpoint || blsSeriesId), endpointConfigured: Boolean(blsEndpoint),
+      credentialStatus: blsKey ? "ready" : "not-required", readiness: blsEndpoint && blsSeriesId ? "ready" : "disabled",
       capabilities: ["regional wages", "occupation outlook"], readyMessage: "Live BLS requests are enabled; responses are labeled with live provenance.",
-      missingMessage: blsKey ? "BLS credentials are present, but a live endpoint is not enabled; demo mode fallback is active." : "BLS uses safe demo data in demo mode until BLS_API_URL or BLS_LIVE_ENABLED is supplied.",
+      missingMessage: blsKey ? "BLS credentials are present, but BLS_API_URL and BLS_SERIES_ID are required; demo mode fallback is active." : "BLS uses safe demo data until BLS_API_URL and BLS_SERIES_ID are supplied.",
       fallbackReason: "BLS live endpoint is not enabled.",
     }),
     externalStatus({
@@ -336,11 +357,12 @@ export function createProviderRegistry(environment: ProviderEnvironment = proces
   const demoONET = createDemoONETProvider();
   const demoCareerOneStop = createDemoCareerOneStopProvider();
   const demoMaps = createDemoGeocodingProvider();
-  const blsEndpoint = safeEndpoint(environment.BLS_API_URL) ?? "https://api.bls.gov/publicAPI/v2/timeseries/data/";
+  const blsEndpoint = safeEndpoint(environment.BLS_API_URL);
   const onetEndpoint = safeEndpoint(environment.ONET_API_URL);
   const careerOneStopEndpoint = safeEndpoint(environment.CAREERONESTOP_API_URL);
   const mapsEndpoint = safeEndpoint(environment.MAPS_API_URL);
-  const blsLive = status("BLS OEWS").readiness === "ready" ? createLiveBLSProvider(blsEndpoint, configured(environment.BLS_API_KEY), fetchImplementation, timeoutMs) : undefined;
+  const blsLive = status("BLS OEWS").readiness === "ready" && blsEndpoint && configured(environment.BLS_SERIES_ID)
+    ? createLiveBLSProvider(blsEndpoint, configured(environment.BLS_API_KEY), fetchImplementation, timeoutMs, configured(environment.BLS_SERIES_ID)) : undefined;
   const onetLive = status("O*NET").readiness === "ready" && onetEndpoint && configured(environment.ONET_API_KEY) ? createLiveONETProvider(onetEndpoint, configured(environment.ONET_API_KEY)!, fetchImplementation, timeoutMs) : undefined;
   const careerOneStopLive = status("CareerOneStop").readiness === "ready" && careerOneStopEndpoint && configured(environment.CAREERONESTOP_API_KEY) && configured(environment.CAREERONESTOP_USER_ID)
     ? createLiveCareerOneStopProvider(careerOneStopEndpoint, configured(environment.CAREERONESTOP_API_KEY)!, configured(environment.CAREERONESTOP_USER_ID)!, fetchImplementation, timeoutMs) : undefined;

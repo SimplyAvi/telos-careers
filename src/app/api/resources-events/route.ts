@@ -70,7 +70,8 @@ export async function GET(request: Request) {
     ? repositories.rsvps.list().filter((rsvp) => rsvp.candidateId === session!.actor.candidateId)
     : ["recruiter", "admin"].includes(session!.actor.role) ? repositories.rsvps.list() : [];
   const providerResults = [geocode, resources, training];
-  const dataMode = providerResults.every((result) => result.metadata.dataMode === "live") ? "live" : "demo";
+  const displayedDataModes = includeEvents ? [...providerResults.map((result) => result.metadata.dataMode), eventResponse.dataMode] : providerResults.map((result) => result.metadata.dataMode);
+  const dataMode = displayedDataModes.every((mode) => mode === "live") ? "live" : "demo";
   const fallbackReasons = Object.fromEntries(providerResults.flatMap((result, index) => result.metadata.fallbackReason ? [[ ["maps", "resources", "training"][index], result.metadata.fallbackReason ]] : []));
   return NextResponse.json({
     ...resourceSearch,
