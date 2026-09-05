@@ -196,10 +196,18 @@ const publicUrl = (value: unknown): string | undefined => {
   if (typeof value !== "string") return undefined;
   try {
     const url = new URL(value);
-    const hostname = url.hostname.toLowerCase();
-    const privateHost = hostname === "localhost" || hostname === "::1" || hostname.endsWith(".local")
-      || /^127\./.test(hostname) || /^10\./.test(hostname) || /^192\.168\./.test(hostname)
-      || /^172\.(1[6-9]|2\d|3[0-1])\./.test(hostname);
+    const hostname = url.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+    const octets = hostname.split(".").map(Number);
+    const ipv4 = octets.length === 4 && octets.every((octet) => Number.isInteger(octet) && octet >= 0 && octet <= 255);
+    const privateIpv4 = ipv4 && (octets[0] === 0 || octets[0] === 10 || octets[0] === 127 || (octets[0] === 169 && octets[1] === 254)
+      || (octets[0] === 172 && octets[1] >= 16 && octets[1] <= 31) || (octets[0] === 192 && octets[1] === 168)
+      || (octets[0] === 100 && octets[1] >= 64 && octets[1] <= 127) || (octets[0] === 198 && (octets[1] === 18 || octets[1] === 19))
+      || octets[0] >= 224);
+    const privateIpv6 = hostname === "::" || hostname === "::1" || hostname.startsWith("fe8") || hostname.startsWith("fe9")
+      || hostname.startsWith("fea") || hostname.startsWith("feb") || hostname.startsWith("fc") || hostname.startsWith("fd")
+      || hostname.startsWith("::ffff:127.") || hostname.startsWith("::ffff:10.") || hostname.startsWith("::ffff:192.168.");
+    const privateDns = hostname === "localhost" || hostname.endsWith(".local") || hostname.endsWith(".internal") || hostname.endsWith(".lan") || hostname.endsWith(".home");
+    const privateHost = privateIpv4 || privateIpv6 || privateDns;
     if (!["http:", "https:"].includes(url.protocol) || url.username || url.password || privateHost) return undefined;
     url.search = "";
     url.hash = "";

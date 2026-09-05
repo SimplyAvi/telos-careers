@@ -180,5 +180,18 @@ describe("Phase 9 provider registry", () => {
     expect(unsafeUrl.value[0]?.provenance.dataMode).toBe("live");
     expect(unsafeUrl.value[0]?.url).toBe("https://example.test/resource");
     expect(JSON.stringify(unsafeUrl.value)).not.toContain("secret");
+
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify([{
+      id: "resource-private-host",
+      name: "Private",
+      type: "nonprofit",
+      location: "Chicago, IL",
+      latitude: 41.8781,
+      longitude: -87.6298,
+      tags: [],
+      url: "http://169.254.169.254/latest/meta-data",
+    }]), { status: 200 }));
+    const privateUrl = await invokeProvider(registry.careerOneStop, (provider) => provider.searchResources("Chicago"));
+    expect(privateUrl.value[0]?.provenance.dataMode).toBe("demo");
   });
 });
