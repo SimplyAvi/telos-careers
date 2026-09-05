@@ -17,8 +17,10 @@ describe("Phase 10 payment and document workflow", () => {
     expect(first.payment).toMatchObject({ amount: 5400, providerMode: "demo", status: "succeeded", installmentId: "plan-inv-1-1" });
     expect(first.invoice.status).toBe("pending");
     expect(first.paymentPlan?.installmentSchedule[0]?.status).toBe("paid");
+    expect(first.paymentPlan?.nextDueDate).toBe("2026-10-15");
     const second = await recordDemoPayment({ invoice: first.invoice, paymentPlan: first.paymentPlan, amount: 5400, recordedAt: "2026-10-15T12:00:00Z", existingRecordIds: [first.payment.id] });
     expect(second.invoice.status).toBe("paid");
+    expect(second.paymentPlan?.nextDueDate).toBeUndefined();
     expect(second.paymentPlan?.installmentSchedule.map((item) => item.amount)).toEqual([5400, 5400]);
     await expect(recordDemoPayment({ invoice, paymentPlan: plan, amount: 5400.001, recordedAt: "2026-09-15T12:00:00Z", existingRecordIds: [] })).rejects.toThrow("at most two decimal places");
     expect(() => calculatePlacementFee(72000, { id: "flat", basis: "flat-fee", flatAmount: 100.005, currency: "USD", guaranteeDays: 30, payer: "employer", attorneyReviewRequired: true })).toThrow("at most two decimal places");

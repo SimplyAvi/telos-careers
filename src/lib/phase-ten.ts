@@ -127,7 +127,7 @@ export async function recordDemoPayment(input: {
     installmentId = installment.id;
     const schedule = updatedPlan.installmentSchedule.map((item) => item.id === installment.id ? { ...item, status: "paid" as const } : item);
     const complete = schedule.every((item) => item.status === "paid");
-    updatedPlan = { ...updatedPlan, installmentSchedule: schedule, installmentAmount: schedule[0]?.amount, installmentAmounts: schedule.map((item) => item.amount), status: complete ? "paid" : "pending" };
+    updatedPlan = { ...updatedPlan, installmentSchedule: schedule, installmentAmount: schedule[0]?.amount, installmentAmounts: schedule.map((item) => item.amount), nextDueDate: complete ? undefined : schedule.find((item) => item.status !== "paid")?.dueDate, status: complete ? "paid" : "pending" };
   } else if (paymentCents !== invoiceCents) {
     throw new Error("Payment amount must match the invoice exactly");
   }

@@ -123,7 +123,7 @@ export interface FeeTerms { id: string; basis: "salary-percent" | "flat-fee"; pe
 export interface Invoice { id: string; placementId: string; amount: number; currency?: "USD"; issuedAt?: string; dueDate: string; status: PaymentStatus; feeTermsId?: string; }
 export interface Agreement { id: string; kind: "representation" | "employer-placement"; partyId: string; status: AgreementStatus; attorneyReviewRequired: boolean; termsSummary: string; reviewNotes?: string[]; }
 export interface PaymentPlanInstallment { id: string; paymentPlanId: string; installmentNumber: number; amount: number; dueDate: string; status: PaymentStatus; }
-export interface PaymentPlan { id: string; invoiceId: string; installments: number; installmentAmount?: number; installmentAmounts?: number[]; installmentSchedule: PaymentPlanInstallment[]; nextDueDate: string; status: PaymentStatus; }
+export interface PaymentPlan { id: string; invoiceId: string; installments: number; installmentAmount?: number; installmentAmounts?: number[]; installmentSchedule: PaymentPlanInstallment[]; nextDueDate?: string; status: PaymentStatus; }
 export interface PaymentRecord { id: string; invoiceId: string; paymentPlanId?: string; installmentId?: string; amount: number; currency: "USD"; status: "initiated" | "succeeded" | "failed"; recordedAt: string; providerMode: PaymentProviderMode; providerReference: string; }
 export interface PaymentCapability { provider: string; mode: PaymentProviderMode; readiness: PaymentReadiness; dataMode: ProviderDataMode; liveClientEnabled: boolean; demoOnly: boolean; fallbackReason: string; }
 export interface WorkflowDocument {
