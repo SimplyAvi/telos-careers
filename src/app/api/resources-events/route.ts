@@ -83,6 +83,12 @@ export async function GET(request: Request) {
     ...(includeEvents ? [eventResponse.dataMode] : []),
   ];
   const dataMode = displayedDataModes.every((mode) => mode === "live") ? "live" : "demo";
+  const resourceSearchDataModes = [
+    geocode.metadata.dataMode,
+    ...(includeResources ? [resources.metadata.dataMode] : []),
+    ...(includeTraining ? [training.metadata.dataMode] : []),
+  ];
+  const resourceSearchResponse = { ...resourceSearch, dataMode: resourceSearchDataModes.every((mode) => mode === "live") ? "live" as const : "demo" as const };
   const displayedProviderResults = [
     { key: "maps", result: geocode },
     ...(includeResources ? [{ key: "resources", result: resources }] : []),
@@ -90,7 +96,7 @@ export async function GET(request: Request) {
   ];
   const fallbackReasons = Object.fromEntries(displayedProviderResults.flatMap(({ key, result }) => result.metadata.fallbackReason ? [[key, result.metadata.fallbackReason]] : []));
   return NextResponse.json({
-    ...resourceSearch,
+    ...resourceSearchResponse,
     dataMode,
     events: includeEvents ? eventSearch.events : [],
     eventSearch: includeEvents ? eventResponse : { ...eventResponse, events: [] },

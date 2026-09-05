@@ -436,7 +436,7 @@ export function createProviderRegistry(environment: ProviderEnvironment = proces
   const onetLive = status("O*NET").readiness === "ready" && onetEndpoint && configured(environment.ONET_API_KEY) ? createLiveONETProvider(onetEndpoint, configured(environment.ONET_API_KEY)!, fetchImplementation, timeoutMs) : undefined;
   const careerOneStopLive = status("CareerOneStop").readiness === "ready" && careerOneStopEndpoint && configured(environment.CAREERONESTOP_API_KEY) && configured(environment.CAREERONESTOP_USER_ID)
     ? createLiveCareerOneStopProvider(careerOneStopEndpoint, configured(environment.CAREERONESTOP_API_KEY)!, configured(environment.CAREERONESTOP_USER_ID)!, fetchImplementation, timeoutMs) : undefined;
-  const mapsLive = status("Maps").readiness === "ready" && mapsEndpoint ? createLiveMapsProvider("Maps provider", mapsEndpoint, configured(environment.MAPS_API_KEY), fetchImplementation, timeoutMs) : undefined;
+  const mapsLive = status("Maps").readiness === "ready" && mapsEndpoint ? createLiveMapsProvider(safeProviderLabel(configured(environment.MAPS_PROVIDER), "Maps provider"), mapsEndpoint, configured(environment.MAPS_API_KEY), fetchImplementation, timeoutMs) : undefined;
   return {
     statuses,
     bls: { status: status("BLS OEWS"), active: blsLive ?? demoBls, fallback: demoBls, live: blsLive },
