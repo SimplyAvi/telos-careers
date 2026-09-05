@@ -36,10 +36,12 @@ const supportsDemoResourceLocation = (location: string) => {
   return normalized === "chicago" || normalized === "chicago, il" || normalized === "illinois";
 };
 
-const supportsDemoGeocodingLocation = (location: string) => {
-  const normalized = location.trim().toLowerCase();
-  return normalized === "chicago" || normalized === "chicago, il";
-};
+const demoGeocodingLocations = new Map([
+  ["chicago", { latitude: 41.8781, longitude: -87.6298 }],
+  ["chicago, il", { latitude: 41.8781, longitude: -87.6298 }],
+  ["60601", { latitude: 41.8864, longitude: -87.6186 }],
+  ["illinois", { latitude: 40.6331, longitude: -89.3985 }],
+]);
 
 export function getIntegrationStatuses(env: Record<string, string | undefined> = process.env): IntegrationStatus[] {
   const configuredValue = (value: string | undefined) => value?.trim() || undefined;
@@ -88,7 +90,10 @@ export function createDemoWorkforceResourceProvider(): WorkforceResourceProvider
 }
 
 export function createDemoGeocodingProvider(): GeocodingProvider {
-  return { async geocode(location) { return supportsDemoGeocodingLocation(location) ? { latitude: 41.8781, longitude: -87.6298, provenance: { provider: "Maps demo", dataMode: "demo", retrievedAt: "2026-09-04T00:00:00Z", sourceContext: `Demo coordinates for ${location}` } } : null; } };
+  return { async geocode(location) {
+    const coordinates = demoGeocodingLocations.get(location.trim().toLowerCase());
+    return coordinates ? { ...coordinates, provenance: { provider: "Maps demo", dataMode: "demo", retrievedAt: "2026-09-04T00:00:00Z", sourceContext: `Demo coordinates for ${location}` } } : null;
+  } };
 }
 
 export function createDemoONETProvider(): ONETProvider {

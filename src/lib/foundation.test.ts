@@ -144,6 +144,13 @@ describe("integration fallback", () => {
     expect(coordinates?.provenance.sourceContext).toContain("Chicago");
   });
 
+  it("resolves documented ZIP and statewide demo locations", async () => {
+    const geocoder = createDemoGeocodingProvider();
+    expect(await geocoder.geocode("60601")).toMatchObject({ latitude: 41.8864, longitude: -87.6186, provenance: { dataMode: "demo", provider: "Maps demo" } });
+    expect(await geocoder.geocode("Illinois")).toMatchObject({ latitude: 40.6331, longitude: -89.3985, provenance: { dataMode: "demo", provider: "Maps demo" } });
+    expect(await geocoder.geocode("Springfield, IL")).toBeNull();
+  });
+
   it("returns no demo location data for unsupported locations", async () => {
     expect(await createDemoLaborMarketProvider().getOccupationSnapshot("nursing", "New York")).toBeNull();
     expect(await createDemoWorkforceResourceProvider().searchResources("New York")).toEqual([]);
