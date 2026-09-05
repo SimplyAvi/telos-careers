@@ -64,6 +64,39 @@ export function createWorkflowDocument(input: {
   };
 }
 
+export function assertWorkflowDocumentLinkage(input: {
+  candidateId?: string;
+  employerId?: string;
+  jobId?: string;
+  applicationId?: string;
+  placementId?: string;
+  invoiceId?: string;
+}, repositories: DemoRepositories): void {
+  const application = input.applicationId ? repositories.applications.get(input.applicationId) : undefined;
+  const invoice = input.invoiceId ? repositories.invoices.get(input.invoiceId) : undefined;
+  const placement = input.placementId ? repositories.placements.get(input.placementId) : invoice ? repositories.placements.get(invoice.placementId) : undefined;
+  const applicationId = application?.id ?? placement?.applicationId;
+  const linkedApplication = applicationId ? repositories.applications.get(applicationId) : undefined;
+  const jobId = input.jobId ?? linkedApplication?.jobId;
+  const job = jobId ? repositories.jobs.get(jobId) : undefined;
+  const employerId = input.employerId ?? job?.employerId;
+
+  if (applicationId && !linkedApplication) throw new Error("application linkage not found");
+  if (jobId && !job) throw new Error("job linkage not found");
+  if (input.placementId && !placement) throw new Error("placement linkage not found");
+  if (input.invoiceId && !invoice) throw new Error("invoice linkage not found");
+  if (placement && !linkedApplication) throw new Error("placement application linkage not found");
+  if (invoice && !placement) throw new Error("invoice placement linkage not found");
+  if (linkedApplication && input.candidateId && input.candidateId !== linkedApplication.candidateId) throw new Error("candidate is not linked to application");
+  if (linkedApplication && input.jobId && input.jobId !== linkedApplication.jobId) throw new Error("job is not linked to application");
+  if (application && input.applicationId && application.id !== input.applicationId) throw new Error("application linkage is invalid");
+  if (job && employerId && job.employerId !== employerId) throw new Error("employer is not linked to job");
+  if (placement && applicationId && placement.applicationId !== applicationId) throw new Error("placement is not linked to application");
+  if (invoice && placement && invoice.placementId !== placement.id) throw new Error("invoice is not linked to placement");
+  if (invoice && input.placementId && invoice.placementId !== input.placementId) throw new Error("invoice is not linked to placement");
+  if (placement && linkedApplication && placement.applicationId !== linkedApplication.id) throw new Error("placement workflow is inconsistent");
+}
+
 export function reviewWorkflowDocument(document: WorkflowDocument, decision: "approve" | "reject", note: string, reviewedAt: string): WorkflowDocument {
   assertValidDateTime(reviewedAt, "Attorney review timestamp");
   if (!note.trim()) throw new Error("Review note is required");

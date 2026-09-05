@@ -3,7 +3,7 @@ import { financeDocumentRequestSchema } from "@/lib/contracts";
 import { authErrorResponse, getAuthSession, hasAuthorizedSubmission, requireRole } from "@/lib/auth";
 import { getRepositoryBackend, repositoryUnavailableResponse } from "@/lib/repository-factory";
 import { createDemoPaymentProvider } from "@/lib/integrations";
-import { createWorkflowDocument, paymentCapability, recordDemoPayment, reviewWorkflowDocument, visibleInvoices, visibleWorkflowDocuments } from "@/lib/phase-ten";
+import { assertWorkflowDocumentLinkage, createWorkflowDocument, paymentCapability, recordDemoPayment, reviewWorkflowDocument, visibleInvoices, visibleWorkflowDocuments } from "@/lib/phase-ten";
 
 function denied(session: ReturnType<typeof getAuthSession>, roles: Parameters<typeof requireRole>[1]) {
   const access = requireRole(session, roles);
@@ -86,6 +86,7 @@ export async function POST(request: Request) {
       if (application && data.kind === "candidate-submission-consent" && candidateId !== application.candidateId) return NextResponse.json({ error: "candidate does not match application" }, { status: 422 });
       if (data.placementId && !repositories.placements.get(data.placementId)) return NextResponse.json({ error: "placement not found", placementId: data.placementId }, { status: 404 });
       if (data.invoiceId && !repositories.invoices.get(data.invoiceId)) return NextResponse.json({ error: "invoice not found", invoiceId: data.invoiceId }, { status: 404 });
+      assertWorkflowDocumentLinkage(data, repositories);
       const document = createWorkflowDocument({ id: `document-${data.kind}-${application?.id ?? data.invoiceId ?? Date.now()}`, kind: data.kind, generatedAt: data.generatedAt ?? new Date().toISOString(), versionLabel: data.versionLabel, candidateId, employerId, jobId: data.jobId ?? application?.jobId, applicationId: data.applicationId, placementId: data.placementId, invoiceId: data.invoiceId });
       repositories.documents.save(document);
       return NextResponse.json({ document, dataMode: backend.config.mode, message: "Demo document workflow record generated. Attorney review is still required." }, { status: 201 });
