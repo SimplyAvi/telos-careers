@@ -15,7 +15,9 @@ export function scoreJobMatch(candidate: CandidateProfile, job: JobPosting): Mat
   const preferredScore = preferred.length === 0 ? 10 : (matchedPreferred.length / preferred.length) * 10;
   const salaryScore = candidate.salaryTarget <= job.salaryMax ? 15 : 0;
   const workModeScore = candidate.workModes.includes(job.workMode) ? 15 : 0;
-  const titleScore = normalize(job.title).includes(normalize(candidate.targetTitle)) ? 20 : 10;
+  const targetRoles = [...new Set([...(candidate.targetRoles ?? []), candidate.targetTitle].map(normalize).filter(Boolean))];
+  const titleMatches = targetRoles.some((role) => normalize(job.title).includes(role));
+  const titleScore = titleMatches ? 20 : 10;
   const score = Math.round(requiredScore + preferredScore + salaryScore + workModeScore + titleScore);
 
   const salaryFit =
@@ -34,6 +36,7 @@ export function scoreJobMatch(candidate: CandidateProfile, job: JobPosting): Mat
     explanation: [
       `${matchedRequired.length} of ${required.length} required skills matched`,
       `${matchedPreferred.length} of ${preferred.length} preferred skills matched`,
+      `Title ${titleMatches ? "aligns with" : "does not align with"} a candidate target role`,
       `${job.workMode} work mode is ${candidate.workModes.includes(job.workMode) ? "compatible" : "not preferred"}`,
       `Salary range ${salaryFit === "below-target" ? "does not meet" : "can support"} the candidate target`,
     ],
