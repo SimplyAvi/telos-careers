@@ -80,8 +80,12 @@ export async function GET(request: Request) {
     ...(includeEvents ? [eventResponse.dataMode] : []),
   ];
   const dataMode = displayedDataModes.every((mode) => mode === "live") ? "live" : "demo";
-  const providerResults = [geocode, resources, training];
-  const fallbackReasons = Object.fromEntries(providerResults.flatMap((result, index) => result.metadata.fallbackReason ? [[ ["maps", "resources", "training"][index], result.metadata.fallbackReason ]] : []));
+  const displayedProviderResults = [
+    { key: "maps", result: geocode },
+    ...(includeResources ? [{ key: "resources", result: resources }] : []),
+    ...(includeTraining ? [{ key: "training", result: training }] : []),
+  ];
+  const fallbackReasons = Object.fromEntries(displayedProviderResults.flatMap(({ key, result }) => result.metadata.fallbackReason ? [[key, result.metadata.fallbackReason]] : []));
   return NextResponse.json({
     ...resourceSearch,
     dataMode,
