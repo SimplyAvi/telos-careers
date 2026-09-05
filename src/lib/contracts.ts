@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { isValidDateTime } from "@/lib/validation";
-import type { ResourceSearchCategory, ResourceType } from "@/types/domain";
+import type { ActivityOperation, ActivitySeverity, ActivityStatus, ResourceSearchCategory, ResourceType } from "@/types/domain";
 
 export const pipelineStageSchema = z.enum(["new", "review", "consent", "submitted", "interview", "offer", "placed", "closed"]);
 const canonicalTimestampSchema = z.string().refine(isValidDateTime, "Timestamp must be canonical UTC with a Z suffix");
@@ -53,6 +53,21 @@ export const eventActionSchema = z.discriminatedUnion("action", [
     contacts: z.array(z.object({ contactId: z.string().trim().min(1), contactType: z.enum(["candidate", "employer"]) })).min(1),
   }),
 ]);
+
+export const activityStatusSchema = z.enum(["started", "waiting", "success", "warning", "failed", "blocked"] satisfies [ActivityStatus, ...ActivityStatus[]]);
+export const activitySeveritySchema = z.enum(["info", "success", "warning", "error"] satisfies [ActivitySeverity, ...ActivitySeverity[]]);
+export const activityOperationSchema = z.enum(["resume-analysis", "job-matching", "resource-search", "provider-call", "consent-submission", "payment", "document-generation", "readiness-check", "candidate-intake", "crm-workflow", "employer-review", "system"] satisfies [ActivityOperation, ...ActivityOperation[]]);
+export const activityEventRequestSchema = z.object({
+  operation: activityOperationSchema,
+  status: activityStatusSchema,
+  severity: activitySeveritySchema.optional(),
+  title: z.string().trim().min(1).max(160),
+  message: z.string().trim().min(1).max(500),
+  technicalCode: z.string().trim().min(1).max(80).regex(/^[a-zA-Z0-9_.-]+$/),
+  retryable: z.boolean().default(false),
+  nextAction: z.string().trim().min(1).max(240),
+  operationId: z.string().trim().min(1).max(100).optional(),
+}).strict();
 
 export const resourceTypeSchema = z.enum(["american-job-center", "wioa-training", "apprenticeship", "community-college", "nonprofit", "recruiter", "event"] satisfies [ResourceType, ...ResourceType[]]);
 export const resourceCategorySchema = z.enum(["all", "resources", "training", "events"] satisfies [ResourceSearchCategory, ...ResourceSearchCategory[]]);

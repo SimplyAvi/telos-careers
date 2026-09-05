@@ -20,6 +20,7 @@ Telos Careers is a career-navigation, resume-intelligence, local workforce-resou
 - Database configuration, migration discovery/checksum validation, safe dry-run status diagnostics, and an explicit Postgres repository seam.
 - Behavior tests for matching, resume analysis, workflows, and integration fallbacks.
 - Production readiness, safe public health, protected detailed readiness, environment validation, CI gates, and deployment runbooks are documented in [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) and [`docs/OPERATIONS.md`](docs/OPERATIONS.md).
+- Activity and notification hub for safe user-visible operation events, in-progress states, provider fallbacks, validation errors, and actionable next steps.
 
 ### Candidate and resume intake
 
@@ -99,6 +100,14 @@ This runs typecheck, lint, tests, and production build.
 GitHub Actions runs the same check on pull requests and pushes to `main`.
 
 `GET /api/health` is a public, non-secret liveness probe. Recruiter/admin-only `GET /api/readiness` reports aggregate production readiness and never returns credentials or private workflow data. Demo mode is the safe local default; see the deployment guide before configuring production variables.
+
+### Phase 12 activity and notifications
+
+The dashboard includes an Activity and notifications hub for every demo persona. It groups recent workflow events into all, recent, warnings, failures, and in-progress views, and every item includes a plain-language next action. Resume analysis, matching, workforce/provider searches, consent-backed submissions, CRM transitions, payment/document workflows, employer review, validation errors, and readiness checks emit events when they start, wait, succeed, degrade, fail, or become blocked. Existing inline form loading, success, and error states remain the immediate feedback for the action that is on screen.
+
+`GET /api/activity` lists authorized events and `POST /api/activity` records a safe client-reported operation update. `/api/notifications` is an equivalent compatibility path. Candidate, employer, and recruiter events are role- and scope-filtered. Admins receive aggregate events marked for oversight, not private workspace records. Event messages and metadata are redacted before storage; user-facing events never contain credentials, secret-like values, raw provider payloads, resume text, private candidate details, or stack traces. See [`docs/OPERATIONS.md`](docs/OPERATIONS.md) for the operational logging boundary and production follow-ups.
+
+Activity storage is intentionally process-scoped in demo mode and is labeled as demo activity in the UI. Configured database mode fails closed rather than presenting in-memory events as durable live records; the current Postgres adapter remains unimplemented.
 
 ## Integration roadmap
 

@@ -18,6 +18,7 @@ Telos Careers starts as a modular monolith. The modules are separated by data mo
 10. Candidate representation and consent.
 11. Placement and invoicing.
 12. Analytics.
+13. User-visible activity and notifications.
 
 ## High-level architecture
 
@@ -108,6 +109,8 @@ The route layer validates POST payloads with Zod contracts, validates GET query 
 
 ## MVP API surface
 
+Phase 12 adds `/api/activity` and the equivalent `/api/notifications` route. `ApplicationEvent` records in `src/types/domain.ts` use canonical UTC timestamps, operation/status/severity, actor and safe scope IDs, user-facing copy, technical codes, retryability, and next actions. `src/lib/observability.ts` owns redaction, event recording, transition tracking, structured diagnostics, and role-scoped visibility. The in-memory repository is the demo seam only; configured database mode returns the existing unavailable boundary and never serves demo activity as live persistence.
+
 | Route | Behavior | Guardrail |
 | --- | --- | --- |
 | `/api/matches` | Rank a candidate against all jobs or `jobId` | Explainable rules and demo source |
@@ -125,6 +128,7 @@ The route layer validates POST payloads with Zod contracts, validates GET query 
 | `/api/market-intelligence` | Return labor, occupation skills, and training data | Registry-selected BLS/O*NET/CareerOneStop providers, candidate-safe readiness metadata, fallback reasons, and live/demo provenance |
 | `/api/integrations/status` | Report provider and database configuration/readiness status | Recruiter/admin only; credentials and private URLs are redacted, and configured does not imply live |
 | `/api/database/status` | Report database mode, persistence readiness, migration checksums/counts, and live-validation configuration | Redacted diagnostics and no-network dry-run |
+| `/api/activity` and `/api/notifications` | List authorized user-visible operation events or record a safe client update | Role/scope filtering, redacted copy, aggregate-only admin visibility, and demo persistence labeling |
 
 ## Workflow boundaries
 

@@ -24,6 +24,7 @@ import type {
   WorkforceResource,
   FollowUpTask,
   WorkflowDocument,
+  ApplicationEvent,
 } from "@/types/domain";
 import { assertValidId } from "@/lib/validation";
 
@@ -79,6 +80,7 @@ export interface DemoRepositories {
   eventFollowUps: Repository<EventFollowUp>;
   followUpTasks: Repository<FollowUpTask>;
   employerReviews: Repository<EmployerReview>;
+  activityEvents: Repository<ApplicationEvent>;
 }
 
 export function createRepositories(): DemoRepositories {
@@ -90,6 +92,6 @@ export function createRepositories(): DemoRepositories {
     agreements: new InMemoryRepository(), feeTerms: new InMemoryRepository(), paymentPlans: new InMemoryRepository(), paymentRecords: new InMemoryRepository(), documents: new InMemoryRepository(),
     resources: new InMemoryRepository(), events: new InMemoryRepository(), trainingPrograms: new InMemoryRepository(),
     rsvps: new InMemoryRepository(), eventAttendees: new InMemoryRepository(), eventFollowUps: new InMemoryRepository(),
-    followUpTasks: new InMemoryRepository(), employerReviews: new InMemoryRepository(),
+    followUpTasks: new InMemoryRepository(), employerReviews: new InMemoryRepository(), activityEvents: new InMemoryRepository(),
   };
 }
