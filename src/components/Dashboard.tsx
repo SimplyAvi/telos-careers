@@ -1,4 +1,3 @@
-import { demoResume } from "@/data/seed";
 import { getDemoRepositories } from "@/lib/demo-store";
 import { createDemoGeocodingProvider, createDemoWorkforceResourceProvider, getIntegrationStatuses, integrationCatalog } from "@/lib/integrations";
 import { rankJobs } from "@/lib/matching";
@@ -8,6 +7,12 @@ import { legalReviewLabel } from "@/lib/billing";
 import { getDatabaseStatus } from "@/lib/database-status";
 import { createFollowUps, pipelineStages, rsvpToEvent, summarizeEventOutcome, summarizePipeline } from "@/lib/workflows";
 import { CandidateIntake } from "@/components/CandidateIntake";
+import { DemoRoleWorkspace } from "@/components/DemoRoleWorkspace";
+import { canEmployerAccessApplication, getAuthSession } from "@/lib/auth";
+import { EmployerReview } from "@/components/EmployerReview";
+import { employerApplicationView, type EmployerReviewItem } from "@/lib/employer-review";
+import { headers } from "next/headers";
+import { notFound } from "next/navigation";
 
 export async function Dashboard() {
   const databaseStatus = await getDatabaseStatus();
@@ -27,9 +32,45 @@ export async function Dashboard() {
     );
   }
   const repositories = getDemoRepositories();
-  const demoCandidate = repositories.candidates.get("cand-demo")!;
+  const requestHeaders = await headers();
+  const session = getAuthSession(new Request("http://localhost", { headers: requestHeaders }), repositories);
+  if (!session) {
+    return <main className="shell"><section className="card accessDenied" role="alert"><h1>Choose a valid demo persona</h1><p>This demo session is not recognized. No private workspace data is available.</p></section></main>;
+  }
+  if (session.actor.role === "admin") {
+    const statuses = getIntegrationStatuses();
+    return (
+      <main className="shell">
+        <section className="hero">
+          <div>
+            <p className="eyebrow">Telos Careers MVP</p>
+            <h1>Platform oversight without workspace access.</h1>
+            <p>Review aggregate platform readiness and authorization boundaries without exposing candidate, employer, or recruiter workflow records.</p>
+          </div>
+          <div className="heroCard"><span>Session mode</span><strong>Admin demo</strong><small>Operational status only - no private workspace data.</small></div>
+        </section>
+        <DemoRoleWorkspace initialRole="admin" />
+        <section className="card" aria-labelledby="admin-oversight-title"><p className="eyebrow">Admin oversight</p><h2 id="admin-oversight-title">Platform boundary and readiness</h2><p>Admin review keeps demo operations observable while production authentication and live persistence remain disabled.</p><div className="statusGrid"><div><strong>Authentication</strong><span className="demo">Demo only</span><small>Provider seam is ready; no passwords or production sign-in are enabled.</small></div><div><strong>Persistence</strong><span className="demo">Fail closed</span><small>Configured database mode never serves demo records as live data.</small></div><div><strong>Authorization</strong><span className="live">Enforced</span><small>Candidate ownership, recruiter workflow, and employer consent checks are active.</small></div></div></section>
+        <section className="card"><h2>Integration health</h2><div className="statusGrid">{statuses.map((status) => <div key={status.name}><strong>{status.name}</strong><span className={status.dataMode}>{status.configurationStatus} / {status.dataMode}</span><small>{status.message}</small></div>)}</div></section>
+        <section className="card"><h2>Persistence status</h2><p>{databaseStatus.persistence === "demo-in-memory" ? "Demo persistence is active for this environment." : "A database URL is configured, but the PostgreSQL repository adapter is not implemented yet."}</p><div className="statusGrid databaseStatus"><div><strong>Database mode</strong><span className={databaseStatus.mode === "demo" ? "demo" : "live"}>{databaseStatus.mode}</span><small>{databaseStatus.databaseUrlConfigured ? "DATABASE_URL is configured." : "No application database URL is configured."}</small></div><div><strong>Migration contract</strong><span className={databaseStatus.migrations.ready ? "live" : "demo"}>{databaseStatus.migrations.ready ? "ready" : "not ready"}</span><small>{databaseStatus.migrations.count} migration(s), dry-run validated.</small></div><div><strong>Live validation</strong><span className={databaseStatus.liveValidation.configured ? "live" : "demo"}>{databaseStatus.liveValidation.status}</span><small>{databaseStatus.liveValidation.message}</small></div><div><strong>Writes</strong><span className={databaseStatus.livePersistenceReady ? "live" : "demo"}>{databaseStatus.livePersistenceReady ? "live" : "demo only"}</span><small>Configured live writes remain blocked until the adapter is implemented.</small></div></div></section>
+      </main>
+    );
+  }
+  if (session.actor.role === "employer") {
+    const employerApplications = repositories.applications.list()
+      .filter((application) => canEmployerAccessApplication(session, application, repositories).allowed)
+      .map((application) => employerApplicationView(application.id, repositories))
+      .filter((view): view is EmployerReviewItem => Boolean(view));
+    return <main className="shell"><section className="hero"><div><p className="eyebrow">Telos Careers MVP</p><h1>Employer review, with consent at the center.</h1><p>Review only candidates explicitly submitted to your job after their authorization was recorded.</p></div><div className="heroCard"><span>Session mode</span><strong>Employer demo</strong><small>Private resume text and unrelated candidates stay hidden.</small></div></section><DemoRoleWorkspace initialRole="employer" /><EmployerReview applications={employerApplications} /></main>;
+  }
+  const internalRole = session.actor.role === "recruiter";
+  const candidateVisible = session.actor.role === "candidate" || internalRole;
+  const candidateId = session.actor.role === "candidate" ? session.actor.candidateId : "cand-demo";
+  const demoCandidate = candidateId ? repositories.candidates.get(candidateId) : undefined;
+  if (!demoCandidate) notFound();
   const demoEmployer = repositories.employers.get("emp-1")!;
   const demoJobs = repositories.jobs.list();
+  const candidateResume = demoCandidate.resumeId ? repositories.resumes.get(demoCandidate.resumeId) : undefined;
   const demoApplications = repositories.applications.list();
   const demoInvoice = repositories.invoices.get("inv-1")!;
   const demoEvents = repositories.events.list();
@@ -37,7 +78,7 @@ export async function Dashboard() {
   const eventsSearch = await discoverEventsNear(demoEvents, demoCandidate.location, 25, createDemoGeocodingProvider());
   const matches = rankJobs(demoCandidate, demoJobs);
   const bestMatch = matches[0];
-  const resumeAnalysis = analyzeResume(demoResume, demoJobs[0]);
+  const resumeAnalysis = candidateResume ? analyzeResume(candidateResume, demoJobs[0]) : undefined;
   const statuses = getIntegrationStatuses();
   const pipelineSummary = summarizePipeline(demoApplications);
   const demoRsvp = rsvpToEvent(demoEvents[0]!.id, demoCandidate.id, repositories.rsvps.list());
@@ -64,8 +105,10 @@ export async function Dashboard() {
           <small>Explainable rules score - {bestMatch.matchedSkills.length} matched skills</small>
         </div>
       </section>
+      <DemoRoleWorkspace initialRole={session.actor.role} />
       <CandidateIntake dataMode={databaseStatus.mode} persistence={databaseStatus.persistence} />
 
+      {candidateVisible ? <>
       <section className="grid two">
         <article className="card">
           <h2>Candidate profile</h2>
@@ -79,12 +122,7 @@ export async function Dashboard() {
 
         <article className="card">
           <h2>Resume intelligence</h2>
-          <p>Transparent rules-based demo analysis for {demoJobs[0].title}; it is guidance, not a guarantee of fit or AI accuracy.</p>
-          <dl>
-            <div><dt>Strengths</dt><dd>{resumeAnalysis.strengths.join(", ") || "None identified"}</dd></div>
-            <div><dt>Gaps</dt><dd>{resumeAnalysis.gaps.join(", ") || "None identified"}</dd></div>
-          </dl>
-          <ul>{resumeAnalysis.guidance.map((guidance) => <li key={guidance}>{guidance}</li>)}</ul>
+          {resumeAnalysis ? <><p>Transparent rules-based demo analysis for {demoJobs[0].title}; it is guidance, not a guarantee of fit or AI accuracy.</p><dl><div><dt>Strengths</dt><dd>{resumeAnalysis.strengths.join(", ") || "None identified"}</dd></div><div><dt>Gaps</dt><dd>{resumeAnalysis.gaps.join(", ") || "None identified"}</dd></div></dl><ul>{resumeAnalysis.guidance.map((guidance) => <li key={guidance}>{guidance}</li>)}</ul></> : <p>No resume has been added yet.</p>}
         </article>
       </section>
 
@@ -101,7 +139,9 @@ export async function Dashboard() {
           ))}
         </div>
       </section>
+      </> : null}
 
+      {internalRole ? <>
       <section className="grid three">
         <article className="card metric"><span>Pipeline</span><strong>{pipelineSummary.active} active applications</strong><small>{pipelineSummary.counts.interview} interview-ready - {pipelineSummary.counts.placed} placed</small></article>
         <article className="card metric"><span>Collected revenue</span><strong>${collectedRevenue.toLocaleString()}</strong><small>Pending billed fee: ${pendingRevenue.toLocaleString()} - invoice {demoInvoice.status}</small></article>
@@ -133,7 +173,9 @@ export async function Dashboard() {
           </dl>
         </article>
       </section>
+      </> : null}
 
+      {internalRole ? <>
       <section className="grid two">
         <article className="card"><h2>Next actions</h2><ul className="actionList">{pipelineSummary.nextActions.map((item) => <li key={item.applicationId}><span>{item.stage}</span><strong>{item.action}</strong><small>{item.applicationId}</small></li>)}</ul></article>
         <article className="card">
@@ -147,10 +189,13 @@ export async function Dashboard() {
           <small>{legalReviewLabel(true)}. Payment data is a demo status, not a processor connection.</small>
         </article>
       </section>
+      </> : null}
 
+      {internalRole ? <>
       <section className="card"><h2>Integration health</h2><div className="statusGrid">{statuses.map((status) => <div key={status.name}><strong>{status.name}</strong><span className={status.dataMode}>{status.configurationStatus} / {status.dataMode}</span><small>{status.message}</small></div>)}</div></section>
 
       <section className="card"><h2>Persistence status</h2><p>{databaseStatus.persistence === "demo-in-memory" ? "Demo persistence is active for this environment." : "A database URL is configured, but the PostgreSQL repository adapter is not implemented yet."}</p><div className="statusGrid databaseStatus"><div><strong>Database mode</strong><span className={databaseStatus.mode === "demo" ? "demo" : "live"}>{databaseStatus.mode}</span><small>{databaseStatus.databaseUrlConfigured ? "DATABASE_URL is configured." : "No application database URL is configured."}</small></div><div><strong>Migration contract</strong><span className={databaseStatus.migrations.ready ? "live" : "demo"}>{databaseStatus.migrations.ready ? "ready" : "not ready"}</span><small>{databaseStatus.migrations.count} migration(s), dry-run validated.</small></div><div><strong>Live validation</strong><span className={databaseStatus.liveValidation.configured ? "live" : "demo"}>{databaseStatus.liveValidation.status}</span><small>{databaseStatus.liveValidation.message}</small></div><div><strong>Writes</strong><span className={databaseStatus.livePersistenceReady ? "live" : "demo"}>{databaseStatus.livePersistenceReady ? "live" : "demo only"}</span><small>Configured live writes remain blocked until the adapter is implemented.</small></div></div></section>
+      </> : null}
 
       <section className="card"><h2>Integration roadmap and license watch</h2><div className="integrations">{integrationCatalog.map((integration) => <article key={integration.name}><h3>{integration.name}</h3><p>{integration.purpose}</p><small>{integration.licenseOrTerms}</small></article>)}</div></section>
     </main>

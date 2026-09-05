@@ -18,6 +18,7 @@ export const demoCandidate: CandidateProfile = {
 export const demoJobs: JobPosting[] = [
   {
     id: "job-1",
+    employerId: "emp-1",
     title: "IT Support Specialist",
     employer: "Northside Health Group",
     location: "Chicago, IL",

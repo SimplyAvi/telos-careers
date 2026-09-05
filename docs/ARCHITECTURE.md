@@ -73,7 +73,7 @@ The matching engine currently uses explainable rules for trust and auditability.
 
 ## MVP implementation boundaries
 
-The first deployable surface is a Next.js modular monolith. Typed records live in `src/types/domain.ts`; pure matching, resume analysis, and workflow rules live in `src/lib/`. Demo fixtures in `src/data/` make the UI and API usable without credentials. API route handlers expose outputs at `/api/matches`, `/api/candidates`, `/api/candidates/:candidateId/resume`, `/api/resume-analysis`, `/api/resources-events`, `/api/crm-pipeline`, `/api/market-intelligence`, and `/api/integrations/status`.
+The first deployable surface is a Next.js modular monolith. Typed records live in `src/types/domain.ts`; pure matching, resume analysis, and workflow rules live in `src/lib/`. Demo fixtures in `src/data/` make the UI and API usable without credentials. API route handlers expose outputs at `/api/matches`, `/api/candidates`, `/api/candidates/:candidateId/resume`, `/api/resume-analysis`, `/api/resources-events`, `/api/crm-pipeline`, `/api/employer-candidates`, `/api/market-intelligence`, `/api/integrations/status`, and `/api/database/status`.
 
 ```mermaid
 flowchart LR
@@ -118,6 +118,7 @@ The route layer validates POST payloads with Zod contracts, validates GET query 
 | `/api/resources-events` `POST` | Record RSVP or create follow-up work items | Validated event actions, demo repository response |
 | `/api/crm-pipeline` | Return pipeline, agreements, placements, and payment status | Consent-gated transitions |
 | `/api/crm-pipeline` `POST` | Evaluate a pipeline transition | Narrow authorized `review` to `submitted` exception |
+| `/api/employer-candidates` | Return employer-scoped candidate review projections | Employer role, job ownership, submitted status, and consent evidence are required |
 | `/api/market-intelligence` | Return labor, occupation skills, and training fixtures | BLS/O*NET/CareerOneStop provenance |
 | `/api/integrations/status` | Report configuration and capability status | Configured does not imply live |
 | `/api/database/status` | Report database mode, persistence readiness, migration checksums/counts, and live-validation configuration | Redacted diagnostics and no-network dry-run |

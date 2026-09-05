@@ -25,6 +25,18 @@ export function advanceApplication(application: Application, next: PipelineStage
   if (next === "submitted" && validateConsentEvidence(application, transitionAt).length > 0) {
     throw new Error("Explicit candidate consent is required before submission");
   }
+  if (next === "submitted") {
+    const recordedAuthorization = authorization ?? {
+      reason: "Candidate consent authorized employer submission",
+      actor: application.consentActor!,
+      timestamp: application.consentAt!,
+      consentSource: application.consentSource!,
+    };
+    if (recordedAuthorization.actor !== application.candidateId || recordedAuthorization.timestamp !== application.consentAt || recordedAuthorization.consentSource !== application.consentSource) {
+      throw new Error("Submission authorization must match candidate consent evidence");
+    }
+    return { ...application, stage: next, authorizedSubmission: recordedAuthorization };
+  }
   return { ...application, stage: next };
 }
 

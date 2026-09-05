@@ -13,7 +13,7 @@ Telos Careers is a career-navigation, resume-intelligence, local workforce-resou
 - Recruiting CRM pipeline, consent, placement, invoice, and payment-status models.
 - Typed provider boundaries with safe demo fallbacks and provenance metadata.
 - Integration catalog with license cautions.
-- API routes for matches, resume analysis, resources/events, CRM pipeline, market intelligence, integration status, and database status.
+- API routes for matches, candidate intake and resumes, resume analysis, resources/events, CRM pipeline, employer review, market intelligence, integration status, and database status.
 - Database configuration, migration discovery/checksum validation, safe dry-run status diagnostics, and an explicit Postgres repository seam.
 - Behavior tests for matching, resume analysis, workflows, and integration fallbacks.
 
@@ -28,6 +28,8 @@ In demo mode, a candidate can use the dashboard intake flow or its API boundary 
 The relevant routes are `POST /api/candidates`, `POST /api/resume-analysis`, and `POST /api/candidates/:candidateId/resume`. Resume text is stored only in the intended process-scoped demo repository and is not returned by the analysis response. Unknown candidate and job IDs return errors instead of falling back to demo records.
 
 The first extraction boundary accepts text only. PDF and DOCX parsing is intentionally not enabled yet. `src/lib/resume-extraction.ts` defines the extractor interface for a future Apache Tika or equivalent adapter, with binary upload limits and private-content handling to be designed before enabling document uploads. When `DATABASE_URL` is configured, the existing repository boundary returns a clear unavailable response; it never presents demo persistence as live storage.
+
+The Phase 6 role boundary, consent evidence rules, employer data projection, and future production auth provider seam are documented in [`docs/AUTHORIZATION.md`](docs/AUTHORIZATION.md). Demo personas are not production authentication and do not accept passwords.
 
 ## Development
 

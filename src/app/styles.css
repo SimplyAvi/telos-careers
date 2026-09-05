@@ -12,6 +12,11 @@
 
 * { box-sizing: border-box; }
 
+:focus-visible {
+  outline: 3px solid var(--accent-2);
+  outline-offset: 3px;
+}
+
 body {
   margin: 0;
   background: radial-gradient(circle at top left, #15395c 0, transparent 35%), var(--bg);
@@ -61,6 +66,35 @@ body {
   border-radius: 24px;
   box-shadow: 0 24px 80px rgba(0,0,0,0.28);
 }
+
+.roleWorkspace { padding: clamp(22px, 4vw, 34px); margin-bottom: 20px; }
+.workspaceHeader { display: grid; grid-template-columns: minmax(0, 1fr) 220px; gap: 24px; align-items: start; }
+.workspaceHeader h2 { margin: 0 0 8px; font-size: clamp(1.55rem, 3vw, 2.35rem); }
+.workspaceHeader p:not(.eyebrow) { color: var(--muted); max-width: 730px; margin: 0; line-height: 1.6; }
+.demoSignInBadge { display: grid; gap: 7px; padding: 15px; border-radius: 16px; border: 1px solid rgba(167,243,208,.28); background: rgba(167,243,208,.07); }
+.demoSignInBadge span, .panelKicker { color: var(--accent-2); font-size: .7rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
+.demoSignInBadge strong { color: var(--accent-2); font-size: 1.1rem; }
+.demoSignInBadge small { line-height: 1.4; }
+.roleTabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 9px; margin: 26px 0 14px; }
+.roleTab { display: flex; align-items: center; gap: 10px; min-width: 0; text-align: left; padding: 11px; border-radius: 14px; border: 1px solid var(--border); color: var(--muted); background: rgba(255,255,255,.035); cursor: pointer; font: inherit; }
+.roleTab:hover, .roleTab.selected { color: var(--text); border-color: rgba(103,232,249,.58); background: rgba(103,232,249,.09); }
+.roleTab span:last-child { display: grid; gap: 3px; min-width: 0; }
+.roleTab strong { font-size: .84rem; overflow-wrap: anywhere; }
+.roleTab small { color: var(--muted); font-size: .72rem; }
+.roleInitials { display: grid; place-items: center; flex: 0 0 31px; width: 31px; height: 31px; border-radius: 10px; color: var(--bg); background: var(--accent); font-size: .7rem; font-weight: 800; }
+.roleInitials.large { width: 48px; height: 48px; border-radius: 14px; font-size: .8rem; }
+.rolePanel { border-radius: 17px; padding: 19px; border: 1px solid rgba(103,232,249,.2); background: linear-gradient(110deg, rgba(103,232,249,.1), rgba(255,255,255,.035)); }
+.role-recruiter, .role-admin { border-color: rgba(167,243,208,.24); background: linear-gradient(110deg, rgba(167,243,208,.09), rgba(255,255,255,.035)); }
+.role-employer { border-color: rgba(251,191,36,.28); background: linear-gradient(110deg, rgba(251,191,36,.09), rgba(255,255,255,.035)); }
+.rolePanelHeading { display: flex; gap: 14px; align-items: flex-start; }
+.rolePanelHeading h3 { margin: 3px 0 5px; font-size: 1.15rem; }
+.rolePanelHeading p { color: var(--muted); margin: 0; line-height: 1.5; }
+.rolePanelGrid { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(190px, .8fr); gap: 18px; margin-top: 18px; }
+.rolePanelGrid ul { margin: 9px 0 0; padding-left: 20px; }
+.rolePanelGrid li { margin: 3px 0; }
+.roleSnapshot { display: grid; align-content: start; gap: 7px; border-left: 1px solid var(--border); padding-left: 18px; }
+.roleSnapshot strong { color: var(--accent-2); font-size: 1.15rem; }
+.roleSnapshot small { line-height: 1.45; }
 
 .heroCard {
   display: flex;
@@ -140,6 +174,11 @@ small {
 .formAlert { border-radius: 10px; padding: 12px 14px; margin: 0 0 20px; line-height: 1.45; }
 .formAlert.error { color: #fecaca; background: rgba(248,113,113,.12); border: 1px solid rgba(248,113,113,.3); }
 .formAlert.success { color: var(--accent-2); background: rgba(167,243,208,.08); border: 1px solid rgba(167,243,208,.25); }
+.accessDenied { display: flex; gap: 14px; align-items: flex-start; padding: 18px; border: 1px solid rgba(251,191,36,.35); border-radius: 16px; background: rgba(251,191,36,.08); }
+.accessDeniedIcon { display: grid; place-items: center; flex: 0 0 28px; width: 28px; height: 28px; border-radius: 50%; color: var(--bg); background: #fbbf24; font-weight: 800; }
+.accessDenied h3 { margin: 0 0 5px; font-size: 1rem; }
+.accessDenied p { color: var(--muted); line-height: 1.5; margin: 0; }
+.accessDeniedSection { margin-bottom: 20px; }
 .resumeInput { min-height: 260px; }
 .privacyNote { display: grid; gap: 5px; border-left: 3px solid var(--accent-2); padding: 10px 14px; background: rgba(167,243,208,.06); }
 .privacyNote span { color: var(--muted); line-height: 1.5; font-size: .88rem; }
@@ -285,10 +324,21 @@ li strong, li span {
     grid-template-columns: 1fr;
   }
   .intakeHeader,
+  .workspaceHeader,
   .formGrid.two,
   .preferenceGrid,
   .analysisSummary,
   .reviewColumns {
     grid-template-columns: 1fr;
   }
+  .roleTabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .rolePanelGrid { grid-template-columns: 1fr; }
+  .roleSnapshot { border-left: 0; border-top: 1px solid var(--border); padding: 16px 0 0; }
+}
+
+@media (max-width: 520px) {
+  .shell { width: min(100% - 20px, 1180px); padding: 24px 0; }
+  .roleTabs { grid-template-columns: 1fr; }
+  .hero h1 { font-size: 2.45rem; }
+  .card { padding: 18px; border-radius: 18px; }
 }
