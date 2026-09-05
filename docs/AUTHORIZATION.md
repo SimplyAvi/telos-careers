@@ -17,7 +17,7 @@ The browser role cockpit stores the active demo persona in local storage and lab
 
 - Candidate profile, resume analysis, resume writes, and resume saves require candidate-role ownership of the requested candidate ID.
 - Recruiters can use private CRM workflow endpoints. Admins can read aggregate pipeline health, but cannot read recruiter-private queue records or perform recruiter actions. Pipeline transitions continue to enforce explicit candidate consent and canonical UTC audit timestamps.
-- Employer access is restricted to applications for that employer's job order with submitted status, granted candidate consent, matching consent actor/source/timestamp, and an explicit `authorizedSubmission` evidence record. Employer responses use a reduced projection and do not include private resume text, notes, or email.
+- Employer access is restricted to applications for that employer's job order with submitted status, granted candidate consent, matching consent actor/source/reason/timestamp, and an explicit `authorizedSubmission` evidence record. Employer responses use a reduced projection and do not include private resume text, notes, or email.
 - Employer review actions are limited to interest or rejection for an authorized submitted application. Each action is stored with the employer actor, application and employer context, reason, and canonical UTC timestamp.
 - Unknown candidate, job, and application IDs return clear 404 responses. An invalid persona or wrong role returns a 401/403 response without falling back to another persona.
 - Configured database mode remains fail-closed. The auth layer does not turn the unimplemented PostgreSQL adapter into demo persistence or expose seeded data as live data.

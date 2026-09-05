@@ -91,7 +91,7 @@ Provider interfaces and workforce-resource fixtures expose source metadata; supp
 
 ## Persistence application boundary
 
-The domain types are intentionally persistence-ready without coupling the MVP to a database. `PersistenceMetadata` and `Persisted<T>` define the fields a database mapper owns, while `Repository<T>` in `src/lib/repositories.ts` is the storage seam. `InMemoryRepository` validates stable IDs, and `getDemoRepositories()` in `src/lib/demo-store.ts` provides process-scoped local API state seeded by `src/data/seed.ts`. `createRepositoryBackend()` in `src/lib/repository-factory.ts` selects demo repositories when no database URL is configured and a fail-closed PostgreSQL placeholder otherwise. A future production adapter can implement the same interface without changing route contracts or pure rules. The complete table and index contract is in `db/migrations/001_initial.sql`; setup guidance is in `db/README.md`.
+The domain types are intentionally persistence-ready without coupling the MVP to a database. `PersistenceMetadata` and `Persisted<T>` define the fields a database mapper owns, while `Repository<T>` in `src/lib/repositories.ts` is the storage seam. `InMemoryRepository` validates stable IDs, and `getDemoRepositories()` in `src/lib/demo-store.ts` provides process-scoped local API state seeded by `src/data/seed.ts`. `createRepositoryBackend()` in `src/lib/repository-factory.ts` selects demo repositories when no database URL is configured and a fail-closed PostgreSQL placeholder otherwise. A future production adapter can implement the same interface without changing route contracts or pure rules. The baseline table and index contract is in `db/migrations/001_initial.sql`; the Phase 7 follow-up-task, employer-review, and consent-reason persistence additions remain pending until that migration and adapter are extended. Setup guidance is in `db/README.md`.
 
 ```mermaid
 flowchart TD
@@ -126,7 +126,7 @@ The route layer validates POST payloads with Zod contracts, validates GET query 
 
 ## Workflow boundaries
 
-- Candidate submission requires explicit consent status, source, actor, and timestamp. The only authorized skipped transition is `review` to `submitted`, and its audit timestamp must be valid and no later than the transition timestamp.
+- Candidate submission requires explicit consent status, source, actor, reason, and timestamp. The only authorized skipped transition is `review` to `submitted`, and its audit timestamp must be valid and no later than the transition timestamp.
 - Event workflow records RSVP, check-in-ready attendee tags, follow-up work items, employer leads, candidate referrals, and measurable interview or placement outcomes.
 - Recruiter workflow summarizes each application stage and its next action. Interview, offer, placement, invoice, and payment-plan records remain separate so each can later be audited and persisted independently.
 - Phase 7 adds application follow-up tasks and employer-review decisions as separate records. The demo repository persists them for the process lifetime; the future PostgreSQL adapter must preserve their actor, context, reason, and canonical UTC timestamps transactionally.
