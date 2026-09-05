@@ -56,11 +56,20 @@ export async function POST(request: Request) {
   const access = authorizedSession(request);
   if (access.response) return access.response;
   const session = access.session!;
+  const scope = session.actor.role === "candidate" && session.actor.candidateId
+    ? { candidateId: session.actor.candidateId }
+    : session.actor.role === "employer" && session.actor.employerId
+      ? { employerId: session.actor.employerId }
+      : session.actor.role === "recruiter" && session.actor.recruiterId
+        ? { recruiterId: session.actor.recruiterId }
+        : undefined;
+  if (session.actor.role !== "admin" && !scope) return NextResponse.json({ error: "Activity scope is unavailable" }, { status: 403 });
   const event = recordActivityEvent(access.backend.repositories, {
     ...parsed.data,
     actor: { id: session.actor.id, role: session.actor.role },
     audience: [session.actor.role],
     visibility: session.actor.role === "admin" ? "aggregate" : "workspace",
+    scope,
     operationId: parsed.data.operationId,
   });
   return NextResponse.json({ event, dataMode: access.backend.config.mode, persistence: access.backend.persistence }, { status: 201 });

@@ -71,7 +71,7 @@ export async function GET(request: Request) {
   const parsedQuery = parseSearchQuery(query);
   if (!parsedQuery.success) {
     recordActivityEvent(repositories, {
-      actor: { id: session!.actor.id, role: session!.actor.role }, audience: [session!.actor.role, "admin"], visibility: activityVisibility, scope: activityScope, operation: "resource-search", status: "failed",
+      operationId, actor: { id: session!.actor.id, role: session!.actor.role }, audience: [session!.actor.role, "admin"], visibility: activityVisibility, scope: activityScope, operation: "resource-search", status: "failed",
       title: "Search filters need a quick fix", message: "One or more search filters are not valid.", technicalCode: "resource_search_validation", nextAction: "Review the search filters and try again.", retryable: true,
     });
     return NextResponse.json({ error: "Invalid resource search filters", details: parsedQuery.error }, { status: 400 });
