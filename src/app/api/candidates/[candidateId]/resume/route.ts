@@ -18,8 +18,8 @@ export async function POST(request: Request, { params }: ResumeRouteContext) {
   if (!parsed.success) {
     const validationBackend = getRepositoryBackend();
     const validationSession = getAuthSession(request, validationBackend.repositories);
-    if (validationSession) recordActivityEvent(validationBackend.repositories, {
-      actor: { id: validationSession.actor.id, role: validationSession.actor.role }, scope: { candidateId }, operation: "resume-analysis", status: "failed",
+    if (validationSession?.actor.role === "candidate" && validationSession.actor.candidateId) recordActivityEvent(validationBackend.repositories, {
+      actor: { id: validationSession.actor.id, role: validationSession.actor.role }, scope: { candidateId: validationSession.actor.candidateId }, operation: "resume-analysis", status: "failed",
       title: "Reviewed resume needs a quick fix", message: "Resume text or reviewed skills are missing or invalid.", technicalCode: "resume_save_validation", nextAction: "Review the resume fields and try again.", retryable: true,
     });
     return NextResponse.json({ error: "Resume save request is invalid", details: parsed.error.flatten() }, { status: 400 });

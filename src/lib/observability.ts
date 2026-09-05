@@ -69,7 +69,14 @@ function safeUserText(value: string, fallback: string): string {
   return redacted.slice(0, MAX_USER_TEXT) || fallback;
 }
 
-function safeNotificationText(operation: ActivityOperation, status: ActivityStatus, field: "title" | "message" | "nextAction"): string {
+function safeNotificationCopy(value: string, fallback: string): string {
+  const safe = safeUserText(value, fallback);
+  const words = safe.split(/\s+/).filter(Boolean);
+  if (/\r|\n|[<>[\]{}]|(?:https?:\/\/|www\.)|\b[\w.+-]+@[\w.-]+\.[a-z]{2,}\b/i.test(safe) || words.length > 32 || /(?:stack trace|exception|payload|private key|authorization:)/i.test(safe)) return fallback;
+  return safe;
+}
+
+function safeNotificationText(value: string, operation: ActivityOperation, status: ActivityStatus, field: "title" | "message" | "nextAction"): string {
   const operationLabel: Record<ActivityOperation, string> = {
     "resume-analysis": "resume review",
     "job-matching": "job matching",
@@ -85,9 +92,12 @@ function safeNotificationText(operation: ActivityOperation, status: ActivityStat
     system: "system operation",
   }[operation];
   const statusLabel = status === "started" ? "started" : status === "waiting" ? "is waiting" : status === "success" ? "completed" : status === "warning" ? "needs review" : status === "blocked" ? "is blocked" : "needs attention";
-  if (field === "title") return `${operationLabel} ${statusLabel}`;
-  if (field === "message") return status === "success" ? "The workflow update is ready to review." : "Telos recorded a safe workflow update without exposing private details.";
-  return status === "success" ? "Review the update and continue with the next step." : "Review the workflow requirements and try again if needed.";
+  const fallback = field === "title"
+    ? `${operationLabel} ${statusLabel}`
+    : field === "message"
+      ? status === "success" ? "The workflow update is ready to review." : "Telos recorded a safe workflow update without exposing private details."
+      : status === "success" ? "Review the update and continue with the next step." : "Review the workflow requirements and try again if needed.";
+  return safeNotificationCopy(value, fallback);
 }
 
 function safeMetadata(metadata: Record<string, unknown> | undefined): Record<string, string | number | boolean | null> {
@@ -158,11 +168,11 @@ export function recordActivityEvent(repositories: DemoRepositories, input: Activ
     operation: input.operation,
     status: input.status,
     severity: input.severity ?? severityFor(input.status),
-    title: safeNotificationText(input.operation, input.status, "title"),
-    message: safeNotificationText(input.operation, input.status, "message"),
+    title: safeNotificationText(input.title, input.operation, input.status, "title"),
+    message: safeNotificationText(input.message, input.operation, input.status, "message"),
     technicalCode: safeUserText(input.technicalCode, "operation_update").replace(/[^a-zA-Z0-9_.-]/g, "_").slice(0, 80),
     retryable: Boolean(input.retryable),
-    nextAction: safeNotificationText(input.operation, input.status, "nextAction"),
+    nextAction: safeNotificationText(input.nextAction, input.operation, input.status, "nextAction"),
     metadata: safeMetadata(input.metadata),
   };
   try {
