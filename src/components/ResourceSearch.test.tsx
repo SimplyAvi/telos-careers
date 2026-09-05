@@ -20,14 +20,17 @@ describe("ResourceSearch", () => {
     render(<ResourceSearch audience="candidate" initialLocation="Chicago, IL" targetRoles={["IT Support Specialist"]} />);
 
     await waitFor(() => expect(screen.getByRole("heading", { name: "2 options near Chicago, IL" })).toBeTruthy());
+    expect(fetchMock.mock.calls[0]?.[0]).not.toContain("keyword=");
     expect(screen.getAllByText("American Job Center").length).toBeGreaterThan(0);
     expect(screen.getAllByText("IT Support Certificate").length).toBeGreaterThan(0);
     expect(screen.getByText("Demo data")).toBeTruthy();
     expect(screen.getByRole("img", { name: /Map-like preview/ })).toBeTruthy();
 
     fireEvent.change(screen.getByLabelText("ZIP or location"), { target: { value: "60601" } });
+    fireEvent.change(screen.getByLabelText(/Keyword/), { target: { value: "resume help" } });
     fireEvent.click(screen.getByRole("button", { name: "Search nearby" }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
     expect(fetchMock.mock.calls[1]?.[0]).toContain("location=60601");
+    expect(fetchMock.mock.calls[1]?.[0]).toContain("keyword=resume+help");
   });
 });

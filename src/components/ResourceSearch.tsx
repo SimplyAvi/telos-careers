@@ -72,7 +72,7 @@ export function ResourceSearch({ audience, initialLocation, targetRoles = [] }: 
   const [radius, setRadius] = useState("25");
   const [category, setCategory] = useState<ResourceSearchCategory>("all");
   const [resourceType, setResourceType] = useState<ResourceTypeFilter>("");
-  const [keyword, setKeyword] = useState(audience === "candidate" ? targetRoles[0] ?? "" : "");
+  const [keyword, setKeyword] = useState("");
   const [provider, setProvider] = useState("");
   const [results, setResults] = useState<SearchResponse | null>(null);
   const [loading, setLoading] = useState(true);
