@@ -6,7 +6,7 @@ export interface IntegrationDefinition {
   launchUse: string;
 }
 
-import type { AvailabilitySlot, IntegrationStatus, Invoice, ProviderCredentialStatus, ProviderDataMode, ProviderReadiness, ProviderResponseMetadata, TrainingProgram, WorkforceResource } from "@/types/domain";
+import type { AvailabilitySlot, IntegrationStatus, Invoice, PaymentCapability, PaymentProviderMode, PaymentReadiness, PaymentRecord, ProviderCredentialStatus, ProviderDataMode, ProviderReadiness, ProviderResponseMetadata, TrainingProgram, WorkforceResource } from "@/types/domain";
 import { demoTrainingProgram } from "@/data/seed";
 import { demoResources } from "@/data/demo";
 import type { ProviderProvenance } from "@/types/domain";
@@ -20,7 +20,10 @@ export type BLSOEWSProvider = LaborMarketProvider;
 export interface ONETProvider { getOccupationSkills(occupation: string): Promise<{ occupation: string; skills: string[]; provenance: ProviderProvenance } | null>; }
 export type CareerOneStopProvider = WorkforceResourceProvider & { searchTraining(location: string, filters?: ProviderSearchFilters): Promise<TrainingProgram[]> };
 export type MapsProvider = GeocodingProvider;
-export interface PaymentProvider { createInvoice(invoice: Invoice): Promise<{ externalId: string; status: Invoice["status"]; provenance: ProviderProvenance }>; }
+export interface PaymentProvider {
+  createInvoice(invoice: Invoice): Promise<{ externalId: string; status: Invoice["status"]; provenance: ProviderProvenance }>;
+  recordPayment(input: Pick<PaymentRecord, "invoiceId" | "amount" | "currency" | "recordedAt">): Promise<{ externalId: string; status: PaymentRecord["status"]; provenance: ProviderProvenance }>;
+}
 export interface SchedulingProvider { listAvailability(applicationId: string): Promise<{ applicationId: string; slots: AvailabilitySlot[]; provenance: ProviderProvenance }>; }
 
 export interface IntegrationEnvironment {
@@ -427,6 +430,22 @@ export function getIntegrationStatuses(env: ProviderEnvironment = process.env): 
   ];
 }
 
+export function getPaymentCapability(environment: ProviderEnvironment = process.env): PaymentCapability {
+  const status = getIntegrationStatuses(environment).find((item) => item.name === "Payments");
+  const configured = Boolean(environment.PAYMENTS_PROVIDER?.trim());
+  const readiness: PaymentReadiness = status?.readiness === "ready" ? "ready" : configured ? "disabled" : "not-configured";
+  const mode: PaymentProviderMode = "demo";
+  return {
+    provider: status?.source ?? "Provider-neutral billing boundary",
+    mode,
+    readiness,
+    dataMode: "demo",
+    liveClientEnabled: false,
+    demoOnly: true,
+    fallbackReason: "No live payment client is enabled; demo payment state is not processor activity.",
+  };
+}
+
 export function createProviderRegistry(environment: ProviderEnvironment = process.env, fetchImplementation: FetchImplementation = fetch): ProviderRegistry {
   const statuses = getIntegrationStatuses(environment);
   const status = (name: string) => statuses.find((item) => item.name === name)!;
@@ -513,7 +532,10 @@ export function createDemoCareerOneStopProvider(): CareerOneStopProvider {
 }
 
 export function createDemoPaymentProvider(): PaymentProvider {
-  return { async createInvoice(invoice) { return { externalId: `demo-${invoice.id}`, status: invoice.status, provenance: { provider: "Payments demo", dataMode: "demo", retrievedAt: "2026-09-04T00:00:00Z", sourceContext: `Demo invoice for ${invoice.placementId}` } }; } };
+  return {
+    async createInvoice(invoice) { return { externalId: `demo-${invoice.id}`, status: invoice.status, provenance: { provider: "Payments demo", dataMode: "demo", retrievedAt: "2026-09-04T00:00:00Z", sourceContext: `Demo invoice for ${invoice.placementId}` } }; },
+    async recordPayment(input) { return { externalId: `demo-payment-${input.invoiceId}-${input.recordedAt}`, status: "succeeded", provenance: { provider: "Payments demo", dataMode: "demo", retrievedAt: "2026-09-04T00:00:00Z", sourceContext: `Demo payment recording for ${input.invoiceId}` } }; },
+  };
 }
 
 export function createDemoSchedulingProvider(): SchedulingProvider {

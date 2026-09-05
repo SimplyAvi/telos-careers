@@ -22,6 +22,11 @@ export type RecordStatus = "draft" | "active" | "paused" | "archived";
 export type PipelineStage = "new" | "review" | "consent" | "submitted" | "interview" | "offer" | "placed" | "closed";
 export type PaymentStatus = "not-billed" | "pending" | "paid" | "overdue" | "waived";
 export type AgreementStatus = "not-started" | "sent" | "under-review" | "signed" | "expired";
+export type PaymentProviderMode = "demo" | "live";
+export type PaymentReadiness = "ready" | "not-configured" | "disabled";
+export type DocumentKind = "candidate-submission-consent" | "employer-service-agreement" | "placement-invoice-agreement" | "attorney-review";
+export type DocumentStatus = "draft" | "generated" | "sent" | "under-review" | "signed" | "rejected" | "expired";
+export type DocumentSignerRole = "candidate" | "employer" | "recruiter" | "attorney";
 export type ProviderDataMode = "demo" | "live";
 export type ProviderReadiness = "ready" | "missing" | "disabled";
 export type ProviderCredentialStatus = "ready" | "missing" | "not-required";
@@ -119,6 +124,27 @@ export interface Invoice { id: string; placementId: string; amount: number; curr
 export interface Agreement { id: string; kind: "representation" | "employer-placement"; partyId: string; status: AgreementStatus; attorneyReviewRequired: boolean; termsSummary: string; reviewNotes?: string[]; }
 export interface PaymentPlanInstallment { id: string; paymentPlanId: string; installmentNumber: number; amount: number; dueDate: string; status: PaymentStatus; }
 export interface PaymentPlan { id: string; invoiceId: string; installments: number; installmentAmount?: number; installmentAmounts?: number[]; installmentSchedule: PaymentPlanInstallment[]; nextDueDate: string; status: PaymentStatus; }
+export interface PaymentRecord { id: string; invoiceId: string; paymentPlanId?: string; installmentId?: string; amount: number; currency: "USD"; status: "initiated" | "succeeded" | "failed"; recordedAt: string; providerMode: PaymentProviderMode; providerReference: string; }
+export interface PaymentCapability { provider: string; mode: PaymentProviderMode; readiness: PaymentReadiness; dataMode: ProviderDataMode; liveClientEnabled: boolean; demoOnly: boolean; fallbackReason: string; }
+export interface WorkflowDocument {
+  id: string;
+  kind: DocumentKind;
+  status: DocumentStatus;
+  versionLabel: string;
+  generatedAt: string;
+  requiredSignerRole: DocumentSignerRole;
+  templateLabel: string;
+  candidateId?: string;
+  employerId?: string;
+  jobId?: string;
+  applicationId?: string;
+  placementId?: string;
+  invoiceId?: string;
+  attorneyReviewRequired: boolean;
+  attorneyReviewed: boolean;
+  attorneyReviewedAt?: string;
+  reviewNotes: string[];
+}
 
 export interface CareerEvent { id: string; name: string; host: string; startsAt: string; location: string; latitude: number; longitude: number; tags: string[]; capacity: number; registrationUrl?: string; }
 export interface RSVP { id: string; eventId: string; candidateId: string; status: "going" | "waitlisted" | "cancelled"; checkedIn: boolean; }

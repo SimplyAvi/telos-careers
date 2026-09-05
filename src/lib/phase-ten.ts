@@ -1,0 +1,134 @@
+import type { AuthSession, DocumentKind, DocumentStatus, Invoice, PaymentPlan, PaymentRecord, WorkflowDocument } from "@/types/domain";
+import { createDemoPaymentProvider, getPaymentCapability } from "@/lib/integrations";
+import { assertValidDateTime } from "@/lib/validation";
+import type { DemoRepositories } from "@/lib/repositories";
+import { canEmployerAccessApplication, hasAuthorizedSubmission } from "@/lib/auth";
+
+export const documentKindLabels: Record<DocumentKind, string> = {
+  "candidate-submission-consent": "Candidate submission consent",
+  "employer-service-agreement": "Employer service agreement",
+  "placement-invoice-agreement": "Placement and invoice agreement",
+  "attorney-review": "Attorney review checklist",
+};
+
+export const documentSignerRoles: Record<DocumentKind, WorkflowDocument["requiredSignerRole"]> = {
+  "candidate-submission-consent": "candidate",
+  "employer-service-agreement": "employer",
+  "placement-invoice-agreement": "employer",
+  "attorney-review": "attorney",
+};
+
+export function assertMoneyAmount(amount: number, label = "Amount"): void {
+  if (!Number.isFinite(amount) || amount < 0) throw new Error(`${label} must be a non-negative number`);
+  const cents = Math.round(amount * 100);
+  if (Math.abs(amount * 100 - cents) > Number.EPSILON * Math.max(1, Math.abs(amount * 100))) throw new Error(`${label} must use at most two decimal places`);
+}
+
+const cents = (amount: number) => Math.round(amount * 100);
+const fromCents = (amount: number) => amount / 100;
+
+export function createWorkflowDocument(input: {
+  id: string;
+  kind: DocumentKind;
+  generatedAt: string;
+  versionLabel: string;
+  candidateId?: string;
+  employerId?: string;
+  jobId?: string;
+  applicationId?: string;
+  placementId?: string;
+  invoiceId?: string;
+}): WorkflowDocument {
+  assertValidDateTime(input.generatedAt, "Document generatedAt");
+  if (!input.versionLabel.trim()) throw new Error("Document version label is required");
+  if (input.kind === "candidate-submission-consent" && (!input.candidateId || !input.applicationId)) throw new Error("Candidate consent documents require a candidate and application");
+  if (input.kind === "employer-service-agreement" && !input.employerId) throw new Error("Employer service agreements require an employer");
+  if (input.kind === "placement-invoice-agreement" && (!input.employerId || !input.placementId || !input.invoiceId)) throw new Error("Placement and invoice agreements require an employer, placement, and invoice");
+  return {
+    id: input.id,
+    kind: input.kind,
+    status: "generated",
+    versionLabel: input.versionLabel.trim(),
+    generatedAt: input.generatedAt,
+    requiredSignerRole: documentSignerRoles[input.kind],
+    templateLabel: `Demo ${documentKindLabels[input.kind]} placeholder - attorney review required`,
+    candidateId: input.candidateId,
+    employerId: input.employerId,
+    jobId: input.jobId,
+    applicationId: input.applicationId,
+    placementId: input.placementId,
+    invoiceId: input.invoiceId,
+    attorneyReviewRequired: true,
+    attorneyReviewed: false,
+    reviewNotes: ["Workflow placeholder only. This is not legal advice or a production legal template."],
+  };
+}
+
+export function reviewWorkflowDocument(document: WorkflowDocument, decision: "approve" | "reject", note: string, reviewedAt: string): WorkflowDocument {
+  assertValidDateTime(reviewedAt, "Attorney review timestamp");
+  if (!note.trim()) throw new Error("Review note is required");
+  const status: DocumentStatus = decision === "approve" ? "under-review" : "rejected";
+  return { ...document, status, attorneyReviewed: true, attorneyReviewedAt: reviewedAt, reviewNotes: [...document.reviewNotes, note.trim()] };
+}
+
+export async function recordDemoPayment(input: {
+  invoice: Invoice;
+  paymentPlan?: PaymentPlan;
+  installmentId?: string;
+  amount: number;
+  recordedAt: string;
+  existingRecordIds: string[];
+}): Promise<{ invoice: Invoice; paymentPlan?: PaymentPlan; payment: PaymentRecord }> {
+  assertValidDateTime(input.recordedAt, "Payment recordedAt");
+  assertMoneyAmount(input.invoice.amount, "Invoice amount");
+  assertMoneyAmount(input.amount, "Payment amount");
+  const invoiceCents = cents(input.invoice.amount);
+  const paymentCents = cents(input.amount);
+  let updatedPlan = input.paymentPlan;
+  let installmentId = input.installmentId;
+  if (updatedPlan) {
+    const installment = installmentId ? updatedPlan.installmentSchedule.find((item) => item.id === installmentId) : updatedPlan.installmentSchedule.find((item) => item.status !== "paid");
+    if (!installment) throw new Error("No unpaid payment-plan installment is available");
+    if (installment.status === "paid") throw new Error("Payment-plan installment is already paid");
+    if (paymentCents !== cents(installment.amount)) throw new Error("Payment amount must match the selected installment exactly");
+    installmentId = installment.id;
+    const schedule = updatedPlan.installmentSchedule.map((item) => item.id === installment.id ? { ...item, status: "paid" as const } : item);
+    const complete = schedule.every((item) => item.status === "paid");
+    updatedPlan = { ...updatedPlan, installmentSchedule: schedule, installmentAmount: schedule[0]?.amount, installmentAmounts: schedule.map((item) => item.amount), status: complete ? "paid" : "pending" };
+  } else if (paymentCents !== invoiceCents) {
+    throw new Error("Payment amount must match the invoice exactly");
+  }
+  const recordIdBase = `payment-${input.invoice.id}-${installmentId ?? "full"}`;
+  const usedIds = new Set(input.existingRecordIds);
+  let recordId = recordIdBase;
+  let suffix = 2;
+  while (usedIds.has(recordId)) recordId = `${recordIdBase}-${suffix++}`;
+  const provider = await createDemoPaymentProvider().recordPayment({ invoiceId: input.invoice.id, amount: input.amount, currency: "USD", recordedAt: input.recordedAt });
+  const payment: PaymentRecord = { id: recordId, invoiceId: input.invoice.id, paymentPlanId: updatedPlan?.id, installmentId, amount: fromCents(paymentCents), currency: "USD", status: "succeeded", recordedAt: input.recordedAt, providerMode: "demo", providerReference: provider.externalId };
+  return { invoice: { ...input.invoice, status: updatedPlan?.status === "paid" || !updatedPlan ? "paid" : "pending" }, paymentPlan: updatedPlan, payment };
+}
+
+export function visibleWorkflowDocuments(session: AuthSession, repositories: DemoRepositories): WorkflowDocument[] {
+  if (session.actor.role === "recruiter") return repositories.documents.list();
+  if (session.actor.role === "candidate") return repositories.documents.list().filter((document) => document.candidateId === session.actor.candidateId && document.kind === "candidate-submission-consent");
+  if (session.actor.role !== "employer") return [];
+  return repositories.documents.list().filter((document) => {
+    if (document.employerId !== session.actor.employerId || !document.applicationId) return false;
+    const application = repositories.applications.get(document.applicationId);
+    return Boolean(application && canEmployerAccessApplication(session, application, repositories).allowed);
+  });
+}
+
+export function visibleInvoices(session: AuthSession, repositories: DemoRepositories) {
+  if (session.actor.role === "recruiter") return repositories.invoices.list();
+  if (session.actor.role !== "employer") return [];
+  return repositories.invoices.list().filter((invoice) => {
+    const placement = repositories.placements.get(invoice.placementId);
+    const application = placement ? repositories.applications.get(placement.applicationId) : undefined;
+    return Boolean(application && hasAuthorizedSubmission(application, repositories) && canEmployerAccessApplication(session, application, repositories).allowed);
+  });
+}
+
+export function paymentCapability() {
+  return getPaymentCapability();
+}

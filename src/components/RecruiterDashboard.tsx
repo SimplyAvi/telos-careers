@@ -18,9 +18,12 @@ type CrmData = {
   jobOrders: Array<{ id: string; title: string; employerId: string; openings: number; status: string }>;
   interviews: Array<{ id: string; applicationId: string; scheduledAt: string; format: string; status: string }>;
   invoices: Array<{ id: string; amount: number; dueDate: string; status: string }>;
-  paymentPlans: Array<{ id: string; installments: number; nextDueDate: string; status: string }>;
+  paymentPlans: Array<{ id: string; invoiceId: string; installments: number; nextDueDate: string; status: string; installmentSchedule: Array<{ id: string; amount: number; status: string }> }>;
   followUps: Array<{ id: string; applicationId: string; dueAt: string; channel: string; note: string; status: string }>;
   dataMode: string;
+  paymentCapability?: { provider: string; mode: string; readiness: string; dataMode: string; liveClientEnabled: boolean; demoOnly: boolean; fallbackReason: string };
+  documents: Array<{ id: string; kind: string; status: string; versionLabel: string; generatedAt: string; requiredSignerRole: string; templateLabel: string; applicationId?: string; invoiceId?: string; attorneyReviewRequired: boolean; attorneyReviewed: boolean; reviewNotes: string[] }>;
+  paymentRecords: Array<{ id: string; invoiceId: string; amount: number; status: string; recordedAt: string; providerMode: string }>;
 };
 
 const nextStage: Partial<Record<PipelineStage, PipelineStage>> = { submitted: "interview", interview: "offer", offer: "placed" };
@@ -42,10 +45,15 @@ export function RecruiterDashboard() {
   const [shortlistReason, setShortlistReason] = useState("Strong match for the role requirements.");
 
   const load = async () => {
-    const response = await fetch("/api/crm-pipeline", { headers: getDemoAuthHeaders() });
-    const body = await response.json();
-    if (!response.ok) throw new Error(body.error || "Recruiter workspace could not be loaded.");
-    setData(body);
+    const [crmResponse, financeResponse] = await Promise.all([
+      fetch("/api/crm-pipeline", { headers: getDemoAuthHeaders() }),
+      fetch("/api/finance-documents", { headers: getDemoAuthHeaders() }),
+    ]);
+    const body = await crmResponse.json();
+    const financeBody = await financeResponse.json();
+    if (!crmResponse.ok) throw new Error(body.error || "Recruiter workspace could not be loaded.");
+    if (!financeResponse.ok) throw new Error(financeBody.error || "Payment and document status could not be loaded.");
+    setData({ ...body, ...financeBody, documents: financeBody.documents ?? [], paymentRecords: financeBody.paymentRecords ?? [] });
     setTaskApplicationId((current) => current || body.applications[0]?.id || "");
     setScheduleApplicationId((current) => current || body.applications[0]?.id || "");
     setShortlistCandidateId((current) => current || body.candidates[0]?.id || "");
@@ -62,6 +70,18 @@ export function RecruiterDashboard() {
       setNotice(body.message || "CRM action recorded.");
       await load();
     } catch (cause) { setError(cause instanceof Error ? cause.message : "That CRM action was not accepted."); }
+    finally { setBusy(""); }
+  };
+
+  const financeAct = async (key: string, payload: Record<string, unknown>) => {
+    setBusy(key); setError(""); setNotice("");
+    try {
+      const response = await fetch("/api/finance-documents", { method: "POST", headers: { "Content-Type": "application/json", ...getDemoAuthHeaders() }, body: JSON.stringify(payload) });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error || "Payment or document action was not accepted.");
+      setNotice(body.message || "Finance or document action recorded.");
+      await load();
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Payment or document action was not accepted."); }
     finally { setBusy(""); }
   };
 
@@ -92,6 +112,10 @@ export function RecruiterDashboard() {
   if (!data && !error) return <section className="card dashboardLoading" aria-live="polite">Loading recruiter operations workspace...</section>;
   if (error && !data) return <section className="card formAlert error" role="alert">{error}</section>;
   if (!data) return null;
+  const invoice = data.invoices[0];
+  const plan = invoice ? data.paymentPlans.find((item) => item.id === `plan-${invoice.id}`) : undefined;
+  const nextInstallment = plan?.installmentSchedule.find((item) => item.status !== "paid");
+  const nextPaymentAmount = nextInstallment?.amount ?? invoice?.amount;
 
   return (
     <section className="crmDashboard" aria-labelledby="recruiter-dashboard-title">
@@ -117,7 +141,9 @@ export function RecruiterDashboard() {
         </aside>
       </div>
 
-      <div className="grid two"><section className="card" aria-labelledby="interviews-title"><div className="sectionHeading"><div><p className="eyebrow">Calendar</p><h3 id="interviews-title">Interview schedule</h3></div></div>{data.interviews.length ? <ul className="timeline">{data.interviews.map((item) => <li key={item.id}><span className="timelineDot" aria-hidden="true" /><div><strong>{dateLabel(item.scheduledAt)} - {item.format}</strong><small>{item.applicationId} - {item.status}</small></div></li>)}</ul> : <p className="emptyState">No interviews scheduled. Submit an authorized candidate to unlock scheduling.</p>}</section><section className="card" aria-labelledby="billing-title"><p className="eyebrow">Revenue operations</p><h3 id="billing-title">Invoice and payment plan</h3>{data.invoices.map((invoice) => <div className="financeRow" key={invoice.id}><div><strong>{invoice.id}</strong><span>${invoice.amount.toLocaleString()} - due {dateLabel(invoice.dueDate)}</span></div><span className={`statusBadge status-${invoice.status}`}>{invoice.status}</span></div>)}{data.paymentPlans.map((plan) => <div className="financeRow" key={plan.id}><div><strong>{plan.installments}-part payment plan</strong><span>Next due {dateLabel(plan.nextDueDate)}</span></div><span className="statusBadge status-pending">{plan.status}</span></div>)}<small className="privacyNote">Demo payment state only. A configured database still fails closed until a live repository adapter and payment provider are approved.</small></section></div>
+      <div className="grid two"><section className="card" aria-labelledby="interviews-title"><div className="sectionHeading"><div><p className="eyebrow">Calendar</p><h3 id="interviews-title">Interview schedule</h3></div></div>{data.interviews.length ? <ul className="timeline">{data.interviews.map((item) => <li key={item.id}><span className="timelineDot" aria-hidden="true" /><div><strong>{dateLabel(item.scheduledAt)} - {item.format}</strong><small>{item.applicationId} - {item.status}</small></div></li>)}</ul> : <p className="emptyState">No interviews scheduled. Submit an authorized candidate to unlock scheduling.</p>}</section><section className="card" aria-labelledby="billing-title"><div className="sectionHeading"><div><p className="eyebrow">Revenue operations</p><h3 id="billing-title">Invoice and payment plan</h3></div><span className="statusBadge status-pending">Demo only</span></div>{data.paymentCapability ? <p className="workflowNotice"><strong>{data.paymentCapability.provider}</strong> is not connected. {data.paymentCapability.fallbackReason}</p> : null}{data.invoices.map((invoice) => <div className="financeRow" key={invoice.id}><div><strong>{invoice.id}</strong><span>${invoice.amount.toLocaleString()} - due {dateLabel(invoice.dueDate)}</span></div><span className={`statusBadge status-${invoice.status}`}>{invoice.status}</span></div>)}{data.paymentPlans.map((plan) => <div className="financeRow" key={plan.id}><div><strong>{plan.installments}-part payment plan</strong><span>Next due {dateLabel(plan.nextDueDate)} - exact cents preserved</span></div><span className={`statusBadge status-${plan.status}`}>{plan.status}</span></div>)}{invoice && plan && plan.status !== "paid" ? <button type="button" className="primaryButton" disabled={Boolean(busy)} onClick={() => void financeAct("payment", { action: "record-demo-payment", invoiceId: invoice.id, paymentPlanId: plan.id, amount: nextPaymentAmount, recordedAt: new Date().toISOString() })}>{busy === "payment" ? "Recording..." : `Record demo installment ($${nextPaymentAmount?.toLocaleString()})`}</button> : null}<small className="privacyNote">Demo payment state only. This control updates the local workflow and never charges a card or creates a processor transaction.</small></section></div>
+
+      <section className="card workflowDocuments" aria-labelledby="documents-title"><div className="sectionHeading"><div><p className="eyebrow">Compliance workflow</p><h3 id="documents-title">Agreements and attorney review</h3><p>These are status records and placeholders for review. They are not legal advice or production-ready templates.</p></div><span className="statusBadge status-consent">Attorney review</span></div><div className="documentList">{data.documents.map((document) => <article className="documentRow" key={document.id}><div><strong>{document.kind.replaceAll("-", " ")}</strong><span>{document.versionLabel} - signer: {document.requiredSignerRole}</span><small>{document.templateLabel}</small></div><div className="documentMeta"><span className={`statusBadge status-${document.status}`}>{document.status}</span>{document.attorneyReviewed ? <span className="reviewedLabel">Review recorded</span> : <button type="button" className="secondaryButton" disabled={Boolean(busy)} onClick={() => void financeAct(document.id, { action: "review-document", documentId: document.id, decision: "approve", note: "Recruiter workflow review complete; counsel approval remains outside this demo.", reviewedAt: new Date().toISOString() })}>{busy === document.id ? "Saving..." : "Record review"}</button>}</div></article>)}</div><button type="button" className="secondaryButton" disabled={Boolean(busy)} onClick={() => void financeAct("generate-document", { action: "generate-document", kind: "placement-invoice-agreement", versionLabel: "demo-placement-invoice-v2", applicationId: "app-1", placementId: "placement-1", invoiceId: "inv-1", generatedAt: new Date().toISOString() })}>Generate placement agreement status</button></section>
     </section>
   );
 }

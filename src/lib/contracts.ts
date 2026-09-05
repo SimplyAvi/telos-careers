@@ -36,6 +36,14 @@ export const employerReviewActionSchema = z.object({
   occurredAt: canonicalTimestampSchema.optional(),
 });
 
+export const documentKindSchema = z.enum(["candidate-submission-consent", "employer-service-agreement", "placement-invoice-agreement", "attorney-review"]);
+export const financeDocumentRequestSchema = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("initiate-payment"), invoiceId: z.string().trim().min(1) }).strict(),
+  z.object({ action: z.literal("record-demo-payment"), invoiceId: z.string().trim().min(1), paymentPlanId: z.string().trim().min(1).optional(), installmentId: z.string().trim().min(1).optional(), amount: z.number().finite(), recordedAt: canonicalTimestampSchema.optional() }).strict(),
+  z.object({ action: z.literal("generate-document"), kind: documentKindSchema, versionLabel: z.string().trim().min(1).max(80), candidateId: z.string().trim().min(1).optional(), employerId: z.string().trim().min(1).optional(), jobId: z.string().trim().min(1).optional(), applicationId: z.string().trim().min(1).optional(), placementId: z.string().trim().min(1).optional(), invoiceId: z.string().trim().min(1).optional(), generatedAt: canonicalTimestampSchema.optional() }).strict(),
+  z.object({ action: z.literal("review-document"), documentId: z.string().trim().min(1), decision: z.enum(["approve", "reject"]), note: z.string().trim().min(1).max(500), reviewedAt: canonicalTimestampSchema.optional() }).strict(),
+]);
+
 export const eventActionSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("rsvp"), eventId: z.string().trim().min(1), candidateId: z.string().trim().min(1) }),
   z.object({

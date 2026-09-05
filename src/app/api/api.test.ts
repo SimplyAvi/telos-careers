@@ -10,6 +10,7 @@ import { POST as candidateResumePOST } from "@/app/api/candidates/[candidateId]/
 import { GET as databaseStatusGET } from "@/app/api/database/status/route";
 import { GET as employerCandidatesGET, POST as employerCandidatesPOST } from "@/app/api/employer-candidates/route";
 import { GET as integrationStatusGET } from "@/app/api/integrations/status/route";
+import { GET as financeDocumentsGET, POST as financeDocumentsPOST } from "@/app/api/finance-documents/route";
 import { readDatabaseConfig } from "@/lib/database-config";
 import { getDemoRepositories, resetDemoRepositories } from "@/lib/demo-store";
 import { DEMO_PERSONA_HEADER } from "@/lib/auth";
@@ -37,7 +38,7 @@ describe("MVP API contracts", () => {
     expect(body.mode).toBe(config.mode);
     expect(body.persistence).toBe(config.mode === "demo" ? "demo-in-memory" : "configured-database-adapter-pending");
     expect(body.livePersistenceReady).toBe(false);
-    expect(body.migrations).toMatchObject({ ready: true, count: 1, appliedCount: 0, pendingCount: 1, execution: "dry-run", dryRunValidated: true });
+    expect(body.migrations).toMatchObject({ ready: true, count: 2, appliedCount: 0, pendingCount: 2, execution: "dry-run", dryRunValidated: true });
     expect(body.migrations.checksums[0].checksum).toMatch(/^[a-f0-9]{64}$/);
     expect(body.connection.redactedConnectionUrl).toBe(config.diagnostics.redactedConnectionUrl);
   });
@@ -232,6 +233,37 @@ describe("MVP API contracts", () => {
     expect((await rsvpResponse.json()).rsvp.status).toBe("going");
     const afterMutation = await resourcesGET(new Request("http://localhost/api/resources-events?location=Chicago&radiusMiles=25"));
     expect((await afterMutation.json()).rsvps).toEqual(expect.arrayContaining([expect.objectContaining({ eventId: "event-1", candidateId: "cand-demo", status: "going" })]));
+  });
+
+  it("exposes demo finance readiness, records payments, and filters documents by role", async () => {
+    resetDemoRepositories();
+    const recruiter = await financeDocumentsGET(demoRequest("http://localhost/api/finance-documents", "recruiter"));
+    const recruiterBody = await recruiter!.json();
+    expect(recruiter!.status).toBe(200);
+    expect(recruiterBody.paymentCapability).toMatchObject({ mode: "demo", demoOnly: true, liveClientEnabled: false, dataMode: "demo" });
+    expect(recruiterBody.invoices).toHaveLength(1);
+    expect(recruiterBody.documents).toHaveLength(4);
+    expect(JSON.stringify(recruiterBody)).not.toMatch(/secret|token|password/i);
+
+    const employer = await financeDocumentsGET(demoRequest("http://localhost/api/finance-documents", "employer"));
+    const employerBody = await employer!.json();
+    expect(employer!.status).toBe(200);
+    expect(employerBody.invoices).toEqual([expect.objectContaining({ id: "inv-1" })]);
+    expect(employerBody.documents.every((document: { employerId?: string }) => document.employerId === "emp-1")).toBe(true);
+
+    const candidate = await financeDocumentsGET(demoRequest("http://localhost/api/finance-documents", "candidate"));
+    const candidateBody = await candidate!.json();
+    expect(candidate!.status).toBe(200);
+    expect(candidateBody.invoices).toEqual([]);
+    expect(candidateBody.documents).toEqual([expect.objectContaining({ kind: "candidate-submission-consent" })]);
+
+    const payment = await financeDocumentsPOST(demoRequest("http://localhost/api/finance-documents", "recruiter", { method: "POST", body: JSON.stringify({ action: "record-demo-payment", invoiceId: "inv-1", paymentPlanId: "plan-inv-1", amount: 5400, recordedAt: "2026-09-15T12:00:00Z" }) }));
+    expect(payment.status).toBe(201);
+    expect((await payment.json()).payment).toMatchObject({ status: "succeeded", providerMode: "demo", amount: 5400 });
+    const denied = await financeDocumentsPOST(demoRequest("http://localhost/api/finance-documents", "employer", { method: "POST", body: JSON.stringify({ action: "record-demo-payment", invoiceId: "inv-1", amount: 10800 }) }));
+    expect(denied.status).toBe(403);
+    const unknown = await financeDocumentsPOST(demoRequest("http://localhost/api/finance-documents", "recruiter", { method: "POST", body: JSON.stringify({ action: "record-demo-payment", invoiceId: "missing-invoice", amount: 100 }) }));
+    expect(unknown.status).toBe(404);
   });
 
   it("validates search filters and keeps category boundaries explicit", async () => {
