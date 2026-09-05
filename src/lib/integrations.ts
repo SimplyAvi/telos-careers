@@ -33,7 +33,7 @@ export interface IntegrationEnvironment {
 
 const supportsDemoResourceLocation = (location: string) => {
   const normalized = location.trim().toLowerCase();
-  return normalized === "chicago" || normalized === "chicago, il" || normalized === "illinois";
+  return normalized === "chicago" || normalized === "chicago, il" || normalized === "60601" || normalized === "illinois";
 };
 
 const demoGeocodingLocations = new Map([
