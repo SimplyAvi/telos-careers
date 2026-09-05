@@ -8,6 +8,12 @@ const noStoreHeaders = { "Cache-Control": "no-store, max-age=0" };
 
 export async function handleHealthRequest(request: Request, detailed = false): Promise<NextResponse> {
   if (detailed) {
+    if (getRuntimeMode() === "production") {
+      return NextResponse.json({
+        error: "Detailed readiness is unavailable until a production authentication provider is configured.",
+        code: "readiness_unavailable",
+      }, { status: 503, headers: noStoreHeaders });
+    }
     const backend = getRepositoryBackend();
     const access = isRecruiterWorkflow(getAuthSession(request, backend.repositories));
     if (!access.allowed) {

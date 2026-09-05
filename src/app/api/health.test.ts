@@ -42,4 +42,25 @@ describe("health and readiness endpoints", () => {
     expect(response.status).toBe(200);
     expect((await response.json()).configuration).toBeDefined();
   });
+
+  it("rejects demo persona authorization for detailed readiness in production", async () => {
+    vi.stubEnv("TELOS_RUNTIME_MODE", "production");
+
+    const response = await readinessGET(request("http://localhost/api/readiness", "admin"));
+    const body = await response.json();
+    const publicResponse = await healthGET(request("http://localhost/api/health", "admin"));
+    const publicBody = await publicResponse.json();
+
+    expect(response.status).toBe(503);
+    expect(body).toEqual({
+      error: "Detailed readiness is unavailable until a production authentication provider is configured.",
+      code: "readiness_unavailable",
+    });
+    expect(JSON.stringify(body)).not.toContain("DATABASE_URL");
+    expect(JSON.stringify(body)).not.toContain("placeholder");
+    expect(publicResponse.status).toBe(200);
+    expect(publicBody).toMatchObject({ status: "ok", runtimeMode: "production" });
+    expect(publicBody).not.toHaveProperty("database");
+    expect(JSON.stringify(publicBody)).not.toContain("placeholder");
+  });
 });
