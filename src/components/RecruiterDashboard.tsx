@@ -27,7 +27,7 @@ type CrmData = {
 };
 
 const nextStage: Partial<Record<PipelineStage, PipelineStage>> = { submitted: "interview", interview: "offer", offer: "placed" };
-const dateLabel = (value: string) => new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric" }).format(new Date(value));
+const dateLabel = (value: string) => new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }).format(new Date(value));
 
 export function RecruiterDashboard() {
   const [data, setData] = useState<CrmData | null>(null);

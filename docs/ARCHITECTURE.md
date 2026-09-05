@@ -73,7 +73,7 @@ The matching engine currently uses explainable rules for trust and auditability.
 
 ## MVP implementation boundaries
 
-The first deployable surface is a Next.js modular monolith. Typed records live in `src/types/domain.ts`; pure matching, resume analysis, and workflow rules live in `src/lib/`. Demo fixtures in `src/data/` make the UI and API usable without credentials. API route handlers expose outputs at `/api/matches`, `/api/candidates`, `/api/candidates/:candidateId/resume`, `/api/resume-analysis`, `/api/resources-events`, `/api/crm-pipeline`, `/api/employer-candidates`, `/api/market-intelligence`, `/api/integrations/status`, and `/api/database/status`.
+The first deployable surface is a Next.js modular monolith. Typed records live in `src/types/domain.ts`; pure matching, resume analysis, and workflow rules live in `src/lib/`. Demo fixtures in `src/data/` make the UI and API usable without credentials. API route handlers expose outputs at `/api/matches`, `/api/candidates`, `/api/candidates/:candidateId/resume`, `/api/resume-analysis`, `/api/resources-events`, `/api/crm-pipeline`, `/api/finance-documents`, `/api/employer-candidates`, `/api/market-intelligence`, `/api/integrations/status`, and `/api/database/status`.
 
 ```mermaid
 flowchart LR
@@ -118,6 +118,8 @@ The route layer validates POST payloads with Zod contracts, validates GET query 
 | `/api/resources-events` `POST` | Record RSVP or create follow-up work items | Validated event actions, demo repository response |
 | `/api/crm-pipeline` | Return recruiter queue, job orders, interviews, tasks, placements, invoices, payment plans, and audit projections; admin receives aggregate health only | Recruiter role for private records |
 | `/api/crm-pipeline` `POST` | Review, shortlist, request/record consent, submit, schedule interviews, advance stages, and create follow-ups | Candidate consent and canonical UTC audit fields are required for submission |
+| `/api/finance-documents` | Return payment readiness, invoices, payment plans, payment records, and role-filtered workflow documents; admin receives aggregate readiness only | Demo-only payment state, consent-backed visibility, and attorney-review placeholders |
+| `/api/finance-documents` `POST` | Initiate or record demo payments, generate workflow-document status records, and record workflow review | Exact-cent installments, canonical UTC timestamps, role access, and no processor charge |
 | `/api/employer-candidates` | Return employer-scoped candidate review projections | Employer role, job ownership, submitted status, and consent evidence are required |
 | `/api/employer-candidates` `POST` | Record employer interest or rejection | Narrow employer action with actor, reason, application context, and UTC audit timestamp |
 | `/api/market-intelligence` | Return labor, occupation skills, and training data | Registry-selected BLS/O*NET/CareerOneStop providers, candidate-safe readiness metadata, fallback reasons, and live/demo provenance |
