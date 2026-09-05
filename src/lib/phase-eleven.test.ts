@@ -70,10 +70,12 @@ describe("safe operational diagnostics", () => {
   it("redacts prefixed secret assignments in operational logs", () => {
     const output = vi.spyOn(console, "info").mockImplementation(() => undefined);
 
-    logOperationalEvent("info", "provider configuration", { detail: "STRIPE_SECRET_KEY=\"stripe secret & value; suffix\" SCHEDULING_API_KEY=schedule-secret&suffix;more" });
+    logOperationalEvent("info", "provider configuration", { detail: "STRIPE_SECRET_KEY=\"stripe secret & value; suffix\" SCHEDULING_API_KEY=schedule-secret&suffix;more PRIVATE_KEY=private-secret&suffix CONNECTION_STRING=connection-secret;tail" });
 
     expect(output.mock.calls[0]?.[0]).not.toContain("stripe-secret");
     expect(output.mock.calls[0]?.[0]).not.toContain("schedule-secret");
+    expect(output.mock.calls[0]?.[0]).not.toContain("private-secret");
+    expect(output.mock.calls[0]?.[0]).not.toContain("connection-secret");
     expect(output.mock.calls[0]?.[0]).not.toContain("suffix");
     output.mockRestore();
   });

@@ -3,7 +3,7 @@
 const SECRET_KEY = /^(?:(?:[a-z0-9]+[_-])*(?:secret|token|api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|session[_-]?secret|auth[_-]?session[_-]?secret|password|passwd|private[_-]?key|authorization|cookie|connection[_-]?string|database[_-]?url|webhook[_-]?secret)(?:[_-][a-z0-9]+)*)$/i;
 const SAFE_STATUS_KEY = /(?:configured|valid|status|enabled|only)$/i;
 const BEARER_TOKEN = /\bBearer\s+[^\s,;]+/gi;
-const ASSIGNMENT_SECRET = /((?:[a-z0-9]+[_-])*(?:api[_-]?key|token|secret|password|passwd|authorization|credential|database[_-]?url|webhook[_-]?secret)(?:[_-][a-z0-9]+)*[=:])("[^"]*"|'[^']*'|[^\s]+)/gi;
+const ASSIGNMENT_SECRET = /((?:[a-z0-9]+[_-])*(?:secret|token|api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|session[_-]?secret|auth[_-]?session[_-]?secret|password|passwd|private[_-]?key|authorization|cookie|connection[_-]?string|database[_-]?url|webhook[_-]?secret|credential)(?:[_-][a-z0-9]+)*[=:])("[^"]*"|'[^']*'|[^\s]+)/gi;
 
 export const REDACTED_VALUE = "[redacted]";
 
