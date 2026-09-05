@@ -5,7 +5,7 @@ import { getRuntimeMode, type RuntimeMode } from "@/lib/runtime-mode";
 import type { IntegrationStatus } from "@/types/domain";
 
 export { getRuntimeMode } from "@/lib/runtime-mode";
-export type ReadinessState = "demo" | "configured" | "live-capable" | "missing-credentials" | "unimplemented" | "invalid";
+export type ReadinessState = "demo" | "configured" | "live-capable" | "missing-credentials" | "unimplemented" | "disabled" | "invalid";
 type Environment = Readonly<Record<string, string | undefined>>;
 
 export interface ConfigurationIssue {
@@ -79,6 +79,7 @@ function validDatabaseUrl(value: string | undefined): boolean {
 
 function providerState(status: IntegrationStatus, mode: RuntimeMode): ReadinessState {
   if (status.readiness === "ready") return "live-capable";
+  if (status.readiness === "disabled" && status.configured && status.liveCapable) return "disabled";
   if (!status.configured) return mode === "production" ? "missing-credentials" : "demo";
   if (status.liveCapable === false) return "unimplemented";
   if (status.credentialStatus === "missing") return "missing-credentials";

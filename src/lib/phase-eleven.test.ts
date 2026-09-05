@@ -47,6 +47,16 @@ describe("Phase 11 production configuration", () => {
     expect(getRuntimeMode({ TELOS_RUNTIME_MODE: "staging", NODE_ENV: "production" })).toBe("production");
     expect(getRuntimeMode({ TELOS_RUNTIME_MODE: "demo", NODE_ENV: "production" })).toBe("demo");
   });
+
+  it("reports configured providers as feature-disabled when live providers are off", () => {
+    const status = getRuntimeConfigStatus({
+      TELOS_ENABLE_LIVE_PROVIDERS: "false",
+      ONET_API_KEY: "configured-value",
+      ONET_API_URL: "https://onet.example.invalid/skills",
+    });
+
+    expect(status.providers.find((provider) => provider.name === "O*NET")).toMatchObject({ state: "disabled", dataMode: "demo" });
+  });
 });
 
 describe("safe operational diagnostics", () => {
