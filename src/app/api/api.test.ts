@@ -264,8 +264,9 @@ describe("MVP API contracts", () => {
     expect(denied.status).toBe(403);
     const unknown = await financeDocumentsPOST(demoRequest("http://localhost/api/finance-documents", "recruiter", { method: "POST", body: JSON.stringify({ action: "record-demo-payment", invoiceId: "missing-invoice", amount: 100 }) }));
     expect(unknown.status).toBe(404);
-    const mismatched = await financeDocumentsPOST(demoRequest("http://localhost/api/finance-documents", "recruiter", { method: "POST", body: JSON.stringify({ action: "generate-document", kind: "placement-invoice-agreement", versionLabel: "demo-v2", candidateId: "cand-demo", employerId: "emp-1", jobId: "job-1", applicationId: "app-1", placementId: "placement-1", invoiceId: "inv-1" }) }));
+    const mismatched = await financeDocumentsPOST(demoRequest("http://localhost/api/finance-documents", "recruiter", { method: "POST", body: JSON.stringify({ action: "generate-document", kind: "placement-invoice-agreement", versionLabel: "demo-v2", employerId: "emp-1", placementId: "placement-1", invoiceId: "inv-1" }) }));
     expect(mismatched.status).toBe(201);
+    expect((await mismatched.clone().json()).document).toMatchObject({ candidateId: "cand-demo", jobId: "job-1", applicationId: "app-1", placementId: "placement-1", invoiceId: "inv-1" });
     const unrelatedJob = await financeDocumentsPOST(demoRequest("http://localhost/api/finance-documents", "recruiter", { method: "POST", body: JSON.stringify({ action: "generate-document", kind: "employer-service-agreement", versionLabel: "demo-v3", employerId: "emp-1", applicationId: "app-1", jobId: "job-2" }) }));
     expect(unrelatedJob.status).toBe(422);
     expect((await unrelatedJob.json()).error).toBe("job is not linked to application");

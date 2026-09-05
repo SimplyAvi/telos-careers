@@ -79,15 +79,14 @@ export async function POST(request: Request) {
       const job = data.jobId ? repositories.jobs.get(data.jobId) : application ? repositories.jobs.get(application.jobId) : undefined;
       if (data.jobId && !job) return NextResponse.json({ error: "job not found", jobId: data.jobId }, { status: 404 });
       const candidateId = data.candidateId ?? application?.candidateId;
-      const employerId = data.employerId ?? job?.employerId;
       if (data.candidateId && !repositories.candidates.get(data.candidateId)) return NextResponse.json({ error: "candidate not found", candidateId: data.candidateId }, { status: 404 });
       if (data.employerId && !repositories.employers.get(data.employerId)) return NextResponse.json({ error: "employer not found", employerId: data.employerId }, { status: 404 });
       if (application && data.kind !== "candidate-submission-consent" && !hasAuthorizedSubmission(application, repositories)) return NextResponse.json({ error: "document requires a consent-backed employer submission" }, { status: 403 });
       if (application && data.kind === "candidate-submission-consent" && candidateId !== application.candidateId) return NextResponse.json({ error: "candidate does not match application" }, { status: 422 });
       if (data.placementId && !repositories.placements.get(data.placementId)) return NextResponse.json({ error: "placement not found", placementId: data.placementId }, { status: 404 });
       if (data.invoiceId && !repositories.invoices.get(data.invoiceId)) return NextResponse.json({ error: "invoice not found", invoiceId: data.invoiceId }, { status: 404 });
-      assertWorkflowDocumentLinkage(data, repositories);
-      const document = createWorkflowDocument({ id: `document-${data.kind}-${application?.id ?? data.invoiceId ?? Date.now()}`, kind: data.kind, generatedAt: data.generatedAt ?? new Date().toISOString(), versionLabel: data.versionLabel, candidateId, employerId, jobId: data.jobId ?? application?.jobId, applicationId: data.applicationId, placementId: data.placementId, invoiceId: data.invoiceId });
+      const linkage = assertWorkflowDocumentLinkage(data, repositories);
+      const document = createWorkflowDocument({ id: `document-${data.kind}-${linkage.applicationId ?? linkage.invoiceId ?? Date.now()}`, kind: data.kind, generatedAt: data.generatedAt ?? new Date().toISOString(), versionLabel: data.versionLabel, ...linkage });
       repositories.documents.save(document);
       return NextResponse.json({ document, dataMode: backend.config.mode, message: "Demo document workflow record generated. Attorney review is still required." }, { status: 201 });
     }

@@ -71,7 +71,7 @@ export function assertWorkflowDocumentLinkage(input: {
   applicationId?: string;
   placementId?: string;
   invoiceId?: string;
-}, repositories: DemoRepositories): void {
+}, repositories: DemoRepositories) {
   const application = input.applicationId ? repositories.applications.get(input.applicationId) : undefined;
   const invoice = input.invoiceId ? repositories.invoices.get(input.invoiceId) : undefined;
   const placement = input.placementId ? repositories.placements.get(input.placementId) : invoice ? repositories.placements.get(invoice.placementId) : undefined;
@@ -95,6 +95,14 @@ export function assertWorkflowDocumentLinkage(input: {
   if (invoice && placement && invoice.placementId !== placement.id) throw new Error("invoice is not linked to placement");
   if (invoice && input.placementId && invoice.placementId !== input.placementId) throw new Error("invoice is not linked to placement");
   if (placement && linkedApplication && placement.applicationId !== linkedApplication.id) throw new Error("placement workflow is inconsistent");
+  return {
+    candidateId: input.candidateId ?? linkedApplication?.candidateId,
+    employerId,
+    jobId,
+    applicationId: linkedApplication?.id,
+    placementId: placement?.id,
+    invoiceId: invoice?.id,
+  };
 }
 
 export function reviewWorkflowDocument(document: WorkflowDocument, decision: "approve" | "reject", note: string, reviewedAt: string): WorkflowDocument {
