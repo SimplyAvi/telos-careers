@@ -202,7 +202,39 @@ const validTraining = (value: unknown): value is TrainingProgram => isRecord(val
   && typeof value.duration === "string" && ["online", "in-person", "hybrid"].includes(value.mode as string) && typeof value.location === "string"
   && hasCoordinates(value) && Array.isArray(value.eligibilityTags) && value.eligibilityTags.every((tag) => typeof tag === "string")
   && Array.isArray(value.occupations) && value.occupations.every((occupation) => typeof occupation === "string") && Array.isArray(value.funding)
-  && value.funding.every((item) => typeof item === "string") && typeof value.url === "string";
+  && value.funding.every((item) => typeof item === "string") && typeof value.url === "string"
+  && (!("cost" in value) || (typeof value.cost === "number" && Number.isFinite(value.cost)));
+
+const liveResource = (resource: WorkforceResource, location: string): WorkforceResource => ({
+  id: resource.id,
+  name: resource.name,
+  type: resource.type,
+  location: resource.location,
+  latitude: resource.latitude,
+  longitude: resource.longitude,
+  tags: [...resource.tags],
+  url: resource.url,
+  provenance: { provider: "CareerOneStop", dataMode: "live", retrievedAt: nowUtc(), sourceContext: `Workforce resources near ${location}` },
+});
+
+const liveTraining = (program: TrainingProgram, location: string): TrainingProgram => ({
+  id: program.id,
+  name: program.name,
+  provider: program.provider,
+  credential: program.credential,
+  duration: program.duration,
+  ...(typeof program.cost === "number" ? { cost: program.cost } : {}),
+  mode: program.mode,
+  location: program.location,
+  latitude: program.latitude,
+  longitude: program.longitude,
+  eligibilityTags: [...program.eligibilityTags],
+  occupations: [...program.occupations],
+  funding: [...program.funding],
+  url: program.url,
+  provenance: { provider: "CareerOneStop", dataMode: "live", retrievedAt: nowUtc(), sourceContext: `Training programs near ${location}` },
+  dataMode: "live",
+});
 
 export function createLiveONETProvider(endpoint: string, apiKey: string, fetchImplementation: FetchImplementation = fetch, timeoutMs = 5_000): ONETProvider {
   return { async getOccupationSkills(occupation) {
@@ -231,13 +263,13 @@ export function createLiveCareerOneStopProvider(endpoint: string, apiKey: string
       const body = await request<unknown>("resources", location, filters);
       if (!Array.isArray(body)) throw new ProviderRequestError("invalid-response", "CareerOneStop returned an incomplete resource response; demo fallback is active.");
       if (!body.every(validResource)) throw new ProviderRequestError("invalid-response", "CareerOneStop returned an incomplete resource response; demo fallback is active.");
-      return body.map((resource) => ({ ...resource, provenance: { provider: "CareerOneStop", dataMode: "live", retrievedAt: nowUtc(), sourceContext: `Workforce resources near ${location}` } }));
+      return body.map((resource) => liveResource(resource, location));
     },
     async searchTraining(location, filters = {}) {
       const body = await request<unknown>("training", location, filters);
       if (!Array.isArray(body)) throw new ProviderRequestError("invalid-response", "CareerOneStop returned an incomplete training response; demo fallback is active.");
       if (!body.every(validTraining)) throw new ProviderRequestError("invalid-response", "CareerOneStop returned an incomplete training response; demo fallback is active.");
-      return body.map((program) => ({ ...program, provenance: { provider: "CareerOneStop", dataMode: "live", retrievedAt: nowUtc(), sourceContext: `Training programs near ${location}` }, dataMode: "live" as const }));
+      return body.map((program) => liveTraining(program, location));
     },
   };
 }

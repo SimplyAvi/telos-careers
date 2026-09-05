@@ -122,4 +122,30 @@ describe("Phase 9 provider registry", () => {
     expect(result.value[0]?.provenance.dataMode).toBe("demo");
     expect(result.metadata.fallbackReason).toContain("incomplete resource response");
   });
+
+  it("allowlists public CareerOneStop fields", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify([{
+      id: "resource-1",
+      name: "American Job Center",
+      type: "american-job-center",
+      location: "Chicago, IL",
+      latitude: 41.8781,
+      longitude: -87.6298,
+      tags: ["job search"],
+      url: "https://example.test/resource",
+      candidateId: "candidate-private",
+      notes: "private note",
+      credentials: { token: "secret" },
+    }]), { status: 200 }));
+    const registry = createProviderRegistry({
+      CAREERONESTOP_API_KEY: "runtime-value",
+      CAREERONESTOP_USER_ID: "runtime-user",
+      CAREERONESTOP_API_URL: "https://careeronestop.example.test",
+    }, fetchMock);
+    const result = await invokeProvider(registry.careerOneStop, (provider) => provider.searchResources("Chicago"));
+    expect(result.value[0]).toMatchObject({ id: "resource-1", name: "American Job Center", provenance: { dataMode: "live" } });
+    expect(result.value[0]).not.toHaveProperty("candidateId");
+    expect(result.value[0]).not.toHaveProperty("notes");
+    expect(result.value[0]).not.toHaveProperty("credentials");
+  });
 });
