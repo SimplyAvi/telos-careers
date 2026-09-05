@@ -74,7 +74,8 @@ describe("Phase 9 provider registry", () => {
     const registry = createProviderRegistry({ BLS_API_URL: "https://api.bls.gov/publicAPI/v2/timeseries/data/", BLS_SERIES_ID: "OEUM001234567890", BLS_SERIES_OCCUPATION: "IT Support Specialist", BLS_SERIES_LOCATION: "Chicago, IL" }, fetchMock);
     const result = await invokeProvider(registry.bls, (provider) => provider.getOccupationSnapshot("Nurse", "New York"));
     expect(fetchMock).not.toHaveBeenCalled();
-    expect(result.value.provenance.dataMode).toBe("demo");
+    expect(result.value).toBeNull();
+    expect(result.metadata.dataMode).toBe("demo");
     expect(result.metadata.fallbackReason).toContain("no configured series");
   });
 

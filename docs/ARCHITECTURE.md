@@ -81,10 +81,10 @@ flowchart LR
     API --> Domain[Typed domain models]
     Domain --> Rules[Matching, resume, CRM and event rules]
     Rules --> Demo[Demo fixtures]
-    Rules -. future adapter .-> BLS[BLS/OEWS]
-    Rules -. future adapter .-> ONET[O*NET]
-    Rules -. future adapter .-> COS[CareerOneStop]
-    Rules -. provider boundary .-> Maps[Maps/geocoding]
+    Rules -. registry provider boundary .-> BLS[BLS/OEWS]
+    Rules -. registry provider boundary .-> ONET[O*NET]
+    Rules -. registry provider boundary .-> COS[CareerOneStop]
+    Rules -. registry provider boundary .-> Maps[Maps/geocoding]
 ```
 
 Provider interfaces, the provider registry, live client shells, and safe fallbacks live in `src/lib/integrations.ts`. The registry covers BLS OEWS wage/labor data, O*NET occupation skills, CareerOneStop resources/training, and maps/geocoding. A provider selection has separate credential/configuration readiness and active `dataMode`; a configured credential or provider name alone does not claim live data. Live calls use built-in `fetch`, bounded abort timeouts, narrow response validation, and public-safe error normalization. Missing credentials, disabled endpoints, outages, timeouts, and invalid responses use the typed demo provider and include an explicit fallback reason. The bounded demo geocoder recognizes `Chicago`, `Chicago, IL`, `60601`, and `Illinois`. Resource discovery keeps `WorkforceResource`, `TrainingProgram`, and `CareerEvent` typed separately while sharing a provider-neutral `GeoPoint` and haversine radius search. The dashboard calls `GET /api/resources-events` with validated location, radius, category, type, keyword, and provider filters; candidate target roles are suggestions for the initial location search, not an implicit keyword filter. Resource and training records carry provenance directly, while event responses identify the demo event-calendar source. Runtime configuration names and setup are documented in the README; values belong in the deployment secret store, never in the repository. Tests inject mocked fetch implementations and never call external services.
