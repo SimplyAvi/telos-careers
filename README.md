@@ -19,6 +19,7 @@ Telos Careers is a career-navigation, resume-intelligence, local workforce-resou
 - Phase 8 workforce resource search with ZIP/location, radius, category, resource type, keyword, and provider filters; distinct training-program results; and an accessible map-like results view.
 - Database configuration, migration discovery/checksum validation, safe dry-run status diagnostics, and an explicit Postgres repository seam.
 - Behavior tests for matching, resume analysis, workflows, and integration fallbacks.
+- Production readiness, safe public health, protected detailed readiness, environment validation, CI gates, and deployment runbooks are documented in [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) and [`docs/OPERATIONS.md`](docs/OPERATIONS.md).
 
 ### Candidate and resume intake
 
@@ -40,7 +41,7 @@ Candidate, recruiter, and admin demo views can search `GET /api/resources-events
 
 The default path uses safe seeded records and the `Maps demo` static geocoder. The bounded demo geocoder recognizes `Chicago`, `Chicago, IL`, `60601`, and `Illinois`; unsupported demo locations return an honest empty state. Resource and training records carry provider provenance and `dataMode: "demo"`, while event results identify the demo event-calendar source; the UI labels the result set as demo data. A configured `DATABASE_URL` still fails closed at the repository boundary, so demo records cannot appear as live results. Employers do not receive this discovery surface through the API because their role boundary is limited to consent-backed candidate submissions.
 
-Provider interfaces, the Phase 9 registry, live client shells, safe fallback wrapper, and redacted readiness diagnostics live in `src/lib/integrations.ts`. API responses include `dataMode`, per-provider `providerReadiness`, `retrievedAt`, and a bounded `fallbackReasons` object. Readiness means the required credentials or configuration and an explicitly enabled endpoint are available; it does not guarantee provider availability. Timeouts, HTTP errors, network errors, and incomplete payloads fall back to demo data with a public-safe reason. No provider request runs in CI without a mocked fetch implementation.
+Provider interfaces, the Phase 9 registry, live client shells, safe fallback wrapper, and redacted readiness diagnostics live in `src/lib/integrations.ts`. API responses include `dataMode`, per-provider `providerReadiness`, `retrievedAt`, and a bounded `fallbackReasons` object. Readiness means the required credentials or configuration, an explicitly enabled endpoint, and the live-provider feature flag are available; it does not guarantee provider availability. Timeouts, HTTP errors, network errors, and incomplete payloads fall back to demo data with a public-safe reason. No provider request runs in CI without a mocked fetch implementation.
 
 ### Provider configuration and live paths
 
@@ -96,6 +97,8 @@ npm run check
 
 This runs typecheck, lint, tests, and production build.
 GitHub Actions runs the same check on pull requests and pushes to `main`.
+
+`GET /api/health` is a public, non-secret liveness probe. Recruiter/admin-only `GET /api/readiness` reports aggregate production readiness and never returns credentials or private workflow data. Demo mode is the safe local default; see the deployment guide before configuring production variables.
 
 ## Integration roadmap
 

@@ -43,6 +43,12 @@ describe("database configuration", () => {
     expect(config.mode).toBe("test-postgres");
     expect(config.diagnostics.redactedConnectionUrl).toContain("example.invalid/telos_test");
   });
+
+  it("keeps production-like runtime variants out of demo persistence", () => {
+    expect(readDatabaseConfig({ APP_ENV: "prod" }).mode).toBe("production-missing");
+    expect(readDatabaseConfig({ TELOS_RUNTIME_MODE: "PRODUCTION" }).mode).toBe("production-missing");
+    expect(readDatabaseConfig({ APP_ENV: "PRODUCTION" }).mode).toBe("production-missing");
+  });
 });
 
 describe("migration runner foundation", () => {

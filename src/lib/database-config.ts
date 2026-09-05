@@ -1,4 +1,6 @@
-export type DatabaseMode = "demo" | "postgres" | "test-postgres";
+import { getRuntimeMode } from "@/lib/runtime-mode";
+
+export type DatabaseMode = "demo" | "postgres" | "test-postgres" | "production-missing";
 export type DatabaseConnectionSource = "none" | "DATABASE_URL" | "TELOS_TEST_DATABASE_URL";
 
 type Environment = Readonly<Record<string, string | undefined>>;
@@ -39,11 +41,14 @@ export function readDatabaseConfig(environment: Environment = process.env): Data
   const databaseUrlConfigured = Boolean(databaseUrl);
   const testDatabaseUrlConfigured = Boolean(testDatabaseUrl);
 
+  const productionRuntime = getRuntimeMode(environment) === "production";
   const mode: DatabaseMode = databaseUrlConfigured
     ? "postgres"
     : testDatabaseUrlConfigured
       ? "test-postgres"
-      : "demo";
+      : productionRuntime
+        ? "production-missing"
+        : "demo";
   const connectionSource: DatabaseConnectionSource = databaseUrlConfigured
     ? "DATABASE_URL"
     : testDatabaseUrlConfigured

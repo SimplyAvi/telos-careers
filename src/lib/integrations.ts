@@ -27,6 +27,15 @@ export interface PaymentProvider {
 export interface SchedulingProvider { listAvailability(applicationId: string): Promise<{ applicationId: string; slots: AvailabilitySlot[]; provenance: ProviderProvenance }>; }
 
 export interface IntegrationEnvironment {
+  APP_BASE_URL?: string;
+  AUTH_PROVIDER?: string;
+  SESSION_SECRET?: string;
+  AUTH_SESSION_SECRET?: string;
+  TELOS_RUNTIME_MODE?: string;
+  TELOS_ENABLE_LIVE_PROVIDERS?: string;
+  TELOS_ENABLE_PAYMENTS?: string;
+  TELOS_ENABLE_SCHEDULING?: string;
+  TELOS_ENABLE_DOCUMENTS?: string;
   BLS_API_KEY?: string;
   BLS_API_URL?: string;
   BLS_SERIES_ID?: string;
@@ -42,7 +51,10 @@ export interface IntegrationEnvironment {
   MAPS_API_URL?: string;
   PROVIDER_TIMEOUT_MS?: string;
   PAYMENTS_PROVIDER?: string;
+  STRIPE_SECRET_KEY?: string;
   SCHEDULING_PROVIDER?: string;
+  SCHEDULING_API_URL?: string;
+  SCHEDULING_API_KEY?: string;
 }
 
 type ProviderEnvironment = Readonly<Record<string, string | undefined>>;
@@ -57,6 +69,7 @@ export class ProviderRequestError extends Error {
 
 const nowUtc = () => new Date().toISOString();
 const configured = (value: string | undefined) => value?.trim() || undefined;
+const liveProvidersEnabled = (environment: ProviderEnvironment): boolean => !["0", "false", "no", "off", "disabled"].includes(environment.TELOS_ENABLE_LIVE_PROVIDERS?.trim().toLowerCase() ?? "");
 const providerTimeout = (environment: ProviderEnvironment) => {
   const value = Number(environment.PROVIDER_TIMEOUT_MS ?? 5_000);
   return Number.isFinite(value) && value >= 100 && value <= 30_000 ? value : 5_000;
@@ -382,7 +395,7 @@ export function getIntegrationStatuses(env: ProviderEnvironment = process.env): 
   const paymentsProvider = configured(env.PAYMENTS_PROVIDER);
   const schedulingProvider = configured(env.SCHEDULING_PROVIDER);
 
-  return [
+  const statuses = [
     externalStatus({
       name: "BLS OEWS", source: "BLS OEWS", configured: Boolean(blsKey || blsEndpoint || blsSeriesId), endpointConfigured: Boolean(blsEndpoint),
       credentialStatus: blsKey ? "ready" : "not-required", readiness: blsEndpoint && blsSeriesId && configured(env.BLS_SERIES_OCCUPATION) && configured(env.BLS_SERIES_LOCATION) ? "ready" : "disabled",
@@ -428,6 +441,10 @@ export function getIntegrationStatuses(env: ProviderEnvironment = process.env): 
       liveCapable: false,
     }),
   ];
+  if (liveProvidersEnabled(env)) return statuses;
+  return statuses.map((status) => status.liveCapable && status.readiness === "ready"
+    ? { ...status, readiness: "disabled" as const, dataMode: "demo" as const, message: "Live provider calls are disabled by feature flag; demo fallback is active.", fallbackReason: "Live providers are disabled by TELOS_ENABLE_LIVE_PROVIDERS." }
+    : status);
 }
 
 export function getPaymentCapability(environment: ProviderEnvironment = process.env): PaymentCapability {
@@ -448,6 +465,7 @@ export function getPaymentCapability(environment: ProviderEnvironment = process.
 
 export function createProviderRegistry(environment: ProviderEnvironment = process.env, fetchImplementation: FetchImplementation = fetch): ProviderRegistry {
   const statuses = getIntegrationStatuses(environment);
+  const allowLiveProviders = liveProvidersEnabled(environment);
   const status = (name: string) => statuses.find((item) => item.name === name)!;
   const timeoutMs = providerTimeout(environment);
   const demoBls = createDemoLaborMarketProvider();
@@ -458,12 +476,12 @@ export function createProviderRegistry(environment: ProviderEnvironment = proces
   const onetEndpoint = requestEndpoint(environment.ONET_API_URL);
   const careerOneStopEndpoint = requestEndpoint(environment.CAREERONESTOP_API_URL);
   const mapsEndpoint = requestEndpoint(environment.MAPS_API_URL);
-  const blsLive = status("BLS OEWS").readiness === "ready" && blsEndpoint && configured(environment.BLS_SERIES_ID) && configured(environment.BLS_SERIES_OCCUPATION) && configured(environment.BLS_SERIES_LOCATION)
+  const blsLive = allowLiveProviders && status("BLS OEWS").readiness === "ready" && blsEndpoint && configured(environment.BLS_SERIES_ID) && configured(environment.BLS_SERIES_OCCUPATION) && configured(environment.BLS_SERIES_LOCATION)
     ? createLiveBLSProvider(blsEndpoint, configured(environment.BLS_API_KEY), fetchImplementation, timeoutMs, { seriesId: configured(environment.BLS_SERIES_ID)!, occupation: configured(environment.BLS_SERIES_OCCUPATION)!, location: configured(environment.BLS_SERIES_LOCATION)! }) : undefined;
-  const onetLive = status("O*NET").readiness === "ready" && onetEndpoint && configured(environment.ONET_API_KEY) ? createLiveONETProvider(onetEndpoint, configured(environment.ONET_API_KEY)!, fetchImplementation, timeoutMs) : undefined;
-  const careerOneStopLive = status("CareerOneStop").readiness === "ready" && careerOneStopEndpoint && configured(environment.CAREERONESTOP_API_KEY) && configured(environment.CAREERONESTOP_USER_ID)
+  const onetLive = allowLiveProviders && status("O*NET").readiness === "ready" && onetEndpoint && configured(environment.ONET_API_KEY) ? createLiveONETProvider(onetEndpoint, configured(environment.ONET_API_KEY)!, fetchImplementation, timeoutMs) : undefined;
+  const careerOneStopLive = allowLiveProviders && status("CareerOneStop").readiness === "ready" && careerOneStopEndpoint && configured(environment.CAREERONESTOP_API_KEY) && configured(environment.CAREERONESTOP_USER_ID)
     ? createLiveCareerOneStopProvider(careerOneStopEndpoint, configured(environment.CAREERONESTOP_API_KEY)!, configured(environment.CAREERONESTOP_USER_ID)!, fetchImplementation, timeoutMs) : undefined;
-  const mapsLive = status("Maps").readiness === "ready" && mapsEndpoint ? createLiveMapsProvider(safeProviderLabel(configured(environment.MAPS_PROVIDER), "Maps provider"), mapsEndpoint, configured(environment.MAPS_API_KEY), fetchImplementation, timeoutMs) : undefined;
+  const mapsLive = allowLiveProviders && status("Maps").readiness === "ready" && mapsEndpoint ? createLiveMapsProvider(safeProviderLabel(configured(environment.MAPS_PROVIDER), "Maps provider"), mapsEndpoint, configured(environment.MAPS_API_KEY), fetchImplementation, timeoutMs) : undefined;
   return {
     statuses,
     bls: { status: status("BLS OEWS"), active: blsLive ?? demoBls, fallback: demoBls, live: blsLive },
