@@ -15,6 +15,7 @@ Telos Careers is a career-navigation, resume-intelligence, local workforce-resou
 - Integration catalog with license cautions.
 - API routes for matches, candidate intake and resumes, resume analysis, resources/events, CRM pipeline, employer review, market intelligence, integration status, and database status.
 - Phase 7 recruiter operations and employer review dashboards with real demo actions for candidate review, shortlist, consent evidence, employer submission, interview scheduling, stage progression, follow-up tasks, and narrow employer decisions.
+- Phase 10 payment and document workflow foundations with exact-cent demo payment recording, provider readiness diagnostics, consent-backed visibility, and attorney-review placeholders.
 - Phase 8 workforce resource search with ZIP/location, radius, category, resource type, keyword, and provider filters; distinct training-program results; and an accessible map-like results view.
 - Database configuration, migration discovery/checksum validation, safe dry-run status diagnostics, and an explicit Postgres repository seam.
 - Behavior tests for matching, resume analysis, workflows, and integration fallbacks.
@@ -52,7 +53,7 @@ Local development requires no provider credentials. Demo mode remains active whe
 | CareerOneStop | `CAREERONESTOP_API_KEY`, `CAREERONESTOP_USER_ID`, `CAREERONESTOP_API_URL` | Requires all three values for resource and training requests. |
 | Maps/geocoding | `MAPS_PROVIDER`, optional `MAPS_API_KEY`, `MAPS_API_URL` | Requires provider name and endpoint; a public endpoint may omit the key. |
 
-`PROVIDER_TIMEOUT_MS` optionally bounds provider requests from 100 to 30,000 milliseconds and defaults to 5,000. `PAYMENTS_PROVIDER` and `SCHEDULING_PROVIDER` remain typed, demo-only status boundaries in this phase. The live shells expect an approved endpoint that returns the narrow normalized contract documented by the provider adapters; they do not scrape or import unreviewed sources.
+`PROVIDER_TIMEOUT_MS` optionally bounds provider requests from 100 to 30,000 milliseconds and defaults to 5,000. `PAYMENTS_PROVIDER` and `SCHEDULING_PROVIDER` remain typed, demo-only status boundaries. Payment APIs expose readiness, provider mode, live-client state, demo-only state, and a bounded fallback reason. A configured `PAYMENTS_PROVIDER` value does not enable live charges. A future Stripe adapter must implement the typed boundary in `src/lib/integrations.ts` and be tested with mocked responses before production rollout. No Stripe credentials are required in CI.
 
 Only recruiter and admin sessions can call `GET /api/integrations/status`, which reports configuration, credential readiness, endpoint presence, live capability, and active data mode without returning environment values or URLs. Candidate market/resource responses expose only candidate-safe provider metadata. Employer access remains denied for market intelligence and workforce discovery routes.
 
@@ -65,6 +66,14 @@ The recruiter operations console is available under the recruiter demo persona. 
 The employer console is a reduced projection of submitted applications for that employer's job orders. Employers can record interest or rejection with a reason and UTC audit timestamp, but cannot access resume text, email, private notes, unrelated candidates, or recruiter workflow records. Admin oversight remains aggregate-only and cannot use recruiter-private CRM actions.
 
 Demo mode is process-scoped in-memory state and resets when the server process restarts. It is safe for product review, not live persistence, scheduling, payment processing, or production authentication. When `DATABASE_URL` is configured, all CRM reads and writes fail closed until a PostgreSQL repository adapter is implemented. Future live follow-ups include transactional repositories for the new CRM task and employer-review records, a reviewed authentication provider and tenant membership model, calendar scheduling, payment-provider reconciliation, and production audit retention.
+
+### Phase 10 payments and documents
+
+The recruiter workspace uses `GET` and `POST /api/finance-documents` for payment readiness, invoice/payment-plan status, demo payment initiation or recording, document generation, and workflow review. Payment recording matches the selected installment in exact cents, keeps canonical UTC timestamps, and never calls Stripe. Demo payment records are process-scoped and explicitly say that no processor charge was created.
+
+Documents are typed workflow records for candidate submission consent, employer service agreements, placement/invoice agreements, and attorney-review checklists. They include version, generated timestamp, signer role, candidate/employer/job/application/placement/invoice links, and attorney-review flags. Templates are placeholders only, require attorney review, and make no legal-advice or enforceability claim. Recruiters can see internal workflow records, employers see only records tied to consent-backed submissions for their employer, candidates see only their submission-consent record, and admin responses are aggregate readiness only.
+
+Production limitations remain deliberate: the PostgreSQL adapter, Stripe client, payment reconciliation, counsel-approved templates, document signing, and production audit retention are not implemented. Keep all provider values in Automic Vault or deployment secret storage; never add credentials, real candidate data, or legal templates to the repository.
 
 ## Development
 
@@ -95,7 +104,7 @@ GitHub Actions runs the same check on pull requests and pushes to `main`.
 - PostGIS for geolocated resource search.
 - pgvector for semantic resume and job matching.
 - Apache Tika or equivalent for resume document extraction.
-- Stripe for payments, invoices, and payment plans.
+- Stripe for payments, invoices, payment plans, and provider reconciliation after the typed boundary is approved and configured.
 - Calendar integration for one-on-one calls and event follow-ups.
 
 ## License posture

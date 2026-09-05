@@ -343,6 +343,7 @@ li strong, li span {
 .status-submitted, .status-interview, .status-pending { color: var(--accent); background: rgba(103,232,249,.12); }
 .status-offer, .status-placed, .status-paid, .status-interested { color: var(--accent-2); background: rgba(167,243,208,.12); }
 .status-closed, .status-rejected, .status-overdue { color: #fecaca; background: rgba(248,113,113,.12); }
+.status-generated, .status-sent, .status-under-review, .status-signed { color: #fcd34d; background: rgba(251,191,36,.13); }
 .queueAction { justify-self: end; }
 .taskForm { display: grid; gap: 13px; }
 .taskForm label { display: grid; gap: 6px; color: var(--text); font-size: .82rem; font-weight: 700; }
@@ -360,6 +361,16 @@ li strong, li span {
 .financeRow { align-items: center; padding: 12px 0; border-bottom: 1px solid var(--border); }
 .financeRow > div { display: grid; gap: 4px; min-width: 0; }
 .privacyNote { display: block; margin-top: 14px; line-height: 1.45; }
+.workflowNotice { margin: 12px 0; padding: 11px 13px; border: 1px solid rgba(251,191,36,.28); border-radius: 11px; color: #fde68a; background: rgba(251,191,36,.08); font-size: .82rem; line-height: 1.45; }
+.workflowDocuments { display: grid; gap: 16px; }
+.documentList { display: grid; gap: 10px; }
+.documentRow { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px; border: 1px solid var(--border); border-radius: 14px; background: rgba(255,255,255,.035); }
+.documentRow > div:first-child { display: grid; gap: 4px; min-width: 0; }
+.documentRow span, .documentRow small { color: var(--muted); line-height: 1.35; overflow-wrap: anywhere; }
+.documentRow strong { overflow-wrap: anywhere; text-transform: capitalize; }
+.documentMeta { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 9px; flex: 0 0 auto; }
+.reviewedLabel { color: var(--accent-2) !important; font-size: .75rem; font-weight: 700; }
+.employerFinance { margin-top: 20px; }
 .emptyState, .dashboardLoading { color: var(--muted); line-height: 1.55; }
 .employerDashboard .dashboardHeading { align-items: center; }
 .employerReviewGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
@@ -432,6 +443,8 @@ li strong, li span {
   .queueAction button { width: 100%; }
   .stageRail { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .employerCandidateCard dd { max-width: 58%; }
+  .documentRow { display: grid; }
+  .documentMeta { justify-content: flex-start; }
 }
 
 @media (max-width: 900px) {

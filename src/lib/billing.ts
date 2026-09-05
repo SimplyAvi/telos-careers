@@ -5,10 +5,16 @@ export function calculatePlacementFee(salary: number, terms: FeeTerms): number {
   if (!Number.isFinite(salary) || salary < 0) throw new Error("Salary must be a non-negative number");
   if (terms.basis === "flat-fee") {
     if (terms.flatAmount === undefined || terms.flatAmount < 0) throw new Error("Flat fee terms require a non-negative amount");
+    assertCurrencyAmount(terms.flatAmount, "Flat fee amount");
     return Math.round(terms.flatAmount * 100) / 100;
   }
   if (terms.percent === undefined || terms.percent < 0 || terms.percent > 100) throw new Error("Salary percentage must be between 0 and 100");
   return Math.round(salary * (terms.percent / 100) * 100) / 100;
+}
+
+function assertCurrencyAmount(amount: number, label: string): void {
+  const rounded = Math.round(amount * 100);
+  if (!Number.isFinite(amount) || Math.abs(amount * 100 - rounded) > Number.EPSILON * Math.max(1, Math.abs(amount * 100))) throw new Error(`${label} must use at most two decimal places`);
 }
 
 export function createPlacementInvoice(placement: Placement, terms: FeeTerms, dueDate: string, issuedAt: string): Invoice {

@@ -64,7 +64,7 @@ describe("migration runner foundation", () => {
 
   it("discovers ordered migrations with contract metadata and SHA-256 checksums", async () => {
     const migrations = discoverMigrations();
-    expect(migrations).toHaveLength(1);
+    expect(migrations).toHaveLength(2);
     expect(migrations[0]).toMatchObject({
       id: "001_initial",
       version: 1,
@@ -74,12 +74,12 @@ describe("migration runner foundation", () => {
 
     const adapter = new DryRunMigrationAdapter();
     const result = await runMigrations(adapter, [...migrations].reverse());
-    expect(result).toMatchObject({ ready: true, migrationCount: 1, appliedCount: 0, pendingCount: 1 });
+    expect(result).toMatchObject({ ready: true, migrationCount: 2, appliedCount: 0, pendingCount: 2 });
     expect(result.execution).toBe("dry-run");
     expect(result.migrations[0]).toMatchObject({ id: "001_initial", status: "pending" });
     expect(await adapter.getAppliedMigrations()).toEqual([]);
     const repeated = await runMigrations(adapter, migrations);
-    expect(repeated).toMatchObject({ appliedCount: 0, pendingCount: 1 });
+    expect(repeated).toMatchObject({ appliedCount: 0, pendingCount: 2 });
   });
 
   it("rejects a changed checksum for an already-applied migration", async () => {

@@ -14,6 +14,7 @@ import type {
   JobOrder,
   JobPosting,
   PaymentPlan,
+  PaymentRecord,
   Placement,
   Recruiter,
   Resume,
@@ -22,6 +23,7 @@ import type {
   TrainingProgram,
   WorkforceResource,
   FollowUpTask,
+  WorkflowDocument,
 } from "@/types/domain";
 import { assertValidId } from "@/lib/validation";
 
@@ -67,6 +69,8 @@ export interface DemoRepositories {
   agreements: Repository<Agreement>;
   feeTerms: Repository<FeeTerms>;
   paymentPlans: Repository<PaymentPlan>;
+  paymentRecords: Repository<PaymentRecord>;
+  documents: Repository<WorkflowDocument>;
   resources: Repository<WorkforceResource>;
   events: Repository<CareerEvent>;
   trainingPrograms: Repository<TrainingProgram>;
@@ -83,7 +87,7 @@ export function createRepositories(): DemoRepositories {
     employers: new InMemoryRepository(), recruiters: new InMemoryRepository(), agencies: new InMemoryRepository(),
     jobOrders: new InMemoryRepository(), applications: new InMemoryRepository(), submissions: new InMemoryRepository(),
     interviews: new InMemoryRepository(), placements: new InMemoryRepository(), invoices: new InMemoryRepository(),
-    agreements: new InMemoryRepository(), feeTerms: new InMemoryRepository(), paymentPlans: new InMemoryRepository(),
+    agreements: new InMemoryRepository(), feeTerms: new InMemoryRepository(), paymentPlans: new InMemoryRepository(), paymentRecords: new InMemoryRepository(), documents: new InMemoryRepository(),
     resources: new InMemoryRepository(), events: new InMemoryRepository(), trainingPrograms: new InMemoryRepository(),
     rsvps: new InMemoryRepository(), eventAttendees: new InMemoryRepository(), eventFollowUps: new InMemoryRepository(),
     followUpTasks: new InMemoryRepository(), employerReviews: new InMemoryRepository(),

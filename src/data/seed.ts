@@ -3,7 +3,7 @@ import { demoApplications, demoEvents, demoInvoice, demoPlacement, demoEmployer,
 import { createRepositories, type DemoRepositories } from "@/lib/repositories";
 import { createFollowUps, rsvpToEvent } from "@/lib/workflows";
 import { createPaymentPlan } from "@/lib/billing";
-import type { Agency, Agreement, EmployerReview, EventAttendee, FeeTerms, FollowUpTask, JobOrder, PaymentPlan, Resume, Submission, TrainingProgram } from "@/types/domain";
+import type { Agency, Agreement, EmployerReview, EventAttendee, FeeTerms, FollowUpTask, JobOrder, PaymentPlan, Resume, Submission, TrainingProgram, WorkflowDocument } from "@/types/domain";
 
 export const demoResume: Resume = {
   id: "resume-demo",
@@ -45,6 +45,20 @@ export const demoEmployerAgreement: Agreement = {
   reviewNotes: ["Counsel must approve fee, guarantee, and payment terms."],
 };
 export const demoPaymentPlan: PaymentPlan = createPaymentPlan(demoInvoice, 2, "2026-10-15");
+export const demoDocuments: WorkflowDocument[] = [
+  {
+    id: "document-consent-app-1", kind: "candidate-submission-consent", status: "signed", versionLabel: "demo-consent-v1", generatedAt: "2026-08-20T14:00:00Z", requiredSignerRole: "candidate", templateLabel: "Demo consent placeholder - attorney review required", candidateId: demoCandidate.id, employerId: demoEmployer.id, jobId: demoJobs[0]?.id, applicationId: "app-1", attorneyReviewRequired: true, attorneyReviewed: false, reviewNotes: ["Placeholder workflow record only. Replace with counsel-approved template before production use."],
+  },
+  {
+    id: "document-employer-app-1", kind: "employer-service-agreement", status: "under-review", versionLabel: "demo-employer-service-v1", generatedAt: "2026-08-21T09:00:00Z", requiredSignerRole: "employer", templateLabel: "Demo employer agreement placeholder - attorney review required", employerId: demoEmployer.id, jobId: demoJobs[0]?.id, applicationId: "app-1", placementId: demoPlacement.id, attorneyReviewRequired: true, attorneyReviewed: false, reviewNotes: ["Fee, guarantee, and payment language requires attorney review."],
+  },
+  {
+    id: "document-placement-invoice-1", kind: "placement-invoice-agreement", status: "generated", versionLabel: "demo-placement-invoice-v1", generatedAt: "2026-08-21T09:05:00Z", requiredSignerRole: "employer", templateLabel: "Demo placement and invoice placeholder - attorney review required", employerId: demoEmployer.id, jobId: demoJobs[0]?.id, applicationId: "app-1", placementId: demoPlacement.id, invoiceId: demoInvoice.id, attorneyReviewRequired: true, attorneyReviewed: false, reviewNotes: ["Not an invoice or legal agreement; use for workflow review only."],
+  },
+  {
+    id: "document-attorney-review-1", kind: "attorney-review", status: "under-review", versionLabel: "demo-attorney-review-v1", generatedAt: "2026-08-21T09:10:00Z", requiredSignerRole: "attorney", templateLabel: "Demo legal review checklist placeholder", employerId: demoEmployer.id, jobId: demoJobs[0]?.id, applicationId: "app-1", placementId: demoPlacement.id, attorneyReviewRequired: true, attorneyReviewed: false, reviewNotes: ["No legal advice is provided. Counsel must review any production terms."],
+  },
+];
 export const demoTrainingProgram: TrainingProgram = {
   id: "training-1", name: "IT Support Certificate Pathway", provider: "Chicago Skills Collaborative", location: "Illinois",
   latitude: 41.8781, longitude: -87.6298,
@@ -81,6 +95,7 @@ export function createDemoRepositories(): DemoRepositories {
   repositories.agreements.save(demoEmployerAgreement);
   repositories.feeTerms.save(demoFeeTerms);
   repositories.paymentPlans.save(demoPaymentPlan);
+  demoDocuments.forEach((document) => repositories.documents.save(document));
   demoResources.forEach((resource) => repositories.resources.save(resource));
   demoEvents.forEach((event) => repositories.events.save(event));
   repositories.trainingPrograms.save(demoTrainingProgram);

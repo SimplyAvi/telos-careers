@@ -18,7 +18,7 @@ function createUnimplementedPostgresRepositories(): DemoRepositories {
     employers: new UnimplementedPostgresRepository("employers"), recruiters: new UnimplementedPostgresRepository("recruiters"), agencies: new UnimplementedPostgresRepository("agencies"),
     jobOrders: new UnimplementedPostgresRepository("job orders"), applications: new UnimplementedPostgresRepository("applications"), submissions: new UnimplementedPostgresRepository("submissions"),
     interviews: new UnimplementedPostgresRepository("interviews"), placements: new UnimplementedPostgresRepository("placements"), invoices: new UnimplementedPostgresRepository("invoices"),
-    agreements: new UnimplementedPostgresRepository("agreements"), feeTerms: new UnimplementedPostgresRepository("fee terms"), paymentPlans: new UnimplementedPostgresRepository("payment plans"),
+    agreements: new UnimplementedPostgresRepository("agreements"), feeTerms: new UnimplementedPostgresRepository("fee terms"), paymentPlans: new UnimplementedPostgresRepository("payment plans"), paymentRecords: new UnimplementedPostgresRepository("payment records"), documents: new UnimplementedPostgresRepository("documents"),
     resources: new UnimplementedPostgresRepository("resources"), events: new UnimplementedPostgresRepository("events"), trainingPrograms: new UnimplementedPostgresRepository("training programs"),
     rsvps: new UnimplementedPostgresRepository("rsvps"), eventAttendees: new UnimplementedPostgresRepository("event attendees"), eventFollowUps: new UnimplementedPostgresRepository("event follow-ups"),
     followUpTasks: new UnimplementedPostgresRepository("follow-up tasks"), employerReviews: new UnimplementedPostgresRepository("employer reviews"),
