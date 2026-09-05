@@ -8,6 +8,8 @@ import type { Application } from "@/types/domain";
 const migrationPath = resolve(process.cwd(), "db/migrations/001_initial.sql");
 const testDatabaseUrl = process.env.TELOS_TEST_DATABASE_URL;
 
+if (!testDatabaseUrl) console.info("Skipped: live PostgreSQL/PostGIS migration execution was skipped because TELOS_TEST_DATABASE_URL is not configured.");
+
 describe("database migration contract", () => {
   it.skipIf(!testDatabaseUrl)("applies the migration and exposes the normalized schema contract", () => {
     const output = execFileSync("psql", [

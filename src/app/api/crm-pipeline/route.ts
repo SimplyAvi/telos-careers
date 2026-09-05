@@ -1,11 +1,14 @@
 import { NextResponse } from "next/server";
-import { getDemoRepositories } from "@/lib/demo-store";
 import { crmTransitionRequestSchema } from "@/lib/contracts";
 import { legalReviewLabel } from "@/lib/billing";
 import { advanceApplication, pipelineStages, summarizePipeline } from "@/lib/workflows";
+import { getRepositoryBackend, repositoryUnavailableResponse } from "@/lib/repository-factory";
 
 export function GET() {
-  const repositories = getDemoRepositories();
+  const backend = getRepositoryBackend();
+  const unavailable = repositoryUnavailableResponse(backend);
+  if (unavailable) return unavailable;
+  const repositories = backend.repositories;
   const applications = repositories.applications.list();
   return NextResponse.json({
     stages: pipelineStages, applications, summary: summarizePipeline(applications),
@@ -20,7 +23,10 @@ export async function POST(request: Request) {
   const body = await request.json().catch(() => null);
   const parsed = crmTransitionRequestSchema.safeParse(body);
   if (!parsed.success) return NextResponse.json({ error: "Invalid CRM transition", details: parsed.error.flatten() }, { status: 400 });
-  const repositories = getDemoRepositories();
+  const backend = getRepositoryBackend();
+  const unavailable = repositoryUnavailableResponse(backend);
+  if (unavailable) return unavailable;
+  const repositories = backend.repositories;
   const application = repositories.applications.get(parsed.data.applicationId);
   if (!application) return NextResponse.json({ error: "application not found" }, { status: 404 });
   try {

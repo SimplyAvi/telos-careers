@@ -26,16 +26,18 @@ flowchart TD
     A[Candidate app] --> B[API]
     C[Employer portal] --> B
     D[Recruiter admin] --> B
-    B --> E[PostgreSQL]
-    E --> F[PostGIS]
-    E --> G[pgvector]
-    B --> H[Background workers]
-    H --> I[Resume processing]
-    H --> J[Job and resource imports]
-    H --> K[Matching refresh]
-    B --> L[Payments]
-    B --> M[Scheduling]
-    B --> N[Documents]
+    B --> E[Repository boundary]
+    E --> F[Demo/in-memory by default]
+    E -. configured placeholder .-> G[PostgreSQL adapter pending]
+    G --> H[PostGIS]
+    G --> I[pgvector]
+    B --> J[Background workers]
+    J --> K[Resume processing]
+    J --> L[Job and resource imports]
+    J --> M[Matching refresh]
+    B --> N[Payments]
+    B --> O[Scheduling]
+    B --> P[Documents]
 ```
 
 ## Resume processing
@@ -89,7 +91,7 @@ Provider interfaces and workforce-resource fixtures expose source metadata; supp
 
 ## Persistence application boundary
 
-The domain types are intentionally persistence-ready without coupling the MVP to a database. `PersistenceMetadata` and `Persisted<T>` define the fields a database mapper owns, while `Repository<T>` in `src/lib/repositories.ts` is the storage seam. `InMemoryRepository` validates stable IDs, and `getDemoRepositories()` in `src/lib/demo-store.ts` provides process-scoped local API state seeded by `src/data/seed.ts`. A production adapter can implement the same interface for PostgreSQL without changing route handlers or pure rules. The complete table and index contract is in `db/migrations/001_initial.sql`; setup guidance is in `db/README.md`.
+The domain types are intentionally persistence-ready without coupling the MVP to a database. `PersistenceMetadata` and `Persisted<T>` define the fields a database mapper owns, while `Repository<T>` in `src/lib/repositories.ts` is the storage seam. `InMemoryRepository` validates stable IDs, and `getDemoRepositories()` in `src/lib/demo-store.ts` provides process-scoped local API state seeded by `src/data/seed.ts`. `createRepositoryBackend()` in `src/lib/repository-factory.ts` selects demo repositories when no database URL is configured and a fail-closed PostgreSQL placeholder otherwise. A future production adapter can implement the same interface without changing route contracts or pure rules. The complete table and index contract is in `db/migrations/001_initial.sql`; setup guidance is in `db/README.md`.
 
 ```mermaid
 flowchart TD
@@ -102,7 +104,7 @@ flowchart TD
     S --> Audit[Consent, status, and outcome evidence]
 ```
 
-The route layer validates POST payloads with Zod contracts, validates GET query parameters at each route boundary, calls domain services, and returns structured records with `dataMode` and source metadata. It does not expose provider credentials or claim that a configured placeholder is live. Demo POST routes mutate the process-scoped in-memory repository so a local GET can observe the result; the store remains intentionally replaceable by a durable adapter.
+The route layer validates POST payloads with Zod contracts, validates GET query parameters at each route boundary, calls domain services, and returns structured records with `dataMode` and source metadata. It does not expose provider credentials or claim that a configured placeholder is live. In demo mode, POST routes mutate the process-scoped in-memory repository so a local GET can observe the result. When a database URL is configured, repository-backed routes fail closed with a 503 until the durable adapter exists.
 
 ## MVP API surface
 
@@ -116,6 +118,7 @@ The route layer validates POST payloads with Zod contracts, validates GET query 
 | `/api/crm-pipeline` `POST` | Evaluate a pipeline transition | Narrow authorized `review` to `submitted` exception |
 | `/api/market-intelligence` | Return labor, occupation skills, and training fixtures | BLS/O*NET/CareerOneStop provenance |
 | `/api/integrations/status` | Report configuration and capability status | Configured does not imply live |
+| `/api/database/status` | Report database mode, persistence readiness, migration checksums/counts, and live-validation configuration | Redacted diagnostics and no-network dry-run |
 
 ## Workflow boundaries
 

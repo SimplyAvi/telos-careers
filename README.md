@@ -12,7 +12,8 @@ Telos Careers is a career-navigation, resume-intelligence, local workforce-resou
 - Recruiting CRM pipeline, consent, placement, invoice, and payment-status models.
 - Typed provider boundaries with safe demo fallbacks and provenance metadata.
 - Integration catalog with license cautions.
-- API routes for matches, resume analysis, resources/events, CRM pipeline, market intelligence, and integration status.
+- API routes for matches, resume analysis, resources/events, CRM pipeline, market intelligence, integration status, and database status.
+- Database configuration, migration discovery/checksum validation, safe dry-run status diagnostics, and an explicit Postgres repository seam.
 - Behavior tests for matching, resume analysis, workflows, and integration fallbacks.
 
 ## Development
@@ -23,6 +24,10 @@ npm run dev
 ```
 
 Open http://localhost:3000.
+
+### Database modes
+
+Local development defaults to demo mode with process-scoped in-memory repositories. The database configuration, migration contract, secret-handling rules, and optional live validation path are documented in [`db/README.md`](db/README.md).
 
 ## Validation
 

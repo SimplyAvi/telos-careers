@@ -7,18 +7,18 @@ queries on resources and events. JSONB is used for small bounded arrays and
 provider payloads that will eventually be normalized or versioned as usage
 grows.
 
-The MVP deliberately does not include a database driver or connection string.
+Phase 4 adds typed environment configuration, migration discovery/checksum validation, and a no-network dry-run adapter, but deliberately does not include a database driver or connection string.
 `src/lib/repositories.ts` defines the storage seam and
 `src/lib/demo-store.ts` provides a process-scoped in-memory implementation for
 local API behavior. A PostgreSQL adapter should implement the same repository
 interfaces, map `createdAt` and `updatedAt` to the migration timestamps, and
 keep consent and provenance fields intact.
 
-For a local database, install PostgreSQL and PostGIS through the operating
-system or a separately approved deployment image, then apply the migration
-with the organization's migration tooling. Configure credentials through the
-runtime secret store only. Never put `DATABASE_URL`, API keys, or passwords in
-`.env` files committed to the repository.
+For local development, leave both variables unset and use the default demo mode. For a database-backed environment, configure `DATABASE_URL` through runtime environment or deployment secret storage only. Configure `TELOS_TEST_DATABASE_URL` the same way for an isolated optional migration-validation database. Never put either variable, API keys, passwords, or connection strings in committed `.env` files or diagnostics.
+
+`GET /api/database/status` reports the selected mode, whether live validation is configured, migration count, checksums, and dry-run readiness. It never returns a full connection string. A configured URL currently selects an explicit Postgres placeholder whose reads and writes fail closed; it does not claim that persistence is live.
+
+The live follow-up is to add a PostgreSQL adapter implementing the `MigrationAdapter` and repository interfaces, apply migrations transactionally, and run the optional test against PostgreSQL 15+ with PostGIS 3+ before switching application writes away from the demo repositories.
 
 The migration has no npm runtime dependency. PostGIS deployment terms and any
 future database client license must be reviewed before production adoption.
