@@ -384,7 +384,7 @@ export function getIntegrationStatuses(env: ProviderEnvironment = process.env): 
       name: "BLS OEWS", source: "BLS OEWS", configured: Boolean(blsKey || blsEndpoint || blsSeriesId), endpointConfigured: Boolean(blsEndpoint),
       credentialStatus: blsKey ? "ready" : "not-required", readiness: blsEndpoint && blsSeriesId && configured(env.BLS_SERIES_OCCUPATION) && configured(env.BLS_SERIES_LOCATION) ? "ready" : "disabled",
       capabilities: ["regional wages", "occupation outlook"], readyMessage: "Live BLS requests are enabled; responses are labeled with live provenance.",
-      missingMessage: blsKey ? "BLS credentials are present, but BLS_API_URL, BLS_SERIES_ID, BLS_SERIES_OCCUPATION, and BLS_SERIES_LOCATION are required; demo mode fallback is active." : "BLS uses safe demo data until the BLS endpoint and an occupation/location series mapping are supplied.",
+      missingMessage: blsKey ? "BLS credentials are present, but BLS_API_URL, BLS_SERIES_ID, BLS_SERIES_OCCUPATION, and BLS_SERIES_LOCATION are required; demo mode fallback is active." : "BLS uses safe demo data until the BLS endpoint and an occupation/location series mapping are supplied; demo mode is active.",
       fallbackReason: "BLS live endpoint is not enabled.",
     }),
     externalStatus({

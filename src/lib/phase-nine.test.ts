@@ -69,6 +69,8 @@ describe("Phase 9 provider registry", () => {
     }), { status: 200 }));
     const registry = createProviderRegistry({ BLS_API_URL: "https://api.bls.gov/publicAPI/v2/timeseries/data/", BLS_SERIES_ID: "OEUM001234567890", BLS_SERIES_OCCUPATION: "IT Support Specialist", BLS_SERIES_LOCATION: "Chicago, IL" }, fetchMock);
     const result = await invokeProvider(registry.bls, (provider) => provider.getOccupationSnapshot("IT Support Specialist", "Chicago, IL"));
+    expect(result.value).not.toBeNull();
+    if (result.value === null) return;
     expect(result.value.provenance.dataMode).toBe("demo");
     expect(result.metadata.fallbackReason).toContain("invalid timeseries");
   });
