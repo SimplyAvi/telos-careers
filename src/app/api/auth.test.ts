@@ -58,4 +58,10 @@ describe("protected API paths", () => {
     expect(body.followUps[0].contactId).toBe("cand-demo");
     expect(body.followUps[0].contactType).toBe("candidate");
   });
+
+  it("keeps employer views away from workforce discovery", async () => {
+    const response = await resourcesEventsGET(request("http://localhost/api/resources-events", "employer"));
+    expect(response.status).toBe(403);
+    expect((await response.json()).code).toBe("role_required");
+  });
 });

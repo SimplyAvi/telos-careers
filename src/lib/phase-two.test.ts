@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createDemoRepositories } from "@/data/seed";
 import { calculatePlacementFee, createPaymentPlan, createPlacementInvoice } from "@/lib/billing";
-import { discoverEventsNear, searchResourcesNear } from "@/lib/discovery";
+import { DEMO_EVENT_SOURCE, discoverEventsNear, searchResourcesNear } from "@/lib/discovery";
 import { createDemoCareerOneStopProvider, createDemoGeocodingProvider, createDemoONETProvider, createDemoPaymentProvider, createDemoSchedulingProvider, getIntegrationStatuses } from "@/lib/integrations";
 import { createFollowUps, summarizeEventOutcome, summarizePipeline, tagAttendee } from "@/lib/workflows";
 
@@ -25,10 +25,35 @@ describe("persistence-ready demo seed", () => {
 
 describe("location discovery", () => {
   it("returns nearby resources in distance order and filters statewide records out of a radius", async () => {
-    const result = await searchResourcesNear({ location: "Chicago, IL", radiusMiles: 25 }, { geocoder: createDemoGeocodingProvider(), resources: createDemoCareerOneStopProvider() });
+    const provider = createDemoCareerOneStopProvider();
+    const result = await searchResourcesNear({ location: "Chicago, IL", radiusMiles: 25 }, { geocoder: createDemoGeocodingProvider(), resources: provider, training: provider });
     expect(result.center?.latitude).toBe(41.8781);
     expect(result.resources.every((resource) => resource.location === "Chicago, IL")).toBe(true);
     expect(result.resources[0]?.name).toContain("American Job Center");
+    expect(result.trainingPrograms).toHaveLength(1);
+    expect(result.trainingPrograms[0]?.credential).toBe("IT Support Certificate");
+  });
+
+  it("separates training filters from workforce resources and applies provider filters", async () => {
+    const provider = createDemoCareerOneStopProvider();
+    const trainingResult = await searchResourcesNear({ location: "Chicago, IL", radiusMiles: 25, category: "training", keyword: "IT Support Specialist", provider: "CareerOneStop demo" }, { geocoder: createDemoGeocodingProvider(), resources: provider, training: provider });
+    expect(trainingResult.resources).toEqual([]);
+    expect(trainingResult.trainingPrograms).toEqual([expect.objectContaining({ id: "training-1", dataMode: "demo" })]);
+
+    const noProviderMatch = await searchResourcesNear({ location: "Chicago, IL", radiusMiles: 25, provider: "unknown-source" }, { geocoder: createDemoGeocodingProvider(), resources: provider, training: provider });
+    expect(noProviderMatch.resources).toEqual([]);
+    expect(noProviderMatch.trainingPrograms).toEqual([]);
+  });
+
+  it("keeps explicit type filters from leaking across typed outputs", async () => {
+    const provider = createDemoCareerOneStopProvider();
+    const eventResult = await searchResourcesNear({ location: "Chicago, IL", radiusMiles: 25, resourceTypes: ["event"] }, { geocoder: createDemoGeocodingProvider(), resources: provider, training: provider });
+    expect(eventResult.resources).toEqual([]);
+    expect(eventResult.trainingPrograms).toEqual([]);
+
+    const resourceResult = await searchResourcesNear({ location: "Chicago, IL", radiusMiles: 25, resourceTypes: ["american-job-center"] }, { geocoder: createDemoGeocodingProvider(), resources: provider, training: provider });
+    expect(resourceResult.resources).toEqual([expect.objectContaining({ type: "american-job-center" })]);
+    expect(resourceResult.trainingPrograms).toEqual([]);
   });
 
   it("returns an honest empty result for an unsupported location", async () => {
@@ -36,11 +61,19 @@ describe("location discovery", () => {
     expect(result.center).toBeNull();
     expect(result.resources).toEqual([]);
     expect(result.message).toContain("not available");
+    expect(result.trainingPrograms).toEqual([]);
   });
 
   it("discovers events using the same map boundary", async () => {
     const repositories = createDemoRepositories();
     const result = await discoverEventsNear(repositories.events.list(), "Chicago", 25, createDemoGeocodingProvider());
+    expect(result.events.map((event) => event.id)).toEqual(["event-1"]);
+  });
+
+  it("filters events using the displayed demo calendar source", async () => {
+    const repositories = createDemoRepositories();
+    const result = await discoverEventsNear(repositories.events.list(), "Chicago", 25, createDemoGeocodingProvider(), { provider: DEMO_EVENT_SOURCE });
+    expect(result.source).toBe(DEMO_EVENT_SOURCE);
     expect(result.events.map((event) => event.id)).toEqual(["event-1"]);
   });
 });
@@ -105,6 +138,12 @@ describe("provider adapter boundaries", () => {
     expect(training[0]?.dataMode).toBe("demo");
     expect((await createDemoCareerOneStopProvider().searchTraining("Chicago, IL"))).toHaveLength(1);
     expect(getIntegrationStatuses({}).find((status) => status.name === "O*NET")?.capabilities).toContain("skill normalization");
+  });
+
+  it("preserves demo geocoder provenance for map coordinates", async () => {
+    const coordinates = await createDemoGeocodingProvider().geocode("Chicago, IL");
+    expect(coordinates).toMatchObject({ latitude: 41.8781, longitude: -87.6298, provenance: { provider: "Maps demo", dataMode: "demo" } });
+    expect(coordinates?.provenance.sourceContext).toContain("Demo coordinates");
   });
 
   it("keeps payment and scheduling adapters safe without external credentials", async () => {

@@ -11,6 +11,7 @@ import { DemoRoleWorkspace } from "@/components/DemoRoleWorkspace";
 import { canEmployerAccessApplication, getAuthSession } from "@/lib/auth";
 import { EmployerReview } from "@/components/EmployerReview";
 import { RecruiterDashboard } from "@/components/RecruiterDashboard";
+import { ResourceSearch } from "@/components/ResourceSearch";
 import { employerApplicationView, type EmployerReviewItem } from "@/lib/employer-review";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
@@ -51,6 +52,7 @@ export async function Dashboard() {
           <div className="heroCard"><span>Session mode</span><strong>Admin demo</strong><small>Operational status only - no private workspace data.</small></div>
         </section>
         <DemoRoleWorkspace initialRole="admin" />
+        <ResourceSearch audience="admin" initialLocation="Chicago, IL" />
         <section className="card" aria-labelledby="admin-oversight-title"><p className="eyebrow">Admin oversight</p><h2 id="admin-oversight-title">Platform boundary and readiness</h2><p>Admin review keeps demo operations observable while production authentication and live persistence remain disabled.</p><div className="statusGrid"><div><strong>Authentication</strong><span className="demo">Demo only</span><small>Provider seam is ready; no passwords or production sign-in are enabled.</small></div><div><strong>Persistence</strong><span className="demo">Fail closed</span><small>Configured database mode never serves demo records as live data.</small></div><div><strong>Authorization</strong><span className="live">Enforced</span><small>Candidate ownership, recruiter workflow, and employer consent checks are active.</small></div></div></section>
         <section className="card"><h2>Integration health</h2><div className="statusGrid">{statuses.map((status) => <div key={status.name}><strong>{status.name}</strong><span className={status.dataMode}>{status.configurationStatus} / {status.dataMode}</span><small>{status.message}</small></div>)}</div></section>
         <section className="card"><h2>Persistence status</h2><p>{databaseStatus.persistence === "demo-in-memory" ? "Demo persistence is active for this environment." : "A database URL is configured, but the PostgreSQL repository adapter is not implemented yet."}</p><div className="statusGrid databaseStatus"><div><strong>Database mode</strong><span className={databaseStatus.mode === "demo" ? "demo" : "live"}>{databaseStatus.mode}</span><small>{databaseStatus.databaseUrlConfigured ? "DATABASE_URL is configured." : "No application database URL is configured."}</small></div><div><strong>Migration contract</strong><span className={databaseStatus.migrations.ready ? "live" : "demo"}>{databaseStatus.migrations.ready ? "ready" : "not ready"}</span><small>{databaseStatus.migrations.count} migration(s), dry-run validated.</small></div><div><strong>Live validation</strong><span className={databaseStatus.liveValidation.configured ? "live" : "demo"}>{databaseStatus.liveValidation.status}</span><small>{databaseStatus.liveValidation.message}</small></div><div><strong>Writes</strong><span className={databaseStatus.livePersistenceReady ? "live" : "demo"}>{databaseStatus.livePersistenceReady ? "live" : "demo only"}</span><small>Configured live writes remain blocked until the adapter is implemented.</small></div></div></section>
@@ -65,7 +67,7 @@ export async function Dashboard() {
     return <main className="shell"><section className="hero"><div><p className="eyebrow">Telos Careers MVP</p><h1>Employer review, with consent at the center.</h1><p>Review only candidates explicitly submitted to your job after their authorization was recorded.</p></div><div className="heroCard"><span>Session mode</span><strong>Employer demo</strong><small>Private resume text and unrelated candidates stay hidden.</small></div></section><DemoRoleWorkspace initialRole="employer" /><EmployerReview applications={employerApplications} /></main>;
   }
   if (session.actor.role === "recruiter") {
-    return <main className="shell"><section className="hero"><div><p className="eyebrow">Telos Careers CRM</p><h1>Move good candidates forward, with trust built in.</h1><p>Review, authorize, submit, and follow up from a recruiter workspace designed around clear handoffs and auditable consent.</p></div><div className="heroCard"><span>Session mode</span><strong>Recruiter demo</strong><small>Candidate workflow records are visible to the assigned recruiter only.</small></div></section><DemoRoleWorkspace initialRole="recruiter" /><RecruiterDashboard /></main>;
+    return <main className="shell"><section className="hero"><div><p className="eyebrow">Telos Careers CRM</p><h1>Move good candidates forward, with trust built in.</h1><p>Review, authorize, submit, and follow up from a recruiter workspace designed around clear handoffs and auditable consent.</p></div><div className="heroCard"><span>Session mode</span><strong>Recruiter demo</strong><small>Candidate workflow records are visible to the assigned recruiter only.</small></div></section><DemoRoleWorkspace initialRole="recruiter" /><ResourceSearch audience="recruiter" initialLocation="Chicago, IL" /><RecruiterDashboard /></main>;
   }
   const internalRole = false;
   const candidateVisible = true;
@@ -111,6 +113,7 @@ export async function Dashboard() {
       </section>
       <DemoRoleWorkspace initialRole={session.actor.role} />
       <CandidateIntake dataMode={databaseStatus.mode} persistence={databaseStatus.persistence} />
+      <ResourceSearch audience="candidate" initialLocation={demoCandidate.location} targetRoles={demoCandidate.targetRoles ?? [demoCandidate.targetTitle]} />
 
       {candidateVisible ? <>
       <section className="grid two">

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { demoCandidate, demoJobs } from "@/data/demo";
 import { demoApplications, demoPlacement } from "@/data/workflows";
-import { createDemoGeocodingProvider, createDemoLaborMarketProvider, createDemoWorkforceResourceProvider, getIntegrationStatuses } from "@/lib/integrations";
+import { createDemoCareerOneStopProvider, createDemoGeocodingProvider, createDemoLaborMarketProvider, createDemoWorkforceResourceProvider, getIntegrationStatuses } from "@/lib/integrations";
 import { analyzeResume } from "@/lib/resume-intelligence";
 import { isValidDateTime } from "@/lib/validation";
 import { advanceApplication, createApplicationFollowUp, createFollowUps, recordCandidateConsent, rsvpToEvent } from "@/lib/workflows";
@@ -144,6 +144,16 @@ describe("integration fallback", () => {
     expect(coordinates?.provenance.sourceContext).toContain("Chicago");
   });
 
+  it("resolves documented ZIP and statewide demo locations", async () => {
+    const geocoder = createDemoGeocodingProvider();
+    const provider = createDemoCareerOneStopProvider();
+    expect(await geocoder.geocode("60601")).toMatchObject({ latitude: 41.8864, longitude: -87.6186, provenance: { dataMode: "demo", provider: "Maps demo" } });
+    expect(await geocoder.geocode("Illinois")).toMatchObject({ latitude: 40.6331, longitude: -89.3985, provenance: { dataMode: "demo", provider: "Maps demo" } });
+    expect(await provider.searchResources("60601")).toEqual(expect.arrayContaining([expect.objectContaining({ location: "Chicago, IL", provenance: expect.objectContaining({ dataMode: "demo" }) })]));
+    expect(await provider.searchTraining("60601")).toEqual([expect.objectContaining({ dataMode: "demo" })]);
+    expect(await geocoder.geocode("Springfield, IL")).toBeNull();
+  });
+
   it("returns no demo location data for unsupported locations", async () => {
     expect(await createDemoLaborMarketProvider().getOccupationSnapshot("nursing", "New York")).toBeNull();
     expect(await createDemoWorkforceResourceProvider().searchResources("New York")).toEqual([]);
@@ -156,5 +166,15 @@ describe("integration fallback", () => {
     const resources = await createDemoWorkforceResourceProvider().searchResources("Illinois");
     expect(resources.length).toBeGreaterThan(0);
     expect(resources.every((resource) => resource.location === "Illinois")).toBe(true);
+  });
+
+  it("returns demo agency and support resources by type", async () => {
+    const provider = createDemoWorkforceResourceProvider();
+    const nonprofit = await provider.searchResources("Chicago", { provider: "Telos Careers demo support", tag: "community support" });
+    const recruiter = await provider.searchResources("Chicago", { provider: "Telos Careers demo support", tag: "referrals" });
+    expect(nonprofit).toHaveLength(1);
+    expect(nonprofit[0]).toMatchObject({ type: "nonprofit", provenance: { dataMode: "demo" } });
+    expect(recruiter).toHaveLength(1);
+    expect(recruiter[0]).toMatchObject({ type: "recruiter", provenance: { dataMode: "demo" } });
   });
 });
