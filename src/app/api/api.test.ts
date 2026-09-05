@@ -108,7 +108,7 @@ describe("MVP API contracts", () => {
     resetDemoRepositories();
     const profileResponse = await candidatesPOST(new Request("http://localhost/api/candidates", {
       method: "POST",
-      body: JSON.stringify({ name: "Review Candidate", email: "review@example.com", location: "Chicago, IL", targetRoles: ["IT Support Specialist"], skills: ["ticketing"], workModes: ["hybrid"] }),
+      body: JSON.stringify({ name: "Review Candidate", email: "review@example.com", location: "Chicago, IL", targetRoles: ["IT Support Specialist"], skills: ["ticketing", "Documentation"], workModes: ["hybrid"] }),
     }));
     const profile = await profileResponse.json();
     const candidateId = profile.candidate.id as string;
@@ -132,7 +132,7 @@ describe("MVP API contracts", () => {
     expect(saved.analysis.skills).toEqual(["ticketing", "servicenow"]);
     expect(saved.matches).toEqual(expect.arrayContaining([expect.objectContaining({ job: expect.objectContaining({ id: "job-1" }), matchedSkills: expect.arrayContaining(["ticketing"]) })]));
     expect(saved.dataMode).toBe("demo");
-    expect(getDemoRepositories().candidates.get(candidateId)?.skills).toEqual(["ticketing", "ServiceNow"]);
+    expect(getDemoRepositories().candidates.get(candidateId)?.skills).toEqual(["ticketing", "Documentation", "ServiceNow"]);
   });
 
   it("rejects unknown candidate IDs and refuses candidate writes in configured mode", async () => {

@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { resumeSaveSchema } from "@/lib/contracts";
 import { getRepositoryBackend, repositoryUnavailableResponse } from "@/lib/repository-factory";
-import { analyzeAndRankResume } from "@/lib/resume-matching";
+import { analyzeAndRankResume, mergeSkills } from "@/lib/resume-matching";
 import { createTextResumeExtractor } from "@/lib/resume-extraction";
 import type { Resume } from "@/types/domain";
 
@@ -39,10 +39,11 @@ export async function POST(request: Request, { params }: ResumeRouteContext) {
     updatedAt,
     source: "upload",
   };
+  const mergedCandidateSkills = mergeSkills(candidate.skills, resume.skills);
   backend.repositories.resumes.save(resume);
-  const savedCandidate = backend.repositories.candidates.save({ ...candidate, skills: resume.skills, resumeId: resume.id });
+  const savedCandidate = backend.repositories.candidates.save({ ...candidate, skills: mergedCandidateSkills, resumeId: resume.id });
 
-  const { analysis, matches } = analyzeAndRankResume(candidate, resume, job, backend.repositories.jobs.list(), { reviewedSkills: resume.skills });
+  const { analysis, matches } = analyzeAndRankResume(savedCandidate, resume, job, backend.repositories.jobs.list(), { reviewedSkills: resume.skills }, mergedCandidateSkills);
   return NextResponse.json({
     candidate: savedCandidate,
     resume: { id: resume.id, fileName: resume.fileName, skills: resume.skills, updatedAt: resume.updatedAt, source: resume.source },
