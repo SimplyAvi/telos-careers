@@ -253,6 +253,13 @@ describe("MVP API contracts", () => {
     expect(trainingBody.resources).toEqual([]);
     expect(trainingBody.events).toEqual([]);
     expect(trainingBody.trainingPrograms).toHaveLength(1);
+
+    const typeOnlyTraining = await resourcesGET(new Request("http://localhost/api/resources-events?type=wioa-training"));
+    const typeOnlyTrainingBody = await typeOnlyTraining.json();
+    expect(typeOnlyTraining.status).toBe(200);
+    expect(typeOnlyTrainingBody.resources).toEqual([]);
+    expect(typeOnlyTrainingBody.trainingPrograms).toHaveLength(1);
+    expect(typeOnlyTrainingBody.events).toEqual([]);
   });
 
   it("rejects follow-ups for unknown contacts", async () => {

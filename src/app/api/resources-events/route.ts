@@ -49,11 +49,14 @@ export async function GET(request: Request) {
   const query = new URL(request.url).searchParams;
   const parsedQuery = parseSearchQuery(query);
   if (!parsedQuery.success) return NextResponse.json({ error: "Invalid resource search filters", details: parsedQuery.error }, { status: 400 });
-  const { location, radiusMiles, category, keyword, provider, tag } = parsedQuery.data;
+  const { location, radiusMiles, keyword, provider, tag } = parsedQuery.data;
+  const trainingTypes = ["wioa-training", "apprenticeship", "community-college"];
+  const requestedCategory = parsedQuery.data.category ?? "all";
+  const category = requestedCategory === "all" && parsedQuery.data.type.length > 0 && parsedQuery.data.type.every((type) => trainingTypes.includes(type)) ? "training" : requestedCategory;
   const includeEvents = category !== "resources" && category !== "training" && (!parsedQuery.data.type.length || parsedQuery.data.type.includes("event"));
   const resourceTypes = ["american-job-center", "nonprofit", "recruiter"];
   const includeResources = category !== "events" && category !== "training" && (!parsedQuery.data.type.length || parsedQuery.data.type.some((type) => resourceTypes.includes(type)));
-  const includeTraining = category !== "events" && category !== "resources" && (!parsedQuery.data.type.length || parsedQuery.data.type.some((type) => ["wioa-training", "apprenticeship", "community-college"].includes(type)));
+  const includeTraining = category !== "events" && category !== "resources" && (!parsedQuery.data.type.length || parsedQuery.data.type.some((type) => trainingTypes.includes(type)));
   const registry = createProviderRegistry();
   const filters = { keyword, provider, tag };
   const geocode = await invokeProvider(registry.maps, (geocoder) => geocoder.geocode(location));
