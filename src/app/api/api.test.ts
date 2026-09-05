@@ -5,6 +5,8 @@ import { GET as resourcesGET, POST as resourcesPOST } from "@/app/api/resources-
 import { GET as crmGET, POST as crmPOST } from "@/app/api/crm-pipeline/route";
 import { POST as matchResumePOST } from "@/app/api/match-resume/route";
 import { POST as resumePOST } from "@/app/api/resume-analysis/route";
+import { POST as candidatesPOST } from "@/app/api/candidates/route";
+import { POST as candidateResumePOST } from "@/app/api/candidates/[candidateId]/resume/route";
 import { GET as databaseStatusGET } from "@/app/api/database/status/route";
 import { readDatabaseConfig } from "@/lib/database-config";
 import { getDemoRepositories, resetDemoRepositories } from "@/lib/demo-store";
@@ -72,7 +74,80 @@ describe("MVP API contracts", () => {
     const body = await valid.json();
     expect(valid.status).toBe(200);
     expect(body.analysis.strengths).toContain("windows");
+    expect(body.matches).toEqual(expect.arrayContaining([expect.objectContaining({ job: expect.objectContaining({ id: "job-1" }), matchedSkills: expect.arrayContaining(["windows", "ticketing"]) })]));
+    expect(body.dataMode).toBe("demo");
     expect(body.disclaimer).toContain("not a guarantee");
+  });
+
+  it("validates and persists a candidate intake profile in demo mode", async () => {
+    resetDemoRepositories();
+    const invalid = await candidatesPOST(new Request("http://localhost/api/candidates", { method: "POST", body: JSON.stringify({ name: "", email: "not-an-email" }) }));
+    expect(invalid.status).toBe(400);
+    expect((await invalid.json()).error).toBe("Candidate profile is invalid");
+
+    const response = await candidatesPOST(new Request("http://localhost/api/candidates", {
+      method: "POST",
+      body: JSON.stringify({
+        name: "Casey Candidate",
+        email: "casey@example.com",
+        location: "60601",
+        targetRoles: ["Help Desk Analyst", "IT Support Specialist"],
+        skills: ["troubleshooting", "ticketing"],
+        workModes: ["remote", "hybrid"],
+        notes: "Needs evening appointment options.",
+      }),
+    }));
+    const body = await response.json();
+    expect(response.status).toBe(201);
+    expect(body.dataMode).toBe("demo");
+    expect(body.candidate.targetRoles).toEqual(["Help Desk Analyst", "IT Support Specialist"]);
+    expect(getDemoRepositories().candidates.get(body.candidate.id)?.location).toBe("60601");
+  });
+
+  it("analyzes submitted resume text and saves candidate-reviewed skills without echoing resume text", async () => {
+    resetDemoRepositories();
+    const profileResponse = await candidatesPOST(new Request("http://localhost/api/candidates", {
+      method: "POST",
+      body: JSON.stringify({ name: "Review Candidate", email: "review@example.com", location: "Chicago, IL", targetRoles: ["IT Support Specialist"], skills: ["ticketing", "Documentation"], workModes: ["hybrid"] }),
+    }));
+    const profile = await profileResponse.json();
+    const candidateId = profile.candidate.id as string;
+    const resumeText = "Supported Windows users and ticketing workflows.";
+    const analysisResponse = await resumePOST(new Request("http://localhost/api/resume-analysis", {
+      method: "POST",
+      body: JSON.stringify({ candidateId, text: resumeText }),
+    }));
+    const analysisBody = await analysisResponse.json();
+    expect(analysisResponse.status).toBe(200);
+    expect(analysisBody.analysis.skills).toContain("windows");
+    expect(JSON.stringify(analysisBody)).not.toContain(resumeText);
+
+    const saveResponse = await candidateResumePOST(new Request(`http://localhost/api/candidates/${candidateId}/resume`, {
+      method: "POST",
+      body: JSON.stringify({ text: resumeText, skills: ["ticketing", "ServiceNow"] }),
+    }), { params: Promise.resolve({ candidateId }) });
+    const saved = await saveResponse.json();
+    expect(saveResponse.status).toBe(201);
+    expect(saved.resume.skills).toEqual(["ticketing", "ServiceNow"]);
+    expect(saved.analysis.skills).toEqual(["ticketing", "servicenow"]);
+    expect(saved.matches).toEqual(expect.arrayContaining([expect.objectContaining({ job: expect.objectContaining({ id: "job-1" }), matchedSkills: expect.arrayContaining(["ticketing"]) })]));
+    expect(saved.dataMode).toBe("demo");
+    expect(getDemoRepositories().candidates.get(candidateId)?.skills).toEqual(["ticketing", "Documentation", "ServiceNow"]);
+  });
+
+  it("rejects unknown candidate IDs and refuses candidate writes in configured mode", async () => {
+    const missing = await candidateResumePOST(new Request("http://localhost/api/candidates/missing-candidate/resume", {
+      method: "POST", body: JSON.stringify({ text: "Resume text", skills: [] }),
+    }), { params: Promise.resolve({ candidateId: "missing-candidate" }) });
+    expect(missing.status).toBe(404);
+    expect((await missing.json()).error).toBe("candidate not found");
+
+    vi.stubEnv("DATABASE_URL", "configured-database-placeholder");
+    const configured = await candidatesPOST(new Request("http://localhost/api/candidates", {
+      method: "POST", body: JSON.stringify({ name: "Configured Candidate", email: "configured@example.com", location: "60601", targetRoles: ["Support"], skills: ["support"], workModes: ["remote"] }),
+    }));
+    expect(configured.status).toBe(503);
+    expect((await configured.json()).persistence).toBe("adapter-not-implemented");
   });
 
   it("returns a validation response for malformed resume JSON", async () => {

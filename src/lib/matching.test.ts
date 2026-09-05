@@ -14,4 +14,21 @@ describe("resume to job matching", () => {
     expect(adminMatch.missingRequiredSkills).toEqual(["active directory", "networking", "powershell"]);
     expect(adminMatch.explanation.some((line) => line.includes("required skills"))).toBe(true);
   });
+
+  it("uses later target roles as title-matching alternatives", () => {
+    const multiRoleCandidate = { ...demoCandidate, targetTitle: "Data Analyst", targetRoles: ["Data Analyst", "Help Desk Analyst"] };
+    const singleRoleCandidate = { ...multiRoleCandidate, targetRoles: ["Data Analyst"] };
+    const multiRoleMatch = scoreJobMatch(multiRoleCandidate, demoJobs[1]!);
+    const singleRoleMatch = scoreJobMatch(singleRoleCandidate, demoJobs[1]!);
+
+    expect(multiRoleMatch.score).toBe(singleRoleMatch.score + 10);
+    expect(multiRoleMatch.explanation).toContain("Title aligns with a candidate target role");
+  });
+
+  it("falls back to targetTitle when target roles are empty", () => {
+    const withEmptyRoles = scoreJobMatch({ ...demoCandidate, targetRoles: [] }, demoJobs[0]!);
+    const withoutRoles = scoreJobMatch({ ...demoCandidate, targetRoles: undefined }, demoJobs[0]!);
+
+    expect(withEmptyRoles.score).toBe(withoutRoles.score);
+  });
 });

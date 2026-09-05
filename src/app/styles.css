@@ -99,6 +99,77 @@ small {
   margin-bottom: 20px;
 }
 
+.intakeCard { padding: clamp(22px, 4vw, 38px); }
+.intakeHeader { display: grid; grid-template-columns: minmax(0, 1fr) 250px; gap: 24px; align-items: start; }
+.intakeHeader h2 { font-size: clamp(1.8rem, 3vw, 2.8rem); margin: 0 0 8px; }
+.intakeHeader p:not(.eyebrow) { color: var(--muted); max-width: 700px; margin: 0; line-height: 1.6; }
+.modeBadge { display: grid; gap: 7px; padding: 16px; background: rgba(103,232,249,.08); border: 1px solid rgba(103,232,249,.24); border-radius: 16px; }
+.modeBadge span { color: var(--accent); font-size: .72rem; text-transform: uppercase; letter-spacing: .1em; }
+.modeBadge strong { font-size: .9rem; overflow-wrap: anywhere; }
+.modeBadge small { line-height: 1.4; }
+.intakeSteps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; list-style: none; padding: 0; margin: 28px 0; }
+.intakeSteps li { display: flex; align-items: center; gap: 9px; color: var(--muted); border-top: 1px solid var(--border); padding-top: 12px; font-size: .86rem; }
+.intakeSteps li span { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; border: 1px solid var(--border); font-size: .72rem; }
+.intakeSteps li.current { color: var(--accent); border-color: var(--accent); }
+.intakeSteps li.current span { color: var(--bg); background: var(--accent); border-color: var(--accent); font-weight: 700; }
+.intakeForm { display: grid; gap: 22px; }
+.formIntro { display: grid; gap: 7px; margin-bottom: 2px; }
+.stepLabel { color: var(--accent); font-size: .72rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
+.formGrid { display: grid; gap: 16px; }
+.formGrid.two { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 0; }
+.intakeForm label, .intakeForm legend { color: var(--text); font-weight: 700; font-size: .88rem; }
+.fieldHint { color: var(--muted); font-weight: 400; font-size: .75rem; }
+.intakeForm input, .intakeForm textarea { width: 100%; margin-top: 8px; border: 1px solid var(--border); border-radius: 10px; background: rgba(0,0,0,.18); color: var(--text); font: inherit; padding: 12px 13px; outline: none; }
+.intakeForm input:focus, .intakeForm textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(103,232,249,.12); }
+.intakeForm textarea { resize: vertical; line-height: 1.5; }
+.fullWidth { grid-column: 1 / -1; }
+.intakeForm fieldset { border: 0; padding: 0; margin: 0; }
+.preferenceGrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 10px; }
+.preference { display: flex; gap: 10px; align-items: flex-start; padding: 13px; border: 1px solid var(--border); border-radius: 12px; cursor: pointer; background: rgba(255,255,255,.025); }
+.preference.selected { border-color: rgba(103,232,249,.7); background: rgba(103,232,249,.09); }
+.preference input { width: auto; margin: 2px 0 0; accent-color: var(--accent); }
+.preference span { display: grid; gap: 3px; }
+.preference small { line-height: 1.35; }
+.primaryButton, .secondaryButton { display: inline-flex; align-items: center; justify-content: center; gap: 12px; border-radius: 999px; padding: 12px 17px; font: inherit; font-weight: 700; cursor: pointer; width: fit-content; }
+.primaryButton { color: var(--bg); background: var(--accent); border: 1px solid var(--accent); }
+.primaryButton:hover { background: #b5f6ff; }
+.secondaryButton { color: var(--text); background: transparent; border: 1px solid var(--border); }
+.secondaryButton:hover { border-color: var(--accent); color: var(--accent); }
+.primaryButton:disabled, .secondaryButton:disabled { cursor: wait; opacity: .6; }
+.buttonRow { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; }
+.formAlert { border-radius: 10px; padding: 12px 14px; margin: 0 0 20px; line-height: 1.45; }
+.formAlert.error { color: #fecaca; background: rgba(248,113,113,.12); border: 1px solid rgba(248,113,113,.3); }
+.formAlert.success { color: var(--accent-2); background: rgba(167,243,208,.08); border: 1px solid rgba(167,243,208,.25); }
+.resumeInput { min-height: 260px; }
+.privacyNote { display: grid; gap: 5px; border-left: 3px solid var(--accent-2); padding: 10px 14px; background: rgba(167,243,208,.06); }
+.privacyNote span { color: var(--muted); line-height: 1.5; font-size: .88rem; }
+.analysisSummary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.analysisSummary div { display: grid; gap: 5px; padding: 14px; border: 1px solid var(--border); border-radius: 12px; }
+.analysisSummary span { color: var(--muted); font-size: .78rem; }
+.analysisSummary strong { color: var(--accent-2); }
+.reviewPrompt { color: var(--muted); margin: 0; }
+.skillReview { display: flex; flex-wrap: wrap; gap: 9px; }
+.skillChip { display: inline-flex; align-items: center; gap: 7px; padding: 9px 12px; border: 1px solid var(--border); border-radius: 999px; background: rgba(255,255,255,.04); color: var(--muted); cursor: pointer; font: inherit; }
+.skillChip.selected { color: var(--accent); border-color: rgba(103,232,249,.58); background: rgba(103,232,249,.11); }
+.skillChip span { font-weight: 700; }
+.skillChip small { color: var(--accent-2); }
+.addSkill { display: grid; gap: 8px; max-width: 560px; }
+.addSkill > div { display: flex; gap: 8px; }
+.addSkill input { margin: 0; }
+.reviewColumns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.reviewColumns > div { padding: 15px; border: 1px solid var(--border); border-radius: 12px; }
+.reviewColumns h3 { font-size: .9rem; margin-bottom: 8px; }
+.reviewColumns p { color: var(--muted); line-height: 1.5; margin: 0; }
+
+.resumeMatches { display: grid; gap: 14px; margin-top: 22px; padding-top: 22px; border-top: 1px solid var(--border); }
+.matchesHeader { display: flex; justify-content: space-between; align-items: end; gap: 16px; }
+.matchesHeader h3 { margin: 5px 0 0; font-size: 1.1rem; }
+.matchesHeader small { color: var(--muted); text-align: right; }
+.match h4 { margin: 0 0 5px; font-size: 1rem; }
+.emptyMatches { color: var(--muted); margin: 0; }
+.guidanceList { margin: 0; padding: 14px 18px 14px 34px; border-radius: 12px; background: rgba(255,255,255,.035); }
+.guidanceList li { margin: 4px 0; }
+
 .card h2,
 .card h3 {
   margin-top: 0;
@@ -211,6 +282,13 @@ li strong, li span {
   .three,
   .integrations,
   .statusGrid {
+    grid-template-columns: 1fr;
+  }
+  .intakeHeader,
+  .formGrid.two,
+  .preferenceGrid,
+  .analysisSummary,
+  .reviewColumns {
     grid-template-columns: 1fr;
   }
 }

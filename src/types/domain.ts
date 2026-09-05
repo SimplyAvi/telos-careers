@@ -56,11 +56,13 @@ export interface CandidateProfile {
   name: string;
   location: string;
   targetTitle: string;
+  targetRoles?: string[];
   careerStage: CareerStage;
   workModes: WorkMode[];
   skills: string[];
   salaryTarget: number;
   email?: string;
+  notes?: string;
   resumeId?: string;
   consentStatus?: "requested" | "granted" | "declined" | "expired";
 }
