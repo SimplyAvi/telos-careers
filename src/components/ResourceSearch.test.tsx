@@ -33,4 +33,23 @@ describe("ResourceSearch", () => {
     expect(fetchMock.mock.calls[1]?.[0]).toContain("location=60601");
     expect(fetchMock.mock.calls[1]?.[0]).toContain("keyword=resume+help");
   });
+
+  it("omits an incompatible resource type when switching to events", async () => {
+    const eventResponse = { ...searchResponse, resources: [], trainingPrograms: [], events: [{ id: "event-1", name: "Tech networking clinic", host: "Telos Careers", location: "Chicago, IL", latitude: 41.8781, longitude: -87.6298, startsAt: "2026-09-10T18:00:00Z", tags: ["networking"], registrationUrl: "https://example.test/event" }] };
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify(searchResponse), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify(eventResponse), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<ResourceSearch audience="candidate" initialLocation="Chicago, IL" targetRoles={["IT Support Specialist"]} />);
+    await waitFor(() => expect(screen.getByRole("heading", { name: "2 options near Chicago, IL" })).toBeTruthy());
+
+    fireEvent.change(screen.getByLabelText("Resource type"), { target: { value: "american-job-center" } });
+    fireEvent.change(screen.getByLabelText("Show"), { target: { value: "events" } });
+    fireEvent.click(screen.getByRole("button", { name: "Search nearby" }));
+
+    await waitFor(() => expect(screen.getByText("Tech networking clinic")).toBeTruthy());
+    expect(fetchMock.mock.calls[1]?.[0]).toContain("category=events");
+    expect(fetchMock.mock.calls[1]?.[0]).not.toContain("type=");
+  });
 });

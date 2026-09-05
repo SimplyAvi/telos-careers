@@ -82,7 +82,7 @@ export function ResourceSearch({ audience, initialLocation, targetRoles = [] }: 
     const searchLocation = next?.location ?? location;
     const searchRadius = next?.radius ?? radius;
     const searchCategory = next?.category ?? category;
-    const searchResourceType = next?.resourceType ?? resourceType;
+    const searchResourceType = searchCategory === "training" || searchCategory === "events" ? "" : next?.resourceType ?? resourceType;
     const searchKeyword = next?.keyword ?? keyword;
     const searchProvider = next?.provider ?? provider;
     setLoading(true);
