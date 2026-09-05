@@ -16,6 +16,32 @@ const SAFE_METADATA_KEY = /(?:count|status|mode|type|source|step|attempt|duratio
 const SAFE_METADATA_VALUE = /^[a-zA-Z0-9_.:/-]{1,80}$/;
 const SAFE_OPERATION_ID = /^[a-zA-Z0-9_.:-]{1,100}$/;
 const MAX_USER_TEXT = 240;
+const SAFE_NOTIFICATION_COPY = new Set([
+  "Resume review needs a quick fix", "Resume text is required before Telos can start the review.", "Add resume text and try again.",
+  "Reviewing your resume", "Telos is extracting skills and comparing them with the selected role.", "Keep this tab open while the review finishes.",
+  "Resume review needs attention", "The selected role is no longer available for this review.", "Choose another role and try again.",
+  "Resume review ready", "Your skills, development gaps, and explainable role matches are ready to review.", "Review the suggested skills and remove anything that does not look right.",
+  "Job matching needs a quick fix", "Some profile details are missing or invalid.", "Review the profile fields and try again.",
+  "Ranking job matches", "Telos is comparing the profile with available roles.", "Keep this tab open while matches are ranked.",
+  "Job matches are ready", "Explainable role matches are ready to review.", "Review the matched skills and development gaps.",
+  "Searching workforce support", "Telos is checking maps, workforce resources, training, and event sources.", "Keep this search open while provider results are checked.",
+  "Search filters need a quick fix", "One or more search filters are not valid.", "Review the search filters and try again.",
+  "Search completed with demo support", "Some provider sources were unavailable, so clearly labeled demo results may be included.", "Review the source labels and try again later for a fresh provider response.",
+  "Workforce search completed", "Nearby workforce support results are ready to review.", "Review the results and open the source that fits your next step.",
+  "Checking labor market sources", "Telos is checking configured labor, skills, and training providers.", "Keep this view open while sources respond.",
+  "Market sources used fallback data", "One or more providers were unavailable, so the response is labeled demo or fallback data.", "Use the source labels before making a decision and retry later.",
+  "Market sources are ready", "Labor, skills, and training source summaries are ready.", "Review the source metadata before using the summary.",
+  "Profile needs a quick fix", "Some profile details are missing or need a different format.", "Review the highlighted fields and submit again.",
+  "Saving your profile", "Your profile details are being checked and saved in the current demo workspace.", "Keep this tab open while the profile is saved.",
+  "Profile saved", "Your profile is ready for resume review and job matching.", "Continue to resume review when you are ready.",
+  "Reviewed resume needs a quick fix", "Resume text or reviewed skills are missing or invalid.", "Review the resume fields and try again.",
+  "Saving your reviewed resume profile", "Your reviewed skills are being saved before matching is refreshed.",
+  "Reviewed resume profile saved", "Your reviewed skills are saved and your role matches have been refreshed.", "Review the refreshed matches and choose your next step.",
+  "Employer review needs a quick fix", "The review action is missing required information.", "Candidate interest recorded", "Candidate review recorded", "Your interest is recorded for this consent-backed submission.", "Your review decision is recorded for this consent-backed submission.", "Wait for the recruiter to coordinate the next step.", "Review other authorized submissions when ready.",
+  "Recruiter workflow needs a quick fix", "The workflow action is missing required information.", "Review the action fields and try again.",
+  "Payment or document workflow needs a quick fix", "Payment or document workflow needs attention", "The workflow could not be completed with the information provided.", "Review the required links and try again.",
+  "Review the workflow requirements and try again.", "Telos recorded a safe workflow update without exposing private details.", "The workflow update is ready to review.", "Review the update and continue with the next step.",
+]);
 const lastEventAt = new WeakMap<object, number>();
 
 export function newActivityOperationId(prefix: string): string {
@@ -73,7 +99,7 @@ function safeNotificationCopy(value: string, fallback: string): string {
   const safe = safeUserText(value, fallback);
   const words = safe.split(/\s+/).filter(Boolean);
   if (/\r|\n|[<>[\]{}]|(?:https?:\/\/|www\.)|\b[\w.+-]+@[\w.-]+\.[a-z]{2,}\b/i.test(safe) || words.length > 32 || /(?:stack trace|exception|payload|private key|authorization:)/i.test(safe)) return fallback;
-  return safe;
+  return SAFE_NOTIFICATION_COPY.has(safe) ? safe : fallback;
 }
 
 function safeNotificationText(value: string, operation: ActivityOperation, status: ActivityStatus, field: "title" | "message" | "nextAction"): string {

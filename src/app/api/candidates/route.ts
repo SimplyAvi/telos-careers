@@ -13,7 +13,7 @@ export async function POST(request: Request) {
   if (!parsed.success) {
     const validationBackend = getRepositoryBackend();
     const validationSession = getAuthSession(request, validationBackend.repositories);
-    if (validationSession) recordActivityEvent(validationBackend.repositories, {
+    if (validationSession?.actor.role === "candidate" && validationSession.actor.candidateId) recordActivityEvent(validationBackend.repositories, {
       actor: { id: validationSession.actor.id, role: validationSession.actor.role }, scope: { candidateId: validationSession.actor.candidateId },
       operation: "candidate-intake", status: "failed", title: "Profile needs a quick fix", message: "Some profile details are missing or need a different format.",
       technicalCode: "candidate_intake_validation", nextAction: "Review the highlighted fields and submit again.", retryable: true,

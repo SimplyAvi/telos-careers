@@ -12,7 +12,7 @@ export async function POST(request: Request) {
   if (!parsed.success) {
     const validationBackend = getRepositoryBackend();
     const validationSession = getAuthSession(request, validationBackend.repositories);
-    if (validationSession) recordActivityEvent(validationBackend.repositories, {
+    if (validationSession?.actor.role === "candidate" && validationSession.actor.candidateId) recordActivityEvent(validationBackend.repositories, {
       actor: { id: validationSession.actor.id, role: validationSession.actor.role }, scope: { candidateId: validationSession.actor.candidateId }, operation: "resume-analysis", status: "failed",
       title: "Resume review needs a quick fix", message: "Resume text is required before Telos can start the review.", technicalCode: "resume_analysis_validation", nextAction: "Add resume text and try again.", retryable: true,
     });
