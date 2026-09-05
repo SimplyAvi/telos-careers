@@ -13,6 +13,8 @@ const ASSIGNMENT_SECRET = /((?:[a-z0-9]+[_-])*(?:secret|token|api[_-]?key|access
 export const REDACTED_VALUE = "[redacted]";
 const PRIVATE_FIELD = /(?:resume|raw|payload|stack|candidate[_-]?details?|private|notes?|document[_-]?text|content)/i;
 const SAFE_METADATA_KEY = /(?:count|status|mode|type|source|step|attempt|duration|result|category|enabled|configured)$/i;
+const SAFE_METADATA_VALUE = /^[a-zA-Z0-9_.:/-]{1,80}$/;
+const SAFE_OPERATION_ID = /^[a-zA-Z0-9_.:-]{1,100}$/;
 const MAX_USER_TEXT = 240;
 const lastEventAt = new WeakMap<object, number>();
 
@@ -63,6 +65,27 @@ function safeUserText(value: string, fallback: string): string {
   return redacted.slice(0, MAX_USER_TEXT) || fallback;
 }
 
+function safeNotificationText(operation: ActivityOperation, status: ActivityStatus, field: "title" | "message" | "nextAction"): string {
+  const operationLabel: Record<ActivityOperation, string> = {
+    "resume-analysis": "resume review",
+    "job-matching": "job matching",
+    "resource-search": "resource search",
+    "provider-call": "provider check",
+    "consent-submission": "consent workflow",
+    payment: "payment workflow",
+    "document-generation": "document workflow",
+    "readiness-check": "readiness check",
+    "candidate-intake": "candidate intake",
+    "crm-workflow": "recruiter workflow",
+    "employer-review": "employer review",
+    system: "system operation",
+  }[operation];
+  const statusLabel = status === "started" ? "started" : status === "waiting" ? "is waiting" : status === "success" ? "completed" : status === "warning" ? "needs review" : status === "blocked" ? "is blocked" : "needs attention";
+  if (field === "title") return `${operationLabel} ${statusLabel}`;
+  if (field === "message") return status === "success" ? "The workflow update is ready to review." : "Telos recorded a safe workflow update without exposing private details.";
+  return status === "success" ? "Review the update and continue with the next step." : "Review the workflow requirements and try again if needed.";
+}
+
 function safeMetadata(metadata: Record<string, unknown> | undefined): Record<string, string | number | boolean | null> {
   if (!metadata) return {};
   const output: Record<string, string | number | boolean | null> = {};
@@ -70,7 +93,8 @@ function safeMetadata(metadata: Record<string, unknown> | undefined): Record<str
     const normalizedKey = key.replace(/([a-z])([A-Z])/g, "$1_$2");
     if (PRIVATE_FIELD.test(key) || SECRET_KEY.test(normalizedKey) || !SAFE_METADATA_KEY.test(normalizedKey)) continue;
     if (typeof value === "string" || typeof value === "number" || typeof value === "boolean" || value === null) {
-      output[key] = typeof value === "string" ? safeUserText(value, "") : value;
+      if (typeof value === "string" && !SAFE_METADATA_VALUE.test(value)) continue;
+      output[key] = value;
     }
   }
   return output;
@@ -120,7 +144,7 @@ export function recordActivityEvent(repositories: DemoRepositories, input: Activ
   const timestamp = eventTimestamp(repositories, input.occurredAt);
   const event: ApplicationEvent = {
     id: `activity-${randomUUID().replaceAll("-", "").slice(0, 20)}`,
-    operationId: input.operationId ?? `operation-${randomUUID().replaceAll("-", "").slice(0, 20)}`,
+    operationId: input.operationId && SAFE_OPERATION_ID.test(input.operationId) ? input.operationId : `operation-${randomUUID().replaceAll("-", "").slice(0, 20)}`,
     timestamp,
     occurredAt: timestamp,
     actor,
@@ -130,11 +154,11 @@ export function recordActivityEvent(repositories: DemoRepositories, input: Activ
     operation: input.operation,
     status: input.status,
     severity: input.severity ?? severityFor(input.status),
-    title: safeUserText(input.title, "Activity update"),
-    message: safeUserText(input.message, "This operation has an update."),
+    title: safeNotificationText(input.operation, input.status, "title"),
+    message: safeNotificationText(input.operation, input.status, "message"),
     technicalCode: safeUserText(input.technicalCode, "operation_update").replace(/[^a-zA-Z0-9_.-]/g, "_").slice(0, 80),
     retryable: Boolean(input.retryable),
-    nextAction: safeUserText(input.nextAction, "Review the activity details and try again if needed."),
+    nextAction: safeNotificationText(input.operation, input.status, "nextAction"),
     metadata: safeMetadata(input.metadata),
   };
   try {
@@ -148,7 +172,7 @@ export function recordActivityEvent(repositories: DemoRepositories, input: Activ
 }
 
 export function createActivityTracker(repositories: DemoRepositories, input: Omit<ActivityEventInput, "status">): { operationId: string; start: () => ApplicationEvent; transition: (update: Omit<ActivityEventInput, "operationId" | "operation" | "actor" | "audience" | "visibility" | "scope" | "metadata"> & { metadata?: Record<string, unknown> }) => ApplicationEvent } {
-  const operationId = input.operationId ?? `operation-${randomUUID().replaceAll("-", "").slice(0, 20)}`;
+  const operationId = input.operationId && SAFE_OPERATION_ID.test(input.operationId) ? input.operationId : `operation-${randomUUID().replaceAll("-", "").slice(0, 20)}`;
   return {
     operationId,
     start: () => recordActivityEvent(repositories, { ...input, operationId, status: "started" }),

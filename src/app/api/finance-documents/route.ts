@@ -63,20 +63,24 @@ export async function POST(request: Request) {
     title, message, technicalCode, nextAction, retryable, audience: ["recruiter", "admin"], visibility: "aggregate",
   });
   notify("started", operation === "payment" ? "Payment workflow started" : "Document workflow started", "Telos is checking the workflow record and its required links.", "finance_workflow_started", "Keep this tab open while the workflow is checked.");
+  const failed = (response: NextResponse) => {
+    notify("failed", "Payment or document workflow needs attention", "The workflow could not be completed with the information provided.", "finance_workflow_failed", "Review the required links and try again.", true);
+    return response;
+  };
   try {
     if (data.action === "initiate-payment") {
       const invoice = repositories.invoices.get(data.invoiceId);
-      if (!invoice) return NextResponse.json({ error: "invoice not found", invoiceId: data.invoiceId }, { status: 404 });
+      if (!invoice) return failed(NextResponse.json({ error: "invoice not found", invoiceId: data.invoiceId }, { status: 404 }));
       const provider = await createDemoPaymentProvider().createInvoice(invoice);
       notify("success", "Demo payment workflow ready", "The payment workflow was recorded without creating a processor charge.", "payment_demo_ready", "Review the demo status before connecting a live processor.");
       return NextResponse.json({ invoice, initiation: provider, paymentCapability: paymentCapability(), dataMode: backend.config.mode, message: "Demo payment initiation recorded; no processor charge was created." }, { status: 201 });
     }
     if (data.action === "record-demo-payment") {
       const invoice = repositories.invoices.get(data.invoiceId);
-      if (!invoice) return NextResponse.json({ error: "invoice not found", invoiceId: data.invoiceId }, { status: 404 });
+      if (!invoice) return failed(NextResponse.json({ error: "invoice not found", invoiceId: data.invoiceId }, { status: 404 }));
       const paymentPlan = data.paymentPlanId ? repositories.paymentPlans.get(data.paymentPlanId) : repositories.paymentPlans.list().find((plan) => plan.invoiceId === invoice.id);
-      if (data.paymentPlanId && !paymentPlan) return NextResponse.json({ error: "payment plan not found", paymentPlanId: data.paymentPlanId }, { status: 404 });
-      if (paymentPlan && paymentPlan.invoiceId !== invoice.id) return NextResponse.json({ error: "payment plan is not linked to this invoice" }, { status: 422 });
+      if (data.paymentPlanId && !paymentPlan) return failed(NextResponse.json({ error: "payment plan not found", paymentPlanId: data.paymentPlanId }, { status: 404 }));
+      if (paymentPlan && paymentPlan.invoiceId !== invoice.id) return failed(NextResponse.json({ error: "payment plan is not linked to this invoice" }, { status: 422 }));
       const result = await recordDemoPayment({ invoice, paymentPlan, installmentId: data.installmentId, amount: data.amount, recordedAt: data.recordedAt ?? new Date().toISOString(), existingRecordIds: repositories.paymentRecords.list().map((record) => record.id) });
       repositories.invoices.save(result.invoice);
       if (result.paymentPlan) repositories.paymentPlans.save(result.paymentPlan);
@@ -86,16 +90,16 @@ export async function POST(request: Request) {
     }
     if (data.action === "generate-document") {
       const application = data.applicationId ? repositories.applications.get(data.applicationId) : undefined;
-      if (data.applicationId && !application) return NextResponse.json({ error: "application not found", applicationId: data.applicationId }, { status: 404 });
+      if (data.applicationId && !application) return failed(NextResponse.json({ error: "application not found", applicationId: data.applicationId }, { status: 404 }));
       const job = data.jobId ? repositories.jobs.get(data.jobId) : application ? repositories.jobs.get(application.jobId) : undefined;
-      if (data.jobId && !job) return NextResponse.json({ error: "job not found", jobId: data.jobId }, { status: 404 });
+      if (data.jobId && !job) return failed(NextResponse.json({ error: "job not found", jobId: data.jobId }, { status: 404 }));
       const candidateId = data.candidateId ?? application?.candidateId;
-      if (data.candidateId && !repositories.candidates.get(data.candidateId)) return NextResponse.json({ error: "candidate not found", candidateId: data.candidateId }, { status: 404 });
-      if (data.employerId && !repositories.employers.get(data.employerId)) return NextResponse.json({ error: "employer not found", employerId: data.employerId }, { status: 404 });
-      if (application && data.kind !== "candidate-submission-consent" && !hasAuthorizedSubmission(application, repositories)) return NextResponse.json({ error: "document requires a consent-backed employer submission" }, { status: 403 });
-      if (application && data.kind === "candidate-submission-consent" && candidateId !== application.candidateId) return NextResponse.json({ error: "candidate does not match application" }, { status: 422 });
-      if (data.placementId && !repositories.placements.get(data.placementId)) return NextResponse.json({ error: "placement not found", placementId: data.placementId }, { status: 404 });
-      if (data.invoiceId && !repositories.invoices.get(data.invoiceId)) return NextResponse.json({ error: "invoice not found", invoiceId: data.invoiceId }, { status: 404 });
+      if (data.candidateId && !repositories.candidates.get(data.candidateId)) return failed(NextResponse.json({ error: "candidate not found", candidateId: data.candidateId }, { status: 404 }));
+      if (data.employerId && !repositories.employers.get(data.employerId)) return failed(NextResponse.json({ error: "employer not found", employerId: data.employerId }, { status: 404 }));
+      if (application && data.kind !== "candidate-submission-consent" && !hasAuthorizedSubmission(application, repositories)) return failed(NextResponse.json({ error: "document requires a consent-backed employer submission" }, { status: 403 }));
+      if (application && data.kind === "candidate-submission-consent" && candidateId !== application.candidateId) return failed(NextResponse.json({ error: "candidate does not match application" }, { status: 422 }));
+      if (data.placementId && !repositories.placements.get(data.placementId)) return failed(NextResponse.json({ error: "placement not found", placementId: data.placementId }, { status: 404 }));
+      if (data.invoiceId && !repositories.invoices.get(data.invoiceId)) return failed(NextResponse.json({ error: "invoice not found", invoiceId: data.invoiceId }, { status: 404 }));
       const linkage = assertWorkflowDocumentLinkage(data, repositories);
       const document = createWorkflowDocument({ id: `document-${data.kind}-${linkage.applicationId ?? linkage.invoiceId ?? Date.now()}`, kind: data.kind, generatedAt: data.generatedAt ?? new Date().toISOString(), versionLabel: data.versionLabel, ...linkage });
       repositories.documents.save(document);
@@ -103,7 +107,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ document, dataMode: backend.config.mode, message: "Demo document workflow record generated. Attorney review is still required." }, { status: 201 });
     }
     const document = repositories.documents.get(data.documentId);
-    if (!document) return NextResponse.json({ error: "document not found", documentId: data.documentId }, { status: 404 });
+    if (!document) return failed(NextResponse.json({ error: "document not found", documentId: data.documentId }, { status: 404 }));
     const updated = reviewWorkflowDocument(document, data.decision, data.note, data.reviewedAt ?? new Date().toISOString());
     repositories.documents.save(updated);
     notify("success", "Document review recorded", "The demo document workflow now reflects the selected review decision.", "document_review_recorded", "Keep counsel approval separate from this demo workflow action.");
