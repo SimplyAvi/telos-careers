@@ -152,7 +152,7 @@ export function hasAuthorizedSubmission(application: Application, repositories: 
   const job = repositories.jobs.get(application.jobId);
   if (!job || !job.employerId || application.consentStatus !== "granted" || application.consentActor !== application.candidateId || !application.consentSource || !application.consentAt) return false;
   const submission = repositories.submissions.list().find((item) => item.applicationId === application.id && item.employerId === job.employerId);
-  if (!submission || submission.status !== "submitted" || !submission.consentAt) return false;
+  if (!submission || submission.status !== "submitted" || submission.consentAt !== application.consentAt) return false;
   const authorization = application.authorizedSubmission;
   return Boolean(
     authorization &&

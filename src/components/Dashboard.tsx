@@ -1,4 +1,3 @@
-import { demoResume } from "@/data/seed";
 import { getDemoRepositories } from "@/lib/demo-store";
 import { createDemoGeocodingProvider, createDemoWorkforceResourceProvider, getIntegrationStatuses, integrationCatalog } from "@/lib/integrations";
 import { rankJobs } from "@/lib/matching";
@@ -13,6 +12,7 @@ import { canEmployerAccessApplication, getAuthSession } from "@/lib/auth";
 import { EmployerReview } from "@/components/EmployerReview";
 import { employerApplicationView, type EmployerReviewItem } from "@/lib/employer-review";
 import { headers } from "next/headers";
+import { notFound } from "next/navigation";
 
 export async function Dashboard() {
   const databaseStatus = await getDatabaseStatus();
@@ -46,9 +46,12 @@ export async function Dashboard() {
   }
   const internalRole = session.actor.role === "recruiter" || session.actor.role === "admin";
   const candidateVisible = session.actor.role === "candidate" || internalRole;
-  const demoCandidate = repositories.candidates.get("cand-demo")!;
+  const candidateId = session.actor.role === "candidate" ? session.actor.candidateId : "cand-demo";
+  const demoCandidate = candidateId ? repositories.candidates.get(candidateId) : undefined;
+  if (!demoCandidate) notFound();
   const demoEmployer = repositories.employers.get("emp-1")!;
   const demoJobs = repositories.jobs.list();
+  const candidateResume = demoCandidate.resumeId ? repositories.resumes.get(demoCandidate.resumeId) : undefined;
   const demoApplications = repositories.applications.list();
   const demoInvoice = repositories.invoices.get("inv-1")!;
   const demoEvents = repositories.events.list();
@@ -56,7 +59,7 @@ export async function Dashboard() {
   const eventsSearch = await discoverEventsNear(demoEvents, demoCandidate.location, 25, createDemoGeocodingProvider());
   const matches = rankJobs(demoCandidate, demoJobs);
   const bestMatch = matches[0];
-  const resumeAnalysis = analyzeResume(demoResume, demoJobs[0]);
+  const resumeAnalysis = candidateResume ? analyzeResume(candidateResume, demoJobs[0]) : undefined;
   const statuses = getIntegrationStatuses();
   const pipelineSummary = summarizePipeline(demoApplications);
   const demoRsvp = rsvpToEvent(demoEvents[0]!.id, demoCandidate.id, repositories.rsvps.list());
@@ -100,12 +103,7 @@ export async function Dashboard() {
 
         <article className="card">
           <h2>Resume intelligence</h2>
-          <p>Transparent rules-based demo analysis for {demoJobs[0].title}; it is guidance, not a guarantee of fit or AI accuracy.</p>
-          <dl>
-            <div><dt>Strengths</dt><dd>{resumeAnalysis.strengths.join(", ") || "None identified"}</dd></div>
-            <div><dt>Gaps</dt><dd>{resumeAnalysis.gaps.join(", ") || "None identified"}</dd></div>
-          </dl>
-          <ul>{resumeAnalysis.guidance.map((guidance) => <li key={guidance}>{guidance}</li>)}</ul>
+          {resumeAnalysis ? <><p>Transparent rules-based demo analysis for {demoJobs[0].title}; it is guidance, not a guarantee of fit or AI accuracy.</p><dl><div><dt>Strengths</dt><dd>{resumeAnalysis.strengths.join(", ") || "None identified"}</dd></div><div><dt>Gaps</dt><dd>{resumeAnalysis.gaps.join(", ") || "None identified"}</dd></div></dl><ul>{resumeAnalysis.guidance.map((guidance) => <li key={guidance}>{guidance}</li>)}</ul></> : <p>No resume has been added yet.</p>}
         </article>
       </section>
 
