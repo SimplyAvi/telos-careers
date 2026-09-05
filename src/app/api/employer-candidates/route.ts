@@ -3,7 +3,7 @@ import { employerReviewActionSchema } from "@/lib/contracts";
 import { authErrorResponse, canEmployerAccessApplication, getAuthSession } from "@/lib/auth";
 import { getRepositoryBackend, repositoryUnavailableResponse } from "@/lib/repository-factory";
 import { employerApplicationView } from "@/lib/employer-review";
-import { recordActivityEvent } from "@/lib/observability";
+import { newActivityOperationId, recordActivityEvent } from "@/lib/observability";
 
 function employerOnly(request: Request, repositories: ReturnType<typeof getRepositoryBackend>["repositories"]) {
   const session = getAuthSession(request, repositories);
@@ -61,7 +61,7 @@ export async function POST(request: Request) {
   const review = { id: `employer-review-${application.id}`, applicationId: application.id, employerId: session!.actor.employerId!, action: parsed.data.action, reason: parsed.data.reason, actor: session!.actor.id, createdAt: parsed.data.occurredAt ?? new Date().toISOString() };
   repositories.employerReviews.save(review);
   recordActivityEvent(repositories, {
-    operationId: `employer-review-${application.id}-${Date.now()}`,
+    operationId: newActivityOperationId(`employer-review-${application.id}`),
     actor: { id: session!.actor.id, role: session!.actor.role },
     audience: ["employer", "admin"], visibility: "aggregate", operation: "employer-review", status: "success",
     title: parsed.data.action === "interested" ? "Candidate interest recorded" : "Candidate review recorded",

@@ -4,7 +4,7 @@ import { authErrorResponse, getAuthSession, hasAuthorizedSubmission, requireRole
 import { getRepositoryBackend, repositoryUnavailableResponse } from "@/lib/repository-factory";
 import { createDemoPaymentProvider } from "@/lib/integrations";
 import { assertWorkflowDocumentLinkage, createWorkflowDocument, paymentCapability, recordDemoPayment, reviewWorkflowDocument, visibleInvoices, visibleWorkflowDocuments } from "@/lib/phase-ten";
-import { recordActivityEvent } from "@/lib/observability";
+import { newActivityOperationId, recordActivityEvent } from "@/lib/observability";
 
 function denied(session: ReturnType<typeof getAuthSession>, roles: Parameters<typeof requireRole>[1]) {
   const access = requireRole(session, roles);
@@ -56,7 +56,7 @@ export async function POST(request: Request) {
   }
   const data = parsed.data;
   const actor = { id: session!.actor.id, role: session!.actor.role } as const;
-  const operationId = `finance-${data.action}-${Date.now()}`;
+  const operationId = newActivityOperationId(`finance-${data.action}`);
   const operation = data.action === "generate-document" || data.action === "review-document" ? "document-generation" as const : "payment" as const;
   const notify = (status: "started" | "success" | "failed", title: string, message: string, technicalCode: string, nextAction: string, retryable = false) => recordActivityEvent(repositories, {
     operationId, actor, scope: { recruiterId: session!.actor.recruiterId }, operation, status,

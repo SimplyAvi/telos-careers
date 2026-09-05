@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { createProviderRegistry, invokeProvider } from "@/lib/integrations";
 import { getRepositoryBackend, repositoryUnavailableResponse } from "@/lib/repository-factory";
 import { authErrorResponse, getAuthSession, requireRole } from "@/lib/auth";
-import { recordActivityEvent } from "@/lib/observability";
+import { newActivityOperationId, recordActivityEvent } from "@/lib/observability";
 
 export async function GET(request: Request) {
   const backend = getRepositoryBackend();
@@ -14,7 +14,7 @@ export async function GET(request: Request) {
     return NextResponse.json(denied.body, { status: denied.status });
   }
   const session = getAuthSession(request, backend.repositories)!;
-  const operationId = `market-intelligence-${Date.now()}`;
+  const operationId = newActivityOperationId("market-intelligence");
   recordActivityEvent(backend.repositories, {
     operationId,
     actor: { id: session.actor.id, role: session.actor.role },

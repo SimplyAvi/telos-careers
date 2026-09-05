@@ -6,7 +6,7 @@ import { analyzeAndRankResume, mergeSkills } from "@/lib/resume-matching";
 import { createTextResumeExtractor } from "@/lib/resume-extraction";
 import type { Resume } from "@/types/domain";
 import { authErrorResponse, getAuthSession, requireCandidateOwnership } from "@/lib/auth";
-import { recordActivityEvent } from "@/lib/observability";
+import { newActivityOperationId, recordActivityEvent } from "@/lib/observability";
 
 type ResumeRouteContext = { params: Promise<{ candidateId: string }> };
 
@@ -37,7 +37,7 @@ export async function POST(request: Request, { params }: ResumeRouteContext) {
     return NextResponse.json(denied.body, { status: denied.status });
   }
 
-  const operationId = `resume-save-${candidateId}-${Date.now()}`;
+  const operationId = newActivityOperationId(`resume-save-${candidateId}`);
   recordActivityEvent(backend.repositories, {
     operationId,
     actor: { id: getAuthSession(request, backend.repositories)!.actor.id, role: "candidate" },
@@ -51,7 +51,15 @@ export async function POST(request: Request, { params }: ResumeRouteContext) {
   });
 
   const job = parsed.data.jobId ? backend.repositories.jobs.get(parsed.data.jobId) : backend.repositories.jobs.get("job-1");
-  if (!job) return NextResponse.json({ error: "job not found", jobId: parsed.data.jobId }, { status: 404 });
+  if (!job) {
+    recordActivityEvent(backend.repositories, {
+      operationId,
+      actor: { id: getAuthSession(request, backend.repositories)!.actor.id, role: "candidate" },
+      scope: { candidateId }, operation: "resume-analysis", status: "failed", technicalCode: "resume_save_job_missing", retryable: false,
+      title: "Resume profile save needs attention", message: "The selected role is no longer available for matching.", nextAction: "Choose another role and try again.",
+    });
+    return NextResponse.json({ error: "job not found", jobId: parsed.data.jobId }, { status: 404 });
+  }
 
   const extracted = createTextResumeExtractor().extract(parsed.data);
   const updatedAt = new Date().toISOString();

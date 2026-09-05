@@ -3,7 +3,7 @@ import { authErrorResponse, getAuthSession, isRecruiterWorkflow } from "@/lib/au
 import { getRepositoryBackend } from "@/lib/repository-factory";
 import { getBuildVersion, getRuntimeMode } from "@/lib/runtime-config";
 import { getReadinessStatus } from "@/lib/readiness";
-import { recordActivityEvent } from "@/lib/observability";
+import { newActivityOperationId, recordActivityEvent } from "@/lib/observability";
 
 const noStoreHeaders = { "Cache-Control": "no-store, max-age=0" };
 
@@ -23,7 +23,7 @@ export async function handleHealthRequest(request: Request, detailed = false): P
     }
     const readiness = await getReadinessStatus();
     recordActivityEvent(backend.repositories, {
-      operationId: `readiness-${Date.now()}`,
+      operationId: newActivityOperationId("readiness"),
       actor: { id: getAuthSession(request, backend.repositories)!.actor.id, role: getAuthSession(request, backend.repositories)!.actor.role },
       audience: ["recruiter", "admin"],
       visibility: "aggregate",

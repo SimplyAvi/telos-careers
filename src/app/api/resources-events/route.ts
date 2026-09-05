@@ -5,7 +5,7 @@ import { eventActionSchema, resourceSearchQuerySchema } from "@/lib/contracts";
 import { createFollowUps, rsvpToEvent } from "@/lib/workflows";
 import { getRepositoryBackend, repositoryUnavailableResponse } from "@/lib/repository-factory";
 import { authErrorResponse, getAuthSession, requireCandidateOwnership, isRecruiterWorkflow, requireRole } from "@/lib/auth";
-import { recordActivityEvent } from "@/lib/observability";
+import { newActivityOperationId, recordActivityEvent } from "@/lib/observability";
 
 const supportedQueryKeys = new Set(["location", "radiusMiles", "type", "category", "keyword", "provider", "tag"]);
 
@@ -47,7 +47,7 @@ export async function GET(request: Request) {
     const denied = authErrorResponse(access);
     return NextResponse.json(denied.body, { status: denied.status });
   }
-  const operationId = `resource-search-${Date.now()}`;
+  const operationId = newActivityOperationId("resource-search");
   recordActivityEvent(repositories, {
     operationId,
     actor: { id: session!.actor.id, role: session!.actor.role },

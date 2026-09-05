@@ -4,7 +4,7 @@ import { candidateIntakeSchema } from "@/lib/contracts";
 import { getRepositoryBackend, repositoryUnavailableResponse } from "@/lib/repository-factory";
 import { authErrorResponse, getAuthSession, requireRole } from "@/lib/auth";
 import type { CandidateProfile } from "@/types/domain";
-import { recordActivityEvent } from "@/lib/observability";
+import { newActivityOperationId, recordActivityEvent } from "@/lib/observability";
 
 export async function POST(request: Request) {
   const payload: unknown = await request.json().catch(() => null);
@@ -31,7 +31,7 @@ export async function POST(request: Request) {
     return NextResponse.json(denied.body, { status: denied.status });
   }
 
-  const operationId = `candidate-intake-${Date.now()}`;
+  const operationId = newActivityOperationId("candidate-intake");
   recordActivityEvent(backend.repositories, {
     operationId,
     actor: { id: session!.actor.id, role: session!.actor.role },

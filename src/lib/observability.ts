@@ -18,6 +18,10 @@ const SAFE_OPERATION_ID = /^[a-zA-Z0-9_.:-]{1,100}$/;
 const MAX_USER_TEXT = 240;
 const lastEventAt = new WeakMap<object, number>();
 
+export function newActivityOperationId(prefix: string): string {
+  return `${prefix}-${randomUUID()}`;
+}
+
 export function redactSecretText(value: string): string {
   return value.replace(BEARER_TOKEN, `Bearer ${REDACTED_VALUE}`).replace(ASSIGNMENT_SECRET, `$1${REDACTED_VALUE}`);
 }

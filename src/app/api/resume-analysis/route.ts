@@ -4,7 +4,7 @@ import { analyzeAndRankResume } from "@/lib/resume-matching";
 import type { Resume } from "@/types/domain";
 import { getRepositoryBackend, repositoryUnavailableResponse } from "@/lib/repository-factory";
 import { authErrorResponse, getAuthSession, requireCandidateOwnership } from "@/lib/auth";
-import { recordActivityEvent } from "@/lib/observability";
+import { newActivityOperationId, recordActivityEvent } from "@/lib/observability";
 
 export async function POST(request: Request) {
   const body = await request.json().catch(() => null);
@@ -31,7 +31,7 @@ export async function POST(request: Request) {
     const denied = authErrorResponse(access);
     return NextResponse.json(denied.body, { status: denied.status });
   }
-  const operationId = `resume-analysis-${candidate.id}-${Date.now()}`;
+  const operationId = newActivityOperationId(`resume-analysis-${candidate.id}`);
   recordActivityEvent(repositories, {
     operationId,
     actor: { id: session!.actor.id, role: session!.actor.role },
@@ -44,7 +44,16 @@ export async function POST(request: Request) {
     nextAction: "Keep this tab open while the review finishes.",
   });
   const job = parsed.data.jobId ? repositories.jobs.get(parsed.data.jobId) : repositories.jobs.get("job-1");
-  if (!job) return NextResponse.json({ error: "job not found", jobId: parsed.data.jobId }, { status: 404 });
+  if (!job) {
+    recordActivityEvent(repositories, {
+      operationId,
+      actor: { id: session!.actor.id, role: session!.actor.role },
+      scope: { candidateId: candidate.id, entityId: candidate.id, entityType: "candidate" },
+      operation: "resume-analysis", status: "failed", technicalCode: "resume_analysis_job_missing", retryable: false,
+      title: "Resume review needs attention", message: "The selected role is no longer available for this review.", nextAction: "Choose another role and try again.",
+    });
+    return NextResponse.json({ error: "job not found", jobId: parsed.data.jobId }, { status: 404 });
+  }
   const resume: Resume = { id: "resume-request", candidateId: candidate.id, fileName: "submitted-resume.txt", text: parsed.data.text, skills: [], titles: candidate.targetRoles ?? [candidate.targetTitle], updatedAt: new Date().toISOString(), source: "upload" };
   const { analysis, matches } = analyzeAndRankResume(candidate, resume, job, repositories.jobs.list());
   recordActivityEvent(repositories, {

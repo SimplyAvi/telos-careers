@@ -1,12 +1,11 @@
 import { NextResponse } from "next/server";
-import { randomUUID } from "node:crypto";
 import { crmTransitionRequestSchema } from "@/lib/contracts";
 import { legalReviewLabel } from "@/lib/billing";
 import { createApplicationFollowUp, advanceApplication, pipelineStages, recordCandidateConsent, requestCandidateConsent, summarizePipeline } from "@/lib/workflows";
 import { getRepositoryBackend, repositoryUnavailableResponse } from "@/lib/repository-factory";
 import { authErrorResponse, getAuthSession, isRecruiterPrivateWorkflow, requireRole } from "@/lib/auth";
 import { validateConsentEvidence } from "@/lib/validation";
-import { recordActivityEvent, safeErrorMessage } from "@/lib/observability";
+import { newActivityOperationId, recordActivityEvent, safeErrorMessage } from "@/lib/observability";
 
 function transitionAt(value?: string): string { return value ?? new Date().toISOString(); }
 
@@ -64,11 +63,11 @@ export async function POST(request: Request) {
   const actorId = session!.actor.recruiterId ?? session!.actor.id;
   const data = parsed.data;
   const actionAt = transitionAt("transitionAt" in data ? data.transitionAt : undefined);
-  const operationId = `crm-${randomUUID()}`;
+  const operationId = newActivityOperationId("crm");
   const notify = (status: "started" | "waiting" | "success" | "warning" | "failed", title: string, message: string, technicalCode: string, nextAction: string, operation: "crm-workflow" | "consent-submission" = "crm-workflow") => recordActivityEvent(repositories, {
     operationId,
     actor: { id: session!.actor.id, role: session!.actor.role },
-    audience: ["recruiter", "admin"], visibility: "aggregate", operation, status,
+    audience: ["recruiter", "admin"], visibility: "aggregate", scope: { recruiterId: session!.actor.recruiterId }, operation, status,
     title, message, technicalCode, nextAction, retryable: status === "failed" || status === "warning",
   });
   notify("started", "Recruiter workflow started", "Telos is checking the workflow transition and its authorization boundaries.", "crm_workflow_started", "Keep this tab open while the transition is checked.");
