@@ -23,6 +23,8 @@ export type PipelineStage = "new" | "review" | "consent" | "submitted" | "interv
 export type PaymentStatus = "not-billed" | "pending" | "paid" | "overdue" | "waived";
 export type AgreementStatus = "not-started" | "sent" | "under-review" | "signed" | "expired";
 export type ProviderDataMode = "demo" | "live";
+export type ProviderReadiness = "ready" | "missing" | "disabled";
+export type ProviderCredentialStatus = "ready" | "missing" | "not-required";
 export type AuthRole = "candidate" | "recruiter" | "admin" | "employer";
 export type AuthMode = "demo" | "provider";
 
@@ -59,6 +61,15 @@ export interface ProviderProvenance {
   dataMode: ProviderDataMode;
   retrievedAt: string;
   sourceContext: string;
+}
+
+export interface ProviderResponseMetadata {
+  provider: string;
+  dataMode: ProviderDataMode;
+  readiness: ProviderReadiness;
+  credentialStatus: ProviderCredentialStatus;
+  retrievedAt: string;
+  fallbackReason?: string;
 }
 
 export interface AuthorizedSubmission {
@@ -134,7 +145,20 @@ export interface TrainingProgram {
   provenance: ProviderProvenance;
   dataMode: ProviderDataMode;
 }
-export interface IntegrationStatus { name: string; configured: boolean; configurationStatus: "configured" | "missing"; dataMode: ProviderDataMode; source: string; message: string; capabilities: string[]; }
+export interface IntegrationStatus {
+  name: string;
+  configured: boolean;
+  configurationStatus: "configured" | "missing";
+  credentialStatus: ProviderCredentialStatus;
+  readiness: ProviderReadiness;
+  endpointConfigured: boolean;
+  liveCapable: boolean;
+  dataMode: ProviderDataMode;
+  source: string;
+  message: string;
+  fallbackReason?: string;
+  capabilities: string[];
+}
 
 export type ResourceSearchCategory = "all" | "resources" | "training" | "events";
 export interface ResourceSearchRequest {

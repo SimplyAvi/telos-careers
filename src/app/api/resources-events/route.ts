@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { createDemoCareerOneStopProvider, createDemoGeocodingProvider, createDemoWorkforceResourceProvider } from "@/lib/integrations";
+import { createProviderRegistry, invokeProvider } from "@/lib/integrations";
 import { discoverEventsNear, searchResourcesNear } from "@/lib/discovery";
 import { eventActionSchema, resourceSearchQuerySchema } from "@/lib/contracts";
 import { createFollowUps, rsvpToEvent } from "@/lib/workflows";
@@ -50,21 +50,41 @@ export async function GET(request: Request) {
   const parsedQuery = parseSearchQuery(query);
   if (!parsedQuery.success) return NextResponse.json({ error: "Invalid resource search filters", details: parsedQuery.error }, { status: 400 });
   const { location, radiusMiles, category, keyword, provider, tag } = parsedQuery.data;
-  const resourceSearch = await searchResourcesNear({ location, radiusMiles, category, keyword, provider, tag, resourceTypes: parsedQuery.data.type.length ? parsedQuery.data.type : undefined }, { geocoder: createDemoGeocodingProvider(), resources: createDemoWorkforceResourceProvider(), training: createDemoCareerOneStopProvider() });
-  const eventSearch = await discoverEventsNear(repositories.events.list(), location, radiusMiles, createDemoGeocodingProvider(), { keyword, provider });
+  const registry = createProviderRegistry();
+  const filters = { keyword, provider, tag };
+  const geocode = await invokeProvider(registry.maps, (geocoder) => geocoder.geocode(location));
+  const resources = await invokeProvider(registry.careerOneStop, (resourceProvider) => resourceProvider.searchResources(location, filters));
+  const training = await invokeProvider(registry.careerOneStop, (trainingProvider) => trainingProvider.searchTraining(location, filters));
+  const resourceSearch = await searchResourcesNear(
+    { location, radiusMiles, category, keyword, provider, tag, resourceTypes: parsedQuery.data.type.length ? parsedQuery.data.type : undefined },
+    {
+      geocoder: { geocode: async () => geocode.value },
+      resources: { searchResources: async () => resources.value },
+      training: { searchTraining: async () => training.value },
+    },
+  );
+  const eventSearch = await discoverEventsNear(repositories.events.list(), location, radiusMiles, { geocode: async () => geocode.value }, { keyword, provider });
+  const eventResponse = { ...eventSearch, dataMode: "demo" as const };
   const includeEvents = category !== "resources" && category !== "training" && (!parsedQuery.data.type.length || parsedQuery.data.type.includes("event"));
   const visibleRsvps = session!.actor.role === "candidate"
     ? repositories.rsvps.list().filter((rsvp) => rsvp.candidateId === session!.actor.candidateId)
     : ["recruiter", "admin"].includes(session!.actor.role) ? repositories.rsvps.list() : [];
+  const providerResults = [geocode, resources, training];
+  const dataMode = providerResults.every((result) => result.metadata.dataMode === "live") ? "live" : "demo";
+  const fallbackReasons = Object.fromEntries(providerResults.flatMap((result, index) => result.metadata.fallbackReason ? [[ ["maps", "resources", "training"][index], result.metadata.fallbackReason ]] : []));
   return NextResponse.json({
     ...resourceSearch,
+    dataMode,
     events: includeEvents ? eventSearch.events : [],
-    eventSearch: includeEvents ? eventSearch : { ...eventSearch, events: [] },
+    eventSearch: includeEvents ? eventResponse : { ...eventResponse, events: [] },
     rsvps: visibleRsvps,
     followUps: session!.actor.role === "candidate"
       ? repositories.eventFollowUps.list().filter((followUp) => followUp.contactType === "candidate" && followUp.contactId === session!.actor.candidateId)
       : ["recruiter", "admin"].includes(session!.actor.role) ? repositories.eventFollowUps.list() : [],
-    source: "demo data; verify public provider terms before importing live records",
+    providerReadiness: { maps: geocode.metadata, resources: resources.metadata, training: training.metadata },
+    fallbackReasons,
+    retrievedAt: new Date().toISOString(),
+    source: dataMode === "live" ? "Live provider sources" : "One or more provider sources are demo data/fallback",
   });
 }
 

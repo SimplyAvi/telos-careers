@@ -11,7 +11,7 @@ Telos Careers is a career-navigation, resume-intelligence, local workforce-resou
 - Transparent rules-based resume analysis for skills, gaps, and rewrite guidance.
 - Local workforce resources and event RSVP/follow-up workflow logic.
 - Recruiting CRM pipeline, consent, placement, invoice, and payment-status models.
-- Typed provider boundaries with safe demo fallbacks and provenance metadata.
+- Typed provider registry with safe demo fallbacks, readiness diagnostics, timeout normalization, and provenance metadata.
 - Integration catalog with license cautions.
 - API routes for matches, candidate intake and resumes, resume analysis, resources/events, CRM pipeline, employer review, market intelligence, integration status, and database status.
 - Phase 7 recruiter operations and employer review dashboards with real demo actions for candidate review, shortlist, consent evidence, employer submission, interview scheduling, stage progression, follow-up tasks, and narrow employer decisions.
@@ -39,7 +39,24 @@ Candidate, recruiter, and admin demo views can search `GET /api/resources-events
 
 The default path uses safe seeded records and the `Maps demo` static geocoder. The bounded demo geocoder recognizes `Chicago`, `Chicago, IL`, `60601`, and `Illinois`; unsupported demo locations return an honest empty state. Resource and training records carry provider provenance and `dataMode: "demo"`, while event results identify the demo event-calendar source; the UI labels the result set as demo data. A configured `DATABASE_URL` still fails closed at the repository boundary, so demo records cannot appear as live results. Employers do not receive this discovery surface through the API because their role boundary is limited to consent-backed candidate submissions.
 
-Provider interfaces live in `src/lib/integrations.ts`. A future geocoder, map coordinate source, CareerOneStop adapter, or other approved provider can be added behind those interfaces and configured through deployment environment variables held in the secret store. No paid map SDK, API key, credential, or secret is required for local setup, and configuring a provider name alone does not claim that live data is being served.
+Provider interfaces, the Phase 9 registry, live client shells, safe fallback wrapper, and redacted readiness diagnostics live in `src/lib/integrations.ts`. API responses include `dataMode`, per-provider `providerReadiness`, `retrievedAt`, and a bounded `fallbackReasons` object. Readiness means credentials and an explicitly enabled endpoint are available; it does not guarantee provider availability. Timeouts, HTTP errors, network errors, and incomplete payloads fall back to demo data with a public-safe reason. No provider request runs in CI without a mocked fetch implementation.
+
+### Provider configuration and live paths
+
+Local development requires no provider credentials. Demo mode remains active when these values are absent, incomplete, or whitespace-only:
+
+| Provider | Environment variables | Live-capable behavior |
+| --- | --- | --- |
+| BLS OEWS | `BLS_API_KEY` (optional), `BLS_API_URL` or `BLS_LIVE_ENABLED=true` | Uses the configured normalized endpoint; the public no-key path is opt-in. |
+| O*NET Web Services | `ONET_API_KEY`, `ONET_API_URL` | Requires both the runtime key and endpoint. |
+| CareerOneStop | `CAREERONESTOP_API_KEY`, `CAREERONESTOP_USER_ID`, `CAREERONESTOP_API_URL` | Requires all three values for resource and training requests. |
+| Maps/geocoding | `MAPS_PROVIDER`, optional `MAPS_API_KEY`, `MAPS_API_URL` | Requires provider name and endpoint; a public endpoint may omit the key. |
+
+`PROVIDER_TIMEOUT_MS` optionally bounds provider requests from 100 to 30,000 milliseconds and defaults to 5,000. `PAYMENTS_PROVIDER` and `SCHEDULING_PROVIDER` remain typed, demo-only status boundaries in this phase. The live shells expect an approved endpoint that returns the narrow normalized contract documented by the provider adapters; they do not scrape or import unreviewed sources.
+
+Only recruiter and admin sessions can call `GET /api/integrations/status`, which reports configuration, credential readiness, endpoint presence, live capability, and active data mode without returning environment values or URLs. Candidate market/resource responses expose only candidate-safe provider metadata. Employer access remains denied for market intelligence and workforce discovery routes.
+
+Put values in Automic Vault or the deployment secret manager and inject them at runtime. Never commit, log, echo, test-fixture, or paste API keys, tokens, passwords, private URLs, or real candidate data. Tests use mocked provider responses and do not require live credentials.
 
 ### Phase 7 CRM flows
 
@@ -73,9 +90,8 @@ GitHub Actions runs the same check on pull requests and pushes to `main`.
 
 ## Integration roadmap
 
-- BLS OEWS API for wage and employment data.
-- O*NET Web Services for skills, tasks, and occupation models.
-- CareerOneStop for American Job Centers and WIOA training resources.
+- BLS OEWS API, O*NET Web Services, CareerOneStop, and maps/geocoding now have live-capable shells behind the Phase 9 registry; tests mock all external calls.
+- Demo fixtures remain the fallback for missing credentials, disabled endpoints, timeouts, outages, and invalid payloads.
 - PostGIS for geolocated resource search.
 - pgvector for semantic resume and job matching.
 - Apache Tika or equivalent for resume document extraction.

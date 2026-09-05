@@ -6,12 +6,13 @@ export interface IntegrationDefinition {
   launchUse: string;
 }
 
-import type { AvailabilitySlot, IntegrationStatus, Invoice, TrainingProgram, WorkforceResource } from "@/types/domain";
+import type { AvailabilitySlot, IntegrationStatus, Invoice, ProviderCredentialStatus, ProviderDataMode, ProviderReadiness, ProviderResponseMetadata, TrainingProgram, WorkforceResource } from "@/types/domain";
 import { demoTrainingProgram } from "@/data/seed";
 import { demoResources } from "@/data/demo";
 import type { ProviderProvenance } from "@/types/domain";
 
-export interface LaborMarketProvider { getOccupationSnapshot(occupation: string, location: string): Promise<{ source: string; wageMedian: number; outlook: string; provenance: ProviderProvenance } | null>; }
+export interface LaborMarketSnapshot { source: string; wageMedian: number; outlook: string; provenance: ProviderProvenance; }
+export interface LaborMarketProvider { getOccupationSnapshot(occupation: string, location: string): Promise<LaborMarketSnapshot | null>; }
 export interface ProviderSearchFilters { keyword?: string; provider?: string; tag?: string; }
 export interface WorkforceResourceProvider { searchResources(location: string, filters?: ProviderSearchFilters): Promise<WorkforceResource[]>; }
 export interface GeocodingProvider { geocode(location: string): Promise<{ latitude: number; longitude: number; provenance: ProviderProvenance } | null>; }
@@ -24,11 +25,195 @@ export interface SchedulingProvider { listAvailability(applicationId: string): P
 
 export interface IntegrationEnvironment {
   BLS_API_KEY?: string;
+  BLS_API_URL?: string;
+  BLS_LIVE_ENABLED?: string;
   ONET_API_KEY?: string;
+  ONET_API_URL?: string;
   CAREERONESTOP_API_KEY?: string;
+  CAREERONESTOP_USER_ID?: string;
+  CAREERONESTOP_API_URL?: string;
   MAPS_PROVIDER?: string;
+  MAPS_API_KEY?: string;
+  MAPS_API_URL?: string;
+  PROVIDER_TIMEOUT_MS?: string;
   PAYMENTS_PROVIDER?: string;
   SCHEDULING_PROVIDER?: string;
+}
+
+type ProviderEnvironment = Readonly<Record<string, string | undefined>>;
+type FetchImplementation = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
+
+export class ProviderRequestError extends Error {
+  constructor(public readonly code: "timeout" | "http" | "invalid-response" | "network", message: string) {
+    super(message);
+    this.name = "ProviderRequestError";
+  }
+}
+
+const nowUtc = () => new Date().toISOString();
+const configured = (value: string | undefined) => value?.trim() || undefined;
+const isTrue = (value: string | undefined) => ["1", "true", "yes"].includes(value?.trim().toLowerCase() ?? "");
+const providerTimeout = (environment: ProviderEnvironment) => {
+  const value = Number(environment.PROVIDER_TIMEOUT_MS ?? 5_000);
+  return Number.isFinite(value) && value >= 100 && value <= 30_000 ? value : 5_000;
+};
+
+function safeEndpoint(value: string | undefined): string | undefined {
+  const candidate = configured(value);
+  if (!candidate) return undefined;
+  try {
+    const url = new URL(candidate);
+    if (!["http:", "https:"].includes(url.protocol)) return undefined;
+    url.username = "";
+    url.password = "";
+    url.search = "";
+    url.hash = "";
+    return url.toString();
+  } catch {
+    return undefined;
+  }
+}
+
+function responseMetadata(status: IntegrationStatus, dataMode: ProviderDataMode, fallbackReason?: string): ProviderResponseMetadata {
+  return {
+    provider: status.source,
+    dataMode,
+    readiness: status.readiness,
+    credentialStatus: status.credentialStatus,
+    retrievedAt: nowUtc(),
+    ...(fallbackReason ? { fallbackReason } : {}),
+  };
+}
+
+export interface ProviderSelection<T> {
+  status: IntegrationStatus;
+  active: T;
+  fallback: T;
+  live?: T;
+}
+
+export interface ProviderRegistry {
+  statuses: IntegrationStatus[];
+  bls: ProviderSelection<LaborMarketProvider>;
+  onet: ProviderSelection<ONETProvider>;
+  careerOneStop: ProviderSelection<CareerOneStopProvider>;
+  maps: ProviderSelection<MapsProvider>;
+}
+
+export interface ProviderCallResult<T> {
+  value: T;
+  metadata: ProviderResponseMetadata;
+}
+
+export async function invokeProvider<T, R>(selection: ProviderSelection<T>, operation: (provider: T) => Promise<R>): Promise<ProviderCallResult<R>> {
+  if (!selection.live || selection.status.readiness !== "ready") {
+    return {
+      value: await operation(selection.fallback),
+      metadata: responseMetadata(selection.status, "demo", selection.status.fallbackReason),
+    };
+  }
+  try {
+    return { value: await operation(selection.live), metadata: responseMetadata(selection.status, "live") };
+  } catch (error) {
+    const normalized = normalizeProviderError(error);
+    return {
+      value: await operation(selection.fallback),
+      metadata: responseMetadata(selection.status, "demo", normalized.message),
+    };
+  }
+}
+
+export function normalizeProviderError(error: unknown): ProviderRequestError {
+  if (error instanceof ProviderRequestError) return error;
+  return new ProviderRequestError("network", "Provider is temporarily unavailable; demo fallback is active.");
+}
+
+async function fetchProviderJson(endpoint: string, init: RequestInit, fetchImplementation: FetchImplementation, timeoutMs: number): Promise<unknown> {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    let response: Response;
+    try {
+      response = await fetchImplementation(endpoint, { ...init, signal: controller.signal });
+    } catch {
+      if (controller.signal.aborted) throw new ProviderRequestError("timeout", "Provider request timed out; demo fallback is active.");
+      throw new ProviderRequestError("network", "Provider is temporarily unavailable; demo fallback is active.");
+    }
+    if (!response.ok) throw new ProviderRequestError("http", `Provider returned HTTP ${response.status}; demo fallback is active.`);
+    try {
+      return await response.json();
+    } catch {
+      throw new ProviderRequestError("invalid-response", "Provider returned an invalid response; demo fallback is active.");
+    }
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+const apiHeaders = (apiKey: string | undefined, additional: Record<string, string> = {}) => ({
+  Accept: "application/json",
+  ...(apiKey ? { "X-API-Key": apiKey } : {}),
+  ...additional,
+});
+
+export function createLiveBLSProvider(endpoint: string, apiKey: string | undefined, fetchImplementation: FetchImplementation = fetch, timeoutMs = 5_000): LaborMarketProvider {
+  return { async getOccupationSnapshot(occupation, location) {
+    const url = new URL(endpoint);
+    url.searchParams.set("occupation", occupation);
+    url.searchParams.set("location", location);
+    const body = await fetchProviderJson(url.toString(), { headers: apiHeaders(apiKey) }, fetchImplementation, timeoutMs) as Record<string, unknown>;
+    const wageMedian = typeof body.wageMedian === "number" ? body.wageMedian : typeof body.medianWage === "number" ? body.medianWage : NaN;
+    const outlook = typeof body.outlook === "string" ? body.outlook : undefined;
+    if (!Number.isFinite(wageMedian) || !outlook) throw new ProviderRequestError("invalid-response", "BLS returned an incomplete response; demo fallback is active.");
+    return { source: "BLS OEWS", wageMedian, outlook, provenance: { provider: "BLS OEWS", dataMode: "live", retrievedAt: nowUtc(), sourceContext: `${occupation} in ${location}` } };
+  } };
+}
+
+export function createLiveONETProvider(endpoint: string, apiKey: string, fetchImplementation: FetchImplementation = fetch, timeoutMs = 5_000): ONETProvider {
+  return { async getOccupationSkills(occupation) {
+    const url = new URL(endpoint);
+    url.searchParams.set("occupation", occupation);
+    const body = await fetchProviderJson(url.toString(), { headers: apiHeaders(apiKey) }, fetchImplementation, timeoutMs) as Record<string, unknown>;
+    const skills = Array.isArray(body.skills) && body.skills.every((skill) => typeof skill === "string") ? body.skills : null;
+    if (!skills) throw new ProviderRequestError("invalid-response", "O*NET returned an incomplete response; demo fallback is active.");
+    return { occupation: typeof body.occupation === "string" ? body.occupation : occupation, skills, provenance: { provider: "O*NET Web Services", dataMode: "live", retrievedAt: nowUtc(), sourceContext: `Occupation skills for ${occupation}` } };
+  } };
+}
+
+export function createLiveCareerOneStopProvider(endpoint: string, apiKey: string, userId: string, fetchImplementation: FetchImplementation = fetch, timeoutMs = 5_000): CareerOneStopProvider {
+  const request = async <T>(path: string, location: string, filters: ProviderSearchFilters = {}) => {
+    const url = new URL(endpoint);
+    url.pathname = `${url.pathname.replace(/\/$/, "")}/${path}`;
+    url.searchParams.set("location", location);
+    if (filters.keyword) url.searchParams.set("keyword", filters.keyword);
+    if (filters.provider) url.searchParams.set("provider", filters.provider);
+    if (filters.tag) url.searchParams.set("tag", filters.tag);
+    return fetchProviderJson(url.toString(), { headers: apiHeaders(apiKey, { "X-User-ID": userId }) }, fetchImplementation, timeoutMs) as Promise<T>;
+  };
+  return {
+    async searchResources(location, filters = {}) {
+      const body = await request<unknown>("resources", location, filters);
+      if (!Array.isArray(body)) throw new ProviderRequestError("invalid-response", "CareerOneStop returned an incomplete resource response; demo fallback is active.");
+      return body.map((resource) => ({ ...(resource as WorkforceResource), provenance: { provider: "CareerOneStop", dataMode: "live", retrievedAt: nowUtc(), sourceContext: `Workforce resources near ${location}` } }));
+    },
+    async searchTraining(location, filters = {}) {
+      const body = await request<unknown>("training", location, filters);
+      if (!Array.isArray(body)) throw new ProviderRequestError("invalid-response", "CareerOneStop returned an incomplete training response; demo fallback is active.");
+      return body.map((program) => ({ ...(program as TrainingProgram), provenance: { provider: "CareerOneStop", dataMode: "live", retrievedAt: nowUtc(), sourceContext: `Training programs near ${location}` }, dataMode: "live" as const }));
+    },
+  };
+}
+
+export function createLiveMapsProvider(provider: string, endpoint: string, apiKey: string | undefined, fetchImplementation: FetchImplementation = fetch, timeoutMs = 5_000): MapsProvider {
+  return { async geocode(location) {
+    const url = new URL(endpoint);
+    url.searchParams.set("q", location);
+    const body = await fetchProviderJson(url.toString(), { headers: apiHeaders(apiKey) }, fetchImplementation, timeoutMs) as Record<string, unknown>;
+    const latitude = typeof body.latitude === "number" ? body.latitude : NaN;
+    const longitude = typeof body.longitude === "number" ? body.longitude : NaN;
+    if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) throw new ProviderRequestError("invalid-response", "Map provider returned an incomplete response; demo fallback is active.");
+    return { latitude, longitude, provenance: { provider, dataMode: "live", retrievedAt: nowUtc(), sourceContext: `Geocoded location ${location}` } };
+  } };
 }
 
 const supportsDemoResourceLocation = (location: string) => {
@@ -43,22 +228,130 @@ const demoGeocodingLocations = new Map([
   ["illinois", { latitude: 40.6331, longitude: -89.3985 }],
 ]);
 
-export function getIntegrationStatuses(env: Record<string, string | undefined> = process.env): IntegrationStatus[] {
-  const configuredValue = (value: string | undefined) => value?.trim() || undefined;
-  const blsApiKey = configuredValue(env.BLS_API_KEY);
-  const onetApiKey = configuredValue(env.ONET_API_KEY);
-  const careerOneStopApiKey = configuredValue(env.CAREERONESTOP_API_KEY);
-  const mapsProvider = configuredValue(env.MAPS_PROVIDER);
-  const paymentsProvider = configuredValue(env.PAYMENTS_PROVIDER);
-  const schedulingProvider = configuredValue(env.SCHEDULING_PROVIDER);
+function externalStatus({
+  name,
+  source,
+  configured: isConfigured,
+  endpointConfigured,
+  credentialStatus,
+  readiness,
+  capabilities,
+  readyMessage,
+  missingMessage,
+  fallbackReason,
+}: {
+  name: string;
+  source: string;
+  configured: boolean;
+  endpointConfigured: boolean;
+  credentialStatus: ProviderCredentialStatus;
+  readiness: ProviderReadiness;
+  capabilities: string[];
+  readyMessage: string;
+  missingMessage: string;
+  fallbackReason: string;
+}): IntegrationStatus {
+  return {
+    name,
+    configured: isConfigured,
+    configurationStatus: isConfigured ? "configured" : "missing",
+    credentialStatus,
+    readiness,
+    endpointConfigured,
+    liveCapable: true,
+    dataMode: readiness === "ready" ? "live" : "demo",
+    source,
+    capabilities,
+    fallbackReason: readiness === "ready" ? undefined : fallbackReason,
+    message: readiness === "ready" ? readyMessage : missingMessage,
+  };
+}
+
+export function getIntegrationStatuses(env: ProviderEnvironment = process.env): IntegrationStatus[] {
+  const blsKey = configured(env.BLS_API_KEY);
+  const blsEndpoint = safeEndpoint(env.BLS_API_URL);
+  const blsEnabled = isTrue(env.BLS_LIVE_ENABLED);
+  const onetKey = configured(env.ONET_API_KEY);
+  const onetEndpoint = safeEndpoint(env.ONET_API_URL);
+  const careerOneStopKey = configured(env.CAREERONESTOP_API_KEY);
+  const careerOneStopUser = configured(env.CAREERONESTOP_USER_ID);
+  const careerOneStopEndpoint = safeEndpoint(env.CAREERONESTOP_API_URL);
+  const mapsProvider = configured(env.MAPS_PROVIDER);
+  const mapsKey = configured(env.MAPS_API_KEY);
+  const mapsEndpoint = safeEndpoint(env.MAPS_API_URL);
+  const paymentsProvider = configured(env.PAYMENTS_PROVIDER);
+  const schedulingProvider = configured(env.SCHEDULING_PROVIDER);
+
   return [
-    { name: "BLS OEWS", configured: Boolean(blsApiKey), configurationStatus: blsApiKey ? "configured" : "missing", dataMode: "demo", source: "BLS OEWS", capabilities: ["regional wages", "occupation outlook"], message: blsApiKey ? "Credentials are configured; this MVP endpoint still serves demo data." : "Uses public wage data; demo mode is safe when credentials are absent." },
-    { name: "O*NET", configured: Boolean(onetApiKey), configurationStatus: onetApiKey ? "configured" : "missing", dataMode: "demo", source: "O*NET Web Services", capabilities: ["skill normalization", "occupation enrichment"], message: onetApiKey ? "Credentials are configured; this MVP endpoint still serves demo data." : "Skill and occupation enrichment is stubbed until runtime configuration is supplied." },
-    { name: "CareerOneStop", configured: Boolean(careerOneStopApiKey), configurationStatus: careerOneStopApiKey ? "configured" : "missing", dataMode: "demo", source: "CareerOneStop", capabilities: ["workforce centers", "training programs"], message: careerOneStopApiKey ? "Credentials are configured; this MVP endpoint still serves demo data." : "Resource and training search returns demo data without an API key." },
-    { name: "Maps", configured: Boolean(mapsProvider), configurationStatus: mapsProvider ? "configured" : "missing", dataMode: "demo", source: mapsProvider ? "Maps provider" : "OpenStreetMap-compatible boundary", capabilities: ["geocoding", "radius search"], message: mapsProvider ? "A provider is configured; this MVP endpoint still serves demo data." : "No paid map provider is required for the MVP." },
-    { name: "Payments", configured: Boolean(paymentsProvider), configurationStatus: paymentsProvider ? "configured" : "missing", dataMode: "demo", source: paymentsProvider ? "Payment provider" : "Provider-neutral billing boundary", capabilities: ["invoices", "payment plans"], message: paymentsProvider ? "A provider is configured; this MVP endpoint still serves demo data." : "Invoices and payment plans remain demo records until a processor is approved." },
-    { name: "Scheduling", configured: Boolean(schedulingProvider), configurationStatus: schedulingProvider ? "configured" : "missing", dataMode: "demo", source: schedulingProvider ? "Scheduling provider" : "Provider-neutral scheduling boundary", capabilities: ["availability", "interview coordination"], message: schedulingProvider ? "A provider is configured; this MVP endpoint still serves demo data." : "Interview records are demo data until a scheduling provider is approved." },
+    externalStatus({
+      name: "BLS OEWS", source: "BLS OEWS", configured: Boolean(blsKey || blsEndpoint || blsEnabled), endpointConfigured: Boolean(blsEndpoint || blsEnabled),
+      credentialStatus: blsKey ? "ready" : "not-required", readiness: blsEndpoint || blsEnabled ? "ready" : "disabled",
+      capabilities: ["regional wages", "occupation outlook"], readyMessage: "Live BLS requests are enabled; responses are labeled with live provenance.",
+      missingMessage: blsKey ? "BLS credentials are present, but a live endpoint is not enabled; demo mode fallback is active." : "BLS uses safe demo data in demo mode until BLS_API_URL or BLS_LIVE_ENABLED is supplied.",
+      fallbackReason: "BLS live endpoint is not enabled.",
+    }),
+    externalStatus({
+      name: "O*NET", source: "O*NET Web Services", configured: Boolean(onetKey || onetEndpoint), endpointConfigured: Boolean(onetEndpoint),
+      credentialStatus: onetKey ? "ready" : "missing", readiness: onetEndpoint && onetKey ? "ready" : "missing",
+      capabilities: ["skill normalization", "occupation enrichment"], readyMessage: "O*NET credentials and endpoint are ready for live occupation enrichment.",
+      missingMessage: onetKey ? "O*NET credentials are present, but ONET_API_URL is missing; demo fallback is active." : "O*NET occupation enrichment returns demo data until runtime credentials and endpoint are supplied.",
+      fallbackReason: onetKey ? "O*NET live endpoint is not configured." : "O*NET credentials are missing.",
+    }),
+    externalStatus({
+      name: "CareerOneStop", source: "CareerOneStop", configured: Boolean(careerOneStopKey || careerOneStopUser || careerOneStopEndpoint), endpointConfigured: Boolean(careerOneStopEndpoint),
+      credentialStatus: careerOneStopKey && careerOneStopUser ? "ready" : "missing", readiness: careerOneStopEndpoint && careerOneStopKey && careerOneStopUser ? "ready" : "missing",
+      capabilities: ["workforce centers", "training programs"], readyMessage: "CareerOneStop credentials and endpoint are ready for live resource and training search.",
+      missingMessage: "CareerOneStop search returns explicitly labeled demo data until API key, user ID, and endpoint are supplied.",
+      fallbackReason: "CareerOneStop credentials or live endpoint are missing.",
+    }),
+    externalStatus({
+      name: "Maps", source: mapsProvider ? "Maps provider" : "OpenStreetMap-compatible boundary", configured: Boolean(mapsProvider || mapsKey || mapsEndpoint), endpointConfigured: Boolean(mapsEndpoint),
+      credentialStatus: mapsKey ? "ready" : "not-required", readiness: mapsEndpoint && mapsProvider ? "ready" : mapsProvider || mapsKey ? "missing" : "disabled",
+      capabilities: ["geocoding", "radius search"], readyMessage: "Map provider endpoint is ready for live geocoding.",
+      missingMessage: mapsProvider || mapsKey ? "Map configuration is present, but MAPS_PROVIDER and MAPS_API_URL are both required; demo geocoding is active." : "No paid map provider is required; bounded demo geocoding is active.",
+      fallbackReason: "Map provider endpoint is not configured.",
+    }),
+    externalStatus({
+      name: "Payments", source: paymentsProvider ? "Payment provider" : "Provider-neutral billing boundary", configured: Boolean(paymentsProvider), endpointConfigured: false,
+      credentialStatus: paymentsProvider ? "ready" : "missing", readiness: "disabled", capabilities: ["invoices", "payment plans"],
+      readyMessage: "Payment provider configuration is recorded but no payment client is enabled in this phase.",
+      missingMessage: paymentsProvider ? "Payment provider is configured, but the live client remains disabled; demo records are active." : "Invoices and payment plans remain demo records until a processor is approved.",
+      fallbackReason: "Payment live client is not enabled in this phase.",
+    }),
+    externalStatus({
+      name: "Scheduling", source: schedulingProvider ? "Scheduling provider" : "Provider-neutral scheduling boundary", configured: Boolean(schedulingProvider), endpointConfigured: false,
+      credentialStatus: schedulingProvider ? "ready" : "missing", readiness: "disabled", capabilities: ["availability", "interview coordination"],
+      readyMessage: "Scheduling provider configuration is recorded but no scheduling client is enabled in this phase.",
+      missingMessage: schedulingProvider ? "Scheduling provider is configured, but the live client remains disabled; demo records are active." : "Interview records remain demo data until a scheduling provider is approved.",
+      fallbackReason: "Scheduling live client is not enabled in this phase.",
+    }),
   ];
+}
+
+export function createProviderRegistry(environment: ProviderEnvironment = process.env, fetchImplementation: FetchImplementation = fetch): ProviderRegistry {
+  const statuses = getIntegrationStatuses(environment);
+  const status = (name: string) => statuses.find((item) => item.name === name)!;
+  const timeoutMs = providerTimeout(environment);
+  const demoBls = createDemoLaborMarketProvider();
+  const demoONET = createDemoONETProvider();
+  const demoCareerOneStop = createDemoCareerOneStopProvider();
+  const demoMaps = createDemoGeocodingProvider();
+  const blsEndpoint = safeEndpoint(environment.BLS_API_URL) ?? "https://api.bls.gov/publicAPI/v2/timeseries/data/";
+  const onetEndpoint = safeEndpoint(environment.ONET_API_URL);
+  const careerOneStopEndpoint = safeEndpoint(environment.CAREERONESTOP_API_URL);
+  const mapsEndpoint = safeEndpoint(environment.MAPS_API_URL);
+  const blsLive = status("BLS OEWS").readiness === "ready" ? createLiveBLSProvider(blsEndpoint, configured(environment.BLS_API_KEY), fetchImplementation, timeoutMs) : undefined;
+  const onetLive = status("O*NET").readiness === "ready" && onetEndpoint && configured(environment.ONET_API_KEY) ? createLiveONETProvider(onetEndpoint, configured(environment.ONET_API_KEY)!, fetchImplementation, timeoutMs) : undefined;
+  const careerOneStopLive = status("CareerOneStop").readiness === "ready" && careerOneStopEndpoint && configured(environment.CAREERONESTOP_API_KEY) && configured(environment.CAREERONESTOP_USER_ID)
+    ? createLiveCareerOneStopProvider(careerOneStopEndpoint, configured(environment.CAREERONESTOP_API_KEY)!, configured(environment.CAREERONESTOP_USER_ID)!, fetchImplementation, timeoutMs) : undefined;
+  const mapsLive = status("Maps").readiness === "ready" && mapsEndpoint ? createLiveMapsProvider("Maps provider", mapsEndpoint, configured(environment.MAPS_API_KEY), fetchImplementation, timeoutMs) : undefined;
+  return {
+    statuses,
+    bls: { status: status("BLS OEWS"), active: blsLive ?? demoBls, fallback: demoBls, live: blsLive },
+    onet: { status: status("O*NET"), active: onetLive ?? demoONET, fallback: demoONET, live: onetLive },
+    careerOneStop: { status: status("CareerOneStop"), active: careerOneStopLive ?? demoCareerOneStop, fallback: demoCareerOneStop, live: careerOneStopLive },
+    maps: { status: status("Maps"), active: mapsLive ?? demoMaps, fallback: demoMaps, live: mapsLive },
+  };
 }
 
 export function createDemoLaborMarketProvider(): LaborMarketProvider {
