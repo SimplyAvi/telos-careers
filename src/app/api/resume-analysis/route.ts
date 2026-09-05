@@ -13,7 +13,7 @@ export async function POST(request: Request) {
     const validationBackend = getRepositoryBackend();
     const validationSession = getAuthSession(request, validationBackend.repositories);
     if (validationSession?.actor.role === "candidate" && validationSession.actor.candidateId) recordActivityEvent(validationBackend.repositories, {
-      actor: { id: validationSession.actor.id, role: validationSession.actor.role }, scope: { candidateId: validationSession.actor.candidateId }, operation: "resume-analysis", status: "failed",
+      actor: { id: validationSession.actor.id, role: validationSession.actor.role }, audience: ["candidate", "admin"], scope: { candidateId: validationSession.actor.candidateId }, operation: "resume-analysis", status: "failed",
       title: "Resume review needs a quick fix", message: "Resume text is required before Telos can start the review.", technicalCode: "resume_analysis_validation", nextAction: "Add resume text and try again.", retryable: true,
     });
     return NextResponse.json({ error: "text must be a non-empty string", details: parsed.error.flatten() }, { status: 400 });
@@ -35,6 +35,7 @@ export async function POST(request: Request) {
   recordActivityEvent(repositories, {
     operationId,
     actor: { id: session!.actor.id, role: session!.actor.role },
+    audience: ["candidate", "admin"],
     scope: { candidateId: candidate.id, entityId: candidate.id, entityType: "candidate" },
     operation: "resume-analysis",
     status: "started",
@@ -48,6 +49,7 @@ export async function POST(request: Request) {
     recordActivityEvent(repositories, {
       operationId,
       actor: { id: session!.actor.id, role: session!.actor.role },
+      audience: ["candidate", "admin"],
       scope: { candidateId: candidate.id, entityId: candidate.id, entityType: "candidate" },
       operation: "resume-analysis", status: "failed", technicalCode: "resume_analysis_job_missing", retryable: false,
       title: "Resume review needs attention", message: "The selected role is no longer available for this review.", nextAction: "Choose another role and try again.",
@@ -59,6 +61,7 @@ export async function POST(request: Request) {
   recordActivityEvent(repositories, {
     operationId,
     actor: { id: session!.actor.id, role: session!.actor.role },
+    audience: ["candidate", "admin"],
     scope: { candidateId: candidate.id, entityId: candidate.id, entityType: "candidate" },
     operation: "resume-analysis",
     status: "success",

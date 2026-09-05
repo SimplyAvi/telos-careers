@@ -14,7 +14,7 @@ export async function POST(request: Request) {
     const validationBackend = getRepositoryBackend();
     const validationSession = getAuthSession(request, validationBackend.repositories);
     if (validationSession?.actor.role === "candidate" && validationSession.actor.candidateId) recordActivityEvent(validationBackend.repositories, {
-      actor: { id: validationSession.actor.id, role: validationSession.actor.role }, scope: { candidateId: validationSession.actor.candidateId },
+      actor: { id: validationSession.actor.id, role: validationSession.actor.role }, audience: ["candidate", "admin"], scope: { candidateId: validationSession.actor.candidateId },
       operation: "candidate-intake", status: "failed", title: "Profile needs a quick fix", message: "Some profile details are missing or need a different format.",
       technicalCode: "candidate_intake_validation", nextAction: "Review the highlighted fields and submit again.", retryable: true,
     });
@@ -35,7 +35,8 @@ export async function POST(request: Request) {
   recordActivityEvent(backend.repositories, {
     operationId,
     actor: { id: session!.actor.id, role: session!.actor.role },
-    scope: { candidateId: candidate.id },
+    audience: ["candidate", "admin"],
+    scope: { candidateId: session!.actor.candidateId },
     operation: "candidate-intake",
     status: "started",
     title: "Saving your profile",
@@ -63,7 +64,8 @@ export async function POST(request: Request) {
   recordActivityEvent(backend.repositories, {
     operationId,
     actor: { id: session!.actor.id, role: session!.actor.role },
-    scope: { candidateId: session!.actor.candidateId },
+    audience: ["candidate", "admin"],
+    scope: { candidateId: candidate.id },
     operation: "candidate-intake",
     status: "success",
     title: "Profile saved",
