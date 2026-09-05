@@ -233,7 +233,7 @@ function matchesScope(session: AuthSession, event: ApplicationEvent): boolean {
 export function visibleActivityEvents(session: AuthSession, repositories: DemoRepositories, limit = 50): ApplicationEvent[] {
   return repositories.activityEvents.list()
     .filter((event) => event.audience.includes(session.actor.role))
-    .filter((event) => session.actor.role !== "admin" || event.visibility === "aggregate")
+    .filter((event) => session.actor.role !== "admin" || event.visibility === "aggregate" || event.audience.includes("admin"))
     .filter((event) => matchesScope(session, event))
     .sort((left, right) => right.occurredAt.localeCompare(left.occurredAt))
     .slice(0, Math.max(1, Math.min(100, limit)));

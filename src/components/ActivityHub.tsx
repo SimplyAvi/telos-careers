@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { getDemoAuthHeaders } from "@/lib/demo-auth-client";
 import { latestActivityStates } from "@/lib/activity-state";
 import type { ApplicationEvent } from "@/types/domain";
@@ -37,7 +37,7 @@ export function ActivityHub({ initialEvents, dataMode, persistence }: { initialE
 
   useEffect(() => setEvents(initialEvents), [initialEvents]);
 
-  async function refresh(nextFilter = filter) {
+  const refresh = useCallback(async (nextFilter: ActivityFilter = filter) => {
     setLoading(true);
     try {
       const response = await fetch(`/api/activity?filter=${nextFilter}`, { headers: { ...getDemoAuthHeaders(), accept: "application/json" }, cache: "no-store" });
@@ -50,12 +50,12 @@ export function ActivityHub({ initialEvents, dataMode, persistence }: { initialE
     } finally {
       setLoading(false);
     }
-  }
+  }, [filter]);
 
   useEffect(() => {
-    const timer = window.setInterval(() => { void refresh(); }, 12000);
+    const timer = window.setInterval(() => { void refresh(filter); }, 12000);
     return () => window.clearInterval(timer);
-  });
+  }, [filter, refresh]);
 
   const visibleEvents = useMemo(() => {
     if (filter === "warnings") return events.filter((event) => event.status === "warning" || event.status === "blocked");

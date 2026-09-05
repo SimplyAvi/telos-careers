@@ -35,7 +35,7 @@ export async function POST(request: Request) {
   recordActivityEvent(backend.repositories, {
     operationId,
     actor: { id: session!.actor.id, role: session!.actor.role },
-    scope: { candidateId: session!.actor.candidateId },
+    scope: { candidateId: candidate.id },
     operation: "candidate-intake",
     status: "started",
     title: "Saving your profile",
