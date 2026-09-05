@@ -19,7 +19,7 @@ export async function POST(request: Request, { params }: ResumeRouteContext) {
     const validationBackend = getRepositoryBackend();
     const validationSession = getAuthSession(request, validationBackend.repositories);
     if (validationSession?.actor.role === "candidate" && validationSession.actor.candidateId) recordActivityEvent(validationBackend.repositories, {
-      actor: { id: validationSession.actor.id, role: validationSession.actor.role }, scope: { candidateId: validationSession.actor.candidateId }, operation: "resume-analysis", status: "failed",
+      actor: { id: validationSession.actor.id, role: validationSession.actor.role }, audience: ["candidate", "admin"], scope: { candidateId: validationSession.actor.candidateId }, operation: "resume-analysis", status: "failed",
       title: "Reviewed resume needs a quick fix", message: "Resume text or reviewed skills are missing or invalid.", technicalCode: "resume_save_validation", nextAction: "Review the resume fields and try again.", retryable: true,
     });
     return NextResponse.json({ error: "Resume save request is invalid", details: parsed.error.flatten() }, { status: 400 });
@@ -41,6 +41,7 @@ export async function POST(request: Request, { params }: ResumeRouteContext) {
   recordActivityEvent(backend.repositories, {
     operationId,
     actor: { id: getAuthSession(request, backend.repositories)!.actor.id, role: "candidate" },
+    audience: ["candidate", "admin"],
     scope: { candidateId },
     operation: "resume-analysis",
     status: "started",
@@ -55,6 +56,7 @@ export async function POST(request: Request, { params }: ResumeRouteContext) {
     recordActivityEvent(backend.repositories, {
       operationId,
       actor: { id: getAuthSession(request, backend.repositories)!.actor.id, role: "candidate" },
+      audience: ["candidate", "admin"],
       scope: { candidateId }, operation: "resume-analysis", status: "failed", technicalCode: "resume_save_job_missing", retryable: false,
       title: "Resume profile save needs attention", message: "The selected role is no longer available for matching.", nextAction: "Choose another role and try again.",
     });
@@ -81,6 +83,7 @@ export async function POST(request: Request, { params }: ResumeRouteContext) {
   recordActivityEvent(backend.repositories, {
     operationId,
     actor: { id: access.allowed ? getAuthSession(request, backend.repositories)!.actor.id : candidateId, role: "candidate" },
+    audience: ["candidate", "admin"],
     scope: { candidateId },
     operation: "resume-analysis",
     status: "success",
