@@ -25,11 +25,12 @@ describe("Phase 9 provider registry", () => {
   it("uses a mocked live client without putting credentials in the request URL", async () => {
     const configuredValue = "configured-value";
     const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ occupation: "IT Support Specialist", skills: ["ticketing"] }), { status: 200 }));
-    const registry = createProviderRegistry({ ONET_API_KEY: configuredValue, ONET_API_URL: "https://onet.example.test/skills?value=configured-value" }, fetchMock);
+    const registry = createProviderRegistry({ ONET_API_KEY: configuredValue, ONET_API_URL: "https://onet.example.test/skills?region=midwest" }, fetchMock);
     const result = await invokeProvider(registry.onet, (provider) => provider.getOccupationSkills("IT Support Specialist"));
     expect(result.metadata).toMatchObject({ dataMode: "live", readiness: "ready", provider: "O*NET Web Services" });
     expect(result.value).toMatchObject({ skills: ["ticketing"], provenance: { dataMode: "live" } });
     expect(String(fetchMock.mock.calls[0]?.[0])).not.toContain(configuredValue);
+    expect(String(fetchMock.mock.calls[0]?.[0])).toContain("region=midwest");
     expect((fetchMock.mock.calls[0]?.[1] as RequestInit).headers).toMatchObject({ "X-API-Key": configuredValue });
   });
 

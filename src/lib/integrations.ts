@@ -57,7 +57,7 @@ const providerTimeout = (environment: ProviderEnvironment) => {
   return Number.isFinite(value) && value >= 100 && value <= 30_000 ? value : 5_000;
 };
 
-function safeEndpoint(value: string | undefined): string | undefined {
+function endpoint(value: string | undefined, redactQuery: boolean): string | undefined {
   const candidate = configured(value);
   if (!candidate) return undefined;
   try {
@@ -65,13 +65,16 @@ function safeEndpoint(value: string | undefined): string | undefined {
     if (!["http:", "https:"].includes(url.protocol)) return undefined;
     url.username = "";
     url.password = "";
-    url.search = "";
+    if (redactQuery) url.search = "";
     url.hash = "";
     return url.toString();
   } catch {
     return undefined;
   }
 }
+
+const safeEndpoint = (value: string | undefined) => endpoint(value, true);
+const requestEndpoint = (value: string | undefined) => endpoint(value, false);
 
 function responseMetadata(status: IntegrationStatus, dataMode: ProviderDataMode, fallbackReason?: string): ProviderResponseMetadata {
   return {
@@ -357,10 +360,10 @@ export function createProviderRegistry(environment: ProviderEnvironment = proces
   const demoONET = createDemoONETProvider();
   const demoCareerOneStop = createDemoCareerOneStopProvider();
   const demoMaps = createDemoGeocodingProvider();
-  const blsEndpoint = safeEndpoint(environment.BLS_API_URL);
-  const onetEndpoint = safeEndpoint(environment.ONET_API_URL);
-  const careerOneStopEndpoint = safeEndpoint(environment.CAREERONESTOP_API_URL);
-  const mapsEndpoint = safeEndpoint(environment.MAPS_API_URL);
+  const blsEndpoint = requestEndpoint(environment.BLS_API_URL);
+  const onetEndpoint = requestEndpoint(environment.ONET_API_URL);
+  const careerOneStopEndpoint = requestEndpoint(environment.CAREERONESTOP_API_URL);
+  const mapsEndpoint = requestEndpoint(environment.MAPS_API_URL);
   const blsLive = status("BLS OEWS").readiness === "ready" && blsEndpoint && configured(environment.BLS_SERIES_ID)
     ? createLiveBLSProvider(blsEndpoint, configured(environment.BLS_API_KEY), fetchImplementation, timeoutMs, configured(environment.BLS_SERIES_ID)) : undefined;
   const onetLive = status("O*NET").readiness === "ready" && onetEndpoint && configured(environment.ONET_API_KEY) ? createLiveONETProvider(onetEndpoint, configured(environment.ONET_API_KEY)!, fetchImplementation, timeoutMs) : undefined;

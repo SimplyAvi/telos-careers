@@ -66,11 +66,17 @@ export async function GET(request: Request) {
   const eventSearch = await discoverEventsNear(repositories.events.list(), location, radiusMiles, { geocode: async () => geocode.value }, { keyword, provider });
   const eventResponse = { ...eventSearch, dataMode: "demo" as const };
   const includeEvents = category !== "resources" && category !== "training" && (!parsedQuery.data.type.length || parsedQuery.data.type.includes("event"));
+  const includeResources = category !== "events" && category !== "training" && (!parsedQuery.data.type.length || parsedQuery.data.type.some((type) => type !== "event"));
+  const includeTraining = category !== "events" && category !== "resources" && (!parsedQuery.data.type.length || parsedQuery.data.type.some((type) => ["wioa-training", "apprenticeship", "community-college"].includes(type)));
   const visibleRsvps = session!.actor.role === "candidate"
     ? repositories.rsvps.list().filter((rsvp) => rsvp.candidateId === session!.actor.candidateId)
     : ["recruiter", "admin"].includes(session!.actor.role) ? repositories.rsvps.list() : [];
-  const providerResults = [geocode, resources, training];
-  const displayedDataModes = includeEvents ? [...providerResults.map((result) => result.metadata.dataMode), eventResponse.dataMode] : providerResults.map((result) => result.metadata.dataMode);
+  const displayedDataModes = [
+    geocode.metadata.dataMode,
+    ...(includeResources ? [resources.metadata.dataMode] : []),
+    ...(includeTraining ? [training.metadata.dataMode] : []),
+    ...(includeEvents ? [eventResponse.dataMode] : []),
+  ];
   const dataMode = displayedDataModes.every((mode) => mode === "live") ? "live" : "demo";
   const fallbackReasons = Object.fromEntries(providerResults.flatMap((result, index) => result.metadata.fallbackReason ? [[ ["maps", "resources", "training"][index], result.metadata.fallbackReason ]] : []));
   return NextResponse.json({
