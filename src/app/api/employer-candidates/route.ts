@@ -63,7 +63,7 @@ export async function POST(request: Request) {
   recordActivityEvent(repositories, {
     operationId: newActivityOperationId(`employer-review-${application.id}`),
     actor: { id: session!.actor.id, role: session!.actor.role },
-    audience: ["employer", "admin"], visibility: "aggregate", operation: "employer-review", status: "success",
+    audience: ["employer", "admin"], visibility: "workspace", scope: { employerId: session!.actor.employerId }, operation: "employer-review", status: "success",
     title: parsed.data.action === "interested" ? "Candidate interest recorded" : "Candidate review recorded",
     message: parsed.data.action === "interested" ? "Your interest is recorded for this consent-backed submission." : "Your review decision is recorded for this consent-backed submission.",
     technicalCode: parsed.data.action === "interested" ? "employer_interest_recorded" : "employer_review_recorded",

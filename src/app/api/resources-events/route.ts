@@ -48,11 +48,18 @@ export async function GET(request: Request) {
     return NextResponse.json(denied.body, { status: denied.status });
   }
   const operationId = newActivityOperationId("resource-search");
+  const activityScope = session!.actor.role === "candidate"
+    ? { candidateId: session!.actor.candidateId }
+    : session!.actor.role === "recruiter"
+      ? { recruiterId: session!.actor.recruiterId }
+      : undefined;
+  const activityVisibility = activityScope ? "workspace" as const : "aggregate" as const;
   recordActivityEvent(repositories, {
     operationId,
     actor: { id: session!.actor.id, role: session!.actor.role },
     audience: [session!.actor.role, "admin"],
-    visibility: "aggregate",
+    visibility: activityVisibility,
+    scope: activityScope,
     operation: "resource-search",
     status: "started",
     title: "Searching workforce support",
@@ -64,7 +71,7 @@ export async function GET(request: Request) {
   const parsedQuery = parseSearchQuery(query);
   if (!parsedQuery.success) {
     recordActivityEvent(repositories, {
-      actor: { id: session!.actor.id, role: session!.actor.role }, audience: [session!.actor.role, "admin"], visibility: "aggregate", operation: "resource-search", status: "failed",
+      actor: { id: session!.actor.id, role: session!.actor.role }, audience: [session!.actor.role, "admin"], visibility: activityVisibility, scope: activityScope, operation: "resource-search", status: "failed",
       title: "Search filters need a quick fix", message: "One or more search filters are not valid.", technicalCode: "resource_search_validation", nextAction: "Review the search filters and try again.", retryable: true,
     });
     return NextResponse.json({ error: "Invalid resource search filters", details: parsedQuery.error }, { status: 400 });
@@ -120,7 +127,8 @@ export async function GET(request: Request) {
     operationId,
     actor: { id: session!.actor.id, role: session!.actor.role },
     audience: [session!.actor.role, "admin"],
-    visibility: "aggregate",
+    visibility: activityVisibility,
+    scope: activityScope,
     operation: usedFallback ? "provider-call" : "resource-search",
     status: usedFallback ? "warning" : "success",
     title: usedFallback ? "Search completed with demo support" : "Workforce search completed",
