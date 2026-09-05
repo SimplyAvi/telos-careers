@@ -47,16 +47,16 @@ sequenceDiagram
     participant User
     participant App
     participant API
-    participant Worker
-    participant DB
-    User->>App: Upload resume and target role
-    App->>API: Submit resume metadata
-    API->>DB: Create resume record
-    API->>Worker: Queue parsing job
-    Worker->>Worker: Extract text, skills, titles, education
-    Worker->>DB: Save structured profile
-    Worker->>Worker: Score against jobs
-    Worker->>DB: Save score explanations and gaps
+    participant Repository
+    User->>App: Paste resume text
+    App->>API: Submit text and candidate ID
+    API->>API: Extract skills and analyze against a job
+    API->>API: Rank jobs using candidate profile and resume skills
+    API-->>App: Return analysis and ranked matches
+    User->>App: Review, remove, or add skills
+    App->>API: Save reviewed text and skills
+    API->>Repository: Save resume and merged candidate skills
+    API-->>App: Return corrected analysis and ranked matches
 ```
 
 ## Matching model
@@ -73,7 +73,7 @@ The matching engine currently uses explainable rules for trust and auditability.
 
 ## MVP implementation boundaries
 
-The first deployable surface is a Next.js modular monolith. Typed records live in `src/types/domain.ts`; pure matching, resume analysis, and workflow rules live in `src/lib/`. Demo fixtures in `src/data/` make the UI and API usable without credentials. API route handlers expose outputs at `/api/matches`, `/api/resume-analysis`, `/api/resources-events`, `/api/crm-pipeline`, `/api/market-intelligence`, and `/api/integrations/status`.
+The first deployable surface is a Next.js modular monolith. Typed records live in `src/types/domain.ts`; pure matching, resume analysis, and workflow rules live in `src/lib/`. Demo fixtures in `src/data/` make the UI and API usable without credentials. API route handlers expose outputs at `/api/matches`, `/api/candidates`, `/api/candidates/:candidateId/resume`, `/api/resume-analysis`, `/api/resources-events`, `/api/crm-pipeline`, `/api/market-intelligence`, and `/api/integrations/status`.
 
 ```mermaid
 flowchart LR
@@ -111,7 +111,9 @@ The route layer validates POST payloads with Zod contracts, validates GET query 
 | Route | Behavior | Guardrail |
 | --- | --- | --- |
 | `/api/matches` | Rank a candidate against all jobs or `jobId` | Explainable rules and demo source |
-| `/api/resume-analysis` | Analyze submitted text against a selected job | Truthful rewrite guidance, no accuracy claim |
+| `/api/candidates` | Validate and create a candidate intake profile | Demo persistence is process-scoped; configured mode fails closed |
+| `/api/candidates/:candidateId/resume` | Save text resume and reviewed skills, then return analysis and ranked matches | Unknown IDs fail; candidate skills are merged deterministically |
+| `/api/resume-analysis` | Analyze submitted text and return ranked matches for a selected candidate and job | Text-only boundary, no resume echo, truthful rewrite guidance |
 | `/api/resources-events` | Radius-filter resources and events by location | Geocoder/provider fallback and bounded radius |
 | `/api/resources-events` `POST` | Record RSVP or create follow-up work items | Validated event actions, demo repository response |
 | `/api/crm-pipeline` | Return pipeline, agreements, placements, and payment status | Consent-gated transitions |
