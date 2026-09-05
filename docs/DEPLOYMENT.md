@@ -8,7 +8,7 @@ Inject configuration at runtime from Automic Vault or the hosting provider's sec
 
 | Variable | Required | Purpose and current behavior |
 | --- | --- | --- |
-| `TELOS_RUNTIME_MODE` | Local optional; production required | `demo` is the safe local default. Set `production` only after the production gates below are satisfied. |
+| `TELOS_RUNTIME_MODE` | Local optional; production required | `demo` is the safe local default. Set `production` only after the production gates below are satisfied. `APP_ENV=production`/`prod` and `NODE_ENV=production` are also production markers when no valid explicit mode selects demo. |
 | `APP_BASE_URL` | Production required | HTTPS canonical application URL. Credentials, query parameters, and fragments are rejected. |
 | `DATABASE_URL` | Production required | PostgreSQL connection string. It is redacted in diagnostics; the checked-in adapter is intentionally fail-closed until implemented. |
 | `TELOS_TEST_DATABASE_URL` | Optional | Isolated PostgreSQL URL for migration validation. It is never used as application persistence. |
@@ -21,10 +21,10 @@ Inject configuration at runtime from Automic Vault or the hosting provider's sec
 | `PROVIDER_TIMEOUT_MS` | Optional | Provider timeout from 100 to 30,000 ms; default is 5,000. Invalid values use the safe default and appear as a warning. |
 | `PAYMENTS_PROVIDER`, `STRIPE_SECRET_KEY` | Future path | Configuration does not create a charge. Stripe client, reconciliation, and production payment controls are not implemented. |
 | `SCHEDULING_PROVIDER`, `SCHEDULING_API_URL`, `SCHEDULING_API_KEY` | Future path | Configuration does not schedule an interview. The live scheduling client is not implemented. |
-| `TELOS_ENABLE_LIVE_PROVIDERS` | Optional | Reports whether live provider calls are intended to be enabled. Missing credentials still select safe demo fallback. |
+| `TELOS_ENABLE_LIVE_PROVIDERS` | Optional | Defaults to enabled; `false` prevents live provider construction and invocation, preserves demo fallback, and reports a disabled-by-feature-flag state. Missing credentials still select safe demo fallback. |
 | `TELOS_ENABLE_PAYMENTS`, `TELOS_ENABLE_SCHEDULING`, `TELOS_ENABLE_DOCUMENTS` | Optional | Explicit feature flags reported by readiness. Payment and scheduling flags must remain off until their adapters are approved. |
 
-The status APIs report states such as `demo`, `configured`, `live-capable`, `missing-credentials`, and `unimplemented`. `live-capable` means the typed client can be selected after configuration; it is not a guarantee that the remote service is available. Every response containing provider or discovery data carries its actual `dataMode` and fallback metadata.
+The status APIs report states such as `demo`, `configured`, `live-capable`, `missing-credentials`, `disabled`, `invalid`, and `unimplemented`. `live-capable` means the typed client can be selected after complete configuration and an enabled live-provider flag; it is not a guarantee that the remote service is available. Every response containing provider or discovery data carries its actual `dataMode` and fallback metadata.
 
 ## Status and health endpoints
 
