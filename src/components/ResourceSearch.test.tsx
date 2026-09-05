@@ -49,7 +49,22 @@ describe("ResourceSearch", () => {
     fireEvent.click(screen.getByRole("button", { name: "Search nearby" }));
 
     await waitFor(() => expect(screen.getByText("Tech networking clinic")).toBeTruthy());
+    expect(screen.getByText(/Source: Telos Careers demo event calendar/)).toBeTruthy();
     expect(fetchMock.mock.calls[1]?.[0]).toContain("category=events");
     expect(fetchMock.mock.calls[1]?.[0]).not.toContain("type=");
+  });
+
+  it("submits agency support type filters and renders demo support results", async () => {
+    const supportResponse = { ...searchResponse, resources: [{ ...searchResponse.resources[0], id: "support-1", name: "Career Bridge Support Desk", type: "nonprofit", tags: ["community support"] }], trainingPrograms: [], events: [] };
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify(supportResponse), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<ResourceSearch audience="candidate" initialLocation="Chicago, IL" />);
+    await waitFor(() => expect(screen.getByText("Career Bridge Support Desk")).toBeTruthy());
+    fireEvent.change(screen.getByLabelText("Resource type"), { target: { value: "nonprofit" } });
+    fireEvent.click(screen.getByRole("button", { name: "Search nearby" }));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(fetchMock.mock.calls[1]?.[0]).toContain("type=nonprofit");
   });
 });

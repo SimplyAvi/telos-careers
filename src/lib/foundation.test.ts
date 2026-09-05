@@ -164,4 +164,12 @@ describe("integration fallback", () => {
     expect(resources.length).toBeGreaterThan(0);
     expect(resources.every((resource) => resource.location === "Illinois")).toBe(true);
   });
+
+  it("returns demo agency and support resources by type", async () => {
+    const provider = createDemoWorkforceResourceProvider();
+    const nonprofit = await provider.searchResources("Chicago", { provider: "Telos Careers demo support", tag: "community support" });
+    const recruiter = await provider.searchResources("Chicago", { provider: "Telos Careers demo support", tag: "referrals" });
+    expect(nonprofit).toEqual([expect.objectContaining({ type: "nonprofit", provenance: { dataMode: "demo" } })]);
+    expect(recruiter).toEqual([expect.objectContaining({ type: "recruiter", provenance: { dataMode: "demo" } })]);
+  });
 });

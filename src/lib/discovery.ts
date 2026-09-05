@@ -2,6 +2,7 @@ import type { CareerEvent, EventDiscoveryResult, GeoPoint, ResourceSearchRequest
 import type { GeocodingProvider, ProviderSearchFilters, WorkforceResourceProvider } from "@/lib/integrations";
 
 const EARTH_RADIUS_MILES = 3958.8;
+export const DEMO_EVENT_SOURCE = "Telos Careers demo event calendar";
 
 const toRadians = (degrees: number) => degrees * (Math.PI / 180);
 
@@ -51,14 +52,14 @@ export async function discoverEventsNear(
   events: CareerEvent[], location: string, radiusMiles: number, geocoder: GeocodingProvider, filters: Pick<ProviderSearchFilters, "keyword" | "provider"> = {},
 ): Promise<EventDiscoveryResult> {
   const center = await geocoder.geocode(location);
-  if (!center) return { location, radiusMiles, center: null, events: [], dataMode: "demo", source: "maps demo" };
+  if (!center) return { location, radiusMiles, center: null, events: [], dataMode: "demo", source: DEMO_EVENT_SOURCE };
   const keyword = filters.keyword?.trim().toLowerCase();
   const provider = filters.provider?.trim().toLowerCase();
   const filteredEvents = events.filter((event) => {
     const searchable = [event.name, event.host, event.location, ...event.tags].join(" ").toLowerCase();
-    return (!keyword || searchable.includes(keyword)) && (!provider || event.host.toLowerCase().includes(provider));
+    return (!keyword || searchable.includes(keyword)) && (!provider || event.host.toLowerCase().includes(provider) || DEMO_EVENT_SOURCE.toLowerCase().includes(provider));
   });
-  return { location, radiusMiles, center, events: filterByRadius(filteredEvents, center, radiusMiles), dataMode: center.provenance.dataMode, source: center.provenance.provider };
+  return { location, radiusMiles, center, events: filterByRadius(filteredEvents, center, radiusMiles), dataMode: center.provenance.dataMode, source: DEMO_EVENT_SOURCE };
 }
 
 export const supportedResourceTypes: ResourceType[] = ["american-job-center", "wioa-training", "apprenticeship", "community-college", "nonprofit", "recruiter", "event"];

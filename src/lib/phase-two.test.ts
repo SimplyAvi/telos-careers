@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createDemoRepositories } from "@/data/seed";
 import { calculatePlacementFee, createPaymentPlan, createPlacementInvoice } from "@/lib/billing";
-import { discoverEventsNear, searchResourcesNear } from "@/lib/discovery";
+import { DEMO_EVENT_SOURCE, discoverEventsNear, searchResourcesNear } from "@/lib/discovery";
 import { createDemoCareerOneStopProvider, createDemoGeocodingProvider, createDemoONETProvider, createDemoPaymentProvider, createDemoSchedulingProvider, getIntegrationStatuses } from "@/lib/integrations";
 import { createFollowUps, summarizeEventOutcome, summarizePipeline, tagAttendee } from "@/lib/workflows";
 
@@ -67,6 +67,13 @@ describe("location discovery", () => {
   it("discovers events using the same map boundary", async () => {
     const repositories = createDemoRepositories();
     const result = await discoverEventsNear(repositories.events.list(), "Chicago", 25, createDemoGeocodingProvider());
+    expect(result.events.map((event) => event.id)).toEqual(["event-1"]);
+  });
+
+  it("filters events using the displayed demo calendar source", async () => {
+    const repositories = createDemoRepositories();
+    const result = await discoverEventsNear(repositories.events.list(), "Chicago", 25, createDemoGeocodingProvider(), { provider: DEMO_EVENT_SOURCE });
+    expect(result.source).toBe(DEMO_EVENT_SOURCE);
     expect(result.events.map((event) => event.id)).toEqual(["event-1"]);
   });
 });
