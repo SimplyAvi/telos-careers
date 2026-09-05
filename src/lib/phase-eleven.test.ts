@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getRuntimeConfigStatus } from "@/lib/runtime-config";
+import { getRuntimeConfigStatus, getRuntimeMode } from "@/lib/runtime-config";
 import { redactSecrets, safeErrorMessage } from "@/lib/observability";
 
 describe("Phase 11 production configuration", () => {
@@ -40,6 +40,12 @@ describe("Phase 11 production configuration", () => {
     expect(status.valid).toBe(false);
     expect(status.errors.map((issue) => issue.variable)).toEqual(expect.arrayContaining(["APP_BASE_URL", "AUTH_PROVIDER", "DATABASE_URL"]));
     expect(JSON.stringify(status)).not.toContain("insecure.example.invalid");
+  });
+
+  it("fails closed for invalid modes in production-marked environments", () => {
+    expect(getRuntimeMode({ TELOS_RUNTIME_MODE: "staging", APP_ENV: "production", NODE_ENV: "development" })).toBe("production");
+    expect(getRuntimeMode({ TELOS_RUNTIME_MODE: "staging", NODE_ENV: "production" })).toBe("production");
+    expect(getRuntimeMode({ TELOS_RUNTIME_MODE: "demo", NODE_ENV: "production" })).toBe("demo");
   });
 });
 
