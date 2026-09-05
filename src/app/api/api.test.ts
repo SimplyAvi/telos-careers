@@ -8,6 +8,7 @@ import { POST as resumePOST } from "@/app/api/resume-analysis/route";
 import { POST as candidatesPOST } from "@/app/api/candidates/route";
 import { POST as candidateResumePOST } from "@/app/api/candidates/[candidateId]/resume/route";
 import { GET as databaseStatusGET } from "@/app/api/database/status/route";
+import { GET as employerCandidatesGET } from "@/app/api/employer-candidates/route";
 import { readDatabaseConfig } from "@/lib/database-config";
 import { getDemoRepositories, resetDemoRepositories } from "@/lib/demo-store";
 import { DEMO_PERSONA_HEADER } from "@/lib/auth";
@@ -236,5 +237,17 @@ describe("MVP API contracts", () => {
     const transitionResponse = await crmPOST(demoRequest("http://localhost/api/crm-pipeline", "recruiter", { method: "POST", body: JSON.stringify({ applicationId: "app-2", nextStage: "submitted" }) }));
     expect(transitionResponse.status).toBe(422);
     expect((await transitionResponse.json()).error).toContain("Explicit candidate consent");
+  });
+
+  it("materializes consent-backed submission state for employer review", async () => {
+    resetDemoRepositories();
+    const repositories = getDemoRepositories();
+    const application = repositories.applications.get("app-2")!;
+    repositories.applications.save({ ...application, jobId: "job-1", consentStatus: "granted", consentActor: "cand-demo", consentSource: "candidate approval", consentAt: "2026-08-25T12:00:00Z" });
+    const transition = await crmPOST(demoRequest("http://localhost/api/crm-pipeline", "recruiter", { method: "POST", body: JSON.stringify({ applicationId: "app-2", nextStage: "submitted", transitionAt: "2026-08-26T12:00:00Z" }) }));
+    expect(transition.status).toBe(200);
+    expect(repositories.submissions.list()).toEqual(expect.arrayContaining([expect.objectContaining({ applicationId: "app-2", employerId: "emp-1", status: "submitted", consentAt: "2026-08-25T12:00:00Z" })]));
+    const employerReview = await employerCandidatesGET(demoRequest("http://localhost/api/employer-candidates", "employer"));
+    expect((await employerReview.json()).applications).toEqual(expect.arrayContaining([expect.objectContaining({ application: expect.objectContaining({ id: "app-2" }) })]));
   });
 });

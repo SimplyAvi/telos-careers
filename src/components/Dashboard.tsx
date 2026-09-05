@@ -45,6 +45,7 @@ export async function Dashboard() {
     return <main className="shell"><section className="hero"><div><p className="eyebrow">Telos Careers MVP</p><h1>Employer review, with consent at the center.</h1><p>Review only candidates explicitly submitted to your job after their authorization was recorded.</p></div><div className="heroCard"><span>Session mode</span><strong>Employer demo</strong><small>Private resume text and unrelated candidates stay hidden.</small></div></section><DemoRoleWorkspace initialRole="employer" /><EmployerReview applications={employerApplications} /></main>;
   }
   const internalRole = session.actor.role === "recruiter" || session.actor.role === "admin";
+  const adminRole = session.actor.role === "admin";
   const candidateVisible = session.actor.role === "candidate" || internalRole;
   const candidateId = session.actor.role === "candidate" ? session.actor.candidateId : "cand-demo";
   const demoCandidate = candidateId ? repositories.candidates.get(candidateId) : undefined;
@@ -87,6 +88,7 @@ export async function Dashboard() {
         </div>
       </section>
       <DemoRoleWorkspace initialRole={session.actor.role} />
+      {adminRole ? <section className="card" aria-labelledby="admin-oversight-title"><p className="eyebrow">Admin oversight</p><h2 id="admin-oversight-title">Platform boundary and readiness</h2><p>Admin review keeps demo operations observable while production authentication and live persistence remain disabled.</p><div className="statusGrid"><div><strong>Authentication</strong><span className="demo">Demo only</span><small>Provider seam is ready; no passwords or production sign-in are enabled.</small></div><div><strong>Persistence</strong><span className="demo">Fail closed</span><small>Configured database mode never serves demo records as live data.</small></div><div><strong>Authorization</strong><span className="live">Enforced</span><small>Candidate ownership, recruiter workflow, and employer consent checks are active.</small></div></div></section> : null}
       <CandidateIntake dataMode={databaseStatus.mode} persistence={databaseStatus.persistence} />
 
       {candidateVisible ? <>

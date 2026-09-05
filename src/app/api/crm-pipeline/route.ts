@@ -4,6 +4,7 @@ import { legalReviewLabel } from "@/lib/billing";
 import { advanceApplication, pipelineStages, summarizePipeline } from "@/lib/workflows";
 import { getRepositoryBackend, repositoryUnavailableResponse } from "@/lib/repository-factory";
 import { authErrorResponse, getAuthSession, isRecruiterWorkflow } from "@/lib/auth";
+import { validateConsentEvidence } from "@/lib/validation";
 
 export function GET(request: Request) {
   const backend = getRepositoryBackend();
@@ -40,11 +41,29 @@ export async function POST(request: Request) {
     return NextResponse.json(denied.body, { status: denied.status });
   }
   const repositories = backend.repositories;
-  const application = repositories.applications.get(parsed.data.applicationId);
+    const application = repositories.applications.get(parsed.data.applicationId);
   if (!application) return NextResponse.json({ error: "application not found" }, { status: 404 });
   try {
     const updated = advanceApplication(application, parsed.data.nextStage, parsed.data.authorization, parsed.data.transitionAt);
+    let submission;
+    if (updated.stage === "submitted" && updated.authorizedSubmission) {
+      const job = repositories.jobs.get(updated.jobId);
+      if (!job?.employerId) throw new Error("Submitted applications require an employer job order");
+      const submittedAt = parsed.data.transitionAt ?? new Date().toISOString();
+      const consentErrors = validateConsentEvidence(application, submittedAt);
+      if (consentErrors.length > 0) throw new Error("Explicit candidate consent is required before submission");
+      submission = {
+        id: `submission-${updated.id}-${job.employerId}`,
+        applicationId: updated.id,
+        employerId: job.employerId,
+        consentAt: updated.consentAt,
+        submittedAt,
+        status: "submitted",
+        reason: updated.authorizedSubmission.reason,
+      } as const;
+    }
     repositories.applications.save(updated);
+    if (submission) repositories.submissions.save(submission);
     return NextResponse.json({ application: updated, summary: summarizePipeline(repositories.applications.list()), dataMode: "demo", message: "Transition evaluated by the CRM workflow rules.", auth: { mode: session!.mode, role: session!.actor.role } });
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : "CRM transition rejected" }, { status: 422 });
