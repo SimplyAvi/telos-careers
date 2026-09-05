@@ -190,19 +190,35 @@ export function createLiveBLSProvider(endpoint: string, apiKey: string | undefin
   } };
 }
 
-const resourceTypes = new Set(["american-job-center", "wioa-training", "apprenticeship", "community-college", "nonprofit", "recruiter", "event"]);
+const resourceTypes = new Set(["american-job-center", "nonprofit", "recruiter"]);
 const isRecord = (value: unknown): value is Record<string, unknown> => Boolean(value) && typeof value === "object" && !Array.isArray(value);
+const publicUrl = (value: unknown): string | undefined => {
+  if (typeof value !== "string") return undefined;
+  try {
+    const url = new URL(value);
+    const hostname = url.hostname.toLowerCase();
+    const privateHost = hostname === "localhost" || hostname === "::1" || hostname.endsWith(".local")
+      || /^127\./.test(hostname) || /^10\./.test(hostname) || /^192\.168\./.test(hostname)
+      || /^172\.(1[6-9]|2\d|3[0-1])\./.test(hostname);
+    if (!["http:", "https:"].includes(url.protocol) || url.username || url.password || privateHost) return undefined;
+    url.search = "";
+    url.hash = "";
+    return url.toString();
+  } catch {
+    return undefined;
+  }
+};
 const hasCoordinates = (value: Record<string, unknown>) => typeof value.latitude === "number" && Number.isFinite(value.latitude) && value.latitude >= -90 && value.latitude <= 90
   && typeof value.longitude === "number" && Number.isFinite(value.longitude) && value.longitude >= -180 && value.longitude <= 180;
 const validResource = (value: unknown): value is WorkforceResource => isRecord(value)
   && typeof value.id === "string" && typeof value.name === "string" && typeof value.type === "string" && resourceTypes.has(value.type)
-  && typeof value.location === "string" && hasCoordinates(value) && Array.isArray(value.tags) && value.tags.every((tag) => typeof tag === "string") && typeof value.url === "string";
+  && typeof value.location === "string" && hasCoordinates(value) && Array.isArray(value.tags) && value.tags.every((tag) => typeof tag === "string") && publicUrl(value.url) !== undefined;
 const validTraining = (value: unknown): value is TrainingProgram => isRecord(value)
   && typeof value.id === "string" && typeof value.name === "string" && typeof value.provider === "string" && typeof value.credential === "string"
   && typeof value.duration === "string" && ["online", "in-person", "hybrid"].includes(value.mode as string) && typeof value.location === "string"
   && hasCoordinates(value) && Array.isArray(value.eligibilityTags) && value.eligibilityTags.every((tag) => typeof tag === "string")
   && Array.isArray(value.occupations) && value.occupations.every((occupation) => typeof occupation === "string") && Array.isArray(value.funding)
-  && value.funding.every((item) => typeof item === "string") && typeof value.url === "string"
+  && value.funding.every((item) => typeof item === "string") && publicUrl(value.url) !== undefined
   && (!("cost" in value) || (typeof value.cost === "number" && Number.isFinite(value.cost)));
 
 const liveResource = (resource: WorkforceResource, location: string): WorkforceResource => ({
@@ -213,7 +229,7 @@ const liveResource = (resource: WorkforceResource, location: string): WorkforceR
   latitude: resource.latitude,
   longitude: resource.longitude,
   tags: [...resource.tags],
-  url: resource.url,
+  url: publicUrl(resource.url)!,
   provenance: { provider: "CareerOneStop", dataMode: "live", retrievedAt: nowUtc(), sourceContext: `Workforce resources near ${location}` },
 });
 
@@ -231,7 +247,7 @@ const liveTraining = (program: TrainingProgram, location: string): TrainingProgr
   eligibilityTags: [...program.eligibilityTags],
   occupations: [...program.occupations],
   funding: [...program.funding],
-  url: program.url,
+  url: publicUrl(program.url)!,
   provenance: { provider: "CareerOneStop", dataMode: "live", retrievedAt: nowUtc(), sourceContext: `Training programs near ${location}` },
   dataMode: "live",
 });

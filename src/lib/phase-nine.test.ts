@@ -148,4 +148,37 @@ describe("Phase 9 provider registry", () => {
     expect(result.value[0]).not.toHaveProperty("notes");
     expect(result.value[0]).not.toHaveProperty("credentials");
   });
+
+  it("rejects mismatched resource types and strips unsafe URL data", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify([
+      {
+        id: "training-as-resource",
+        name: "Training",
+        type: "wioa-training",
+        location: "Chicago, IL",
+        latitude: 41.8781,
+        longitude: -87.6298,
+        tags: [],
+        url: "https://example.test/training",
+      },
+    ]), { status: 200 }));
+    const registry = createProviderRegistry({ CAREERONESTOP_API_KEY: "key", CAREERONESTOP_USER_ID: "user", CAREERONESTOP_API_URL: "https://careeronestop.example.test" }, fetchMock);
+    const mismatched = await invokeProvider(registry.careerOneStop, (provider) => provider.searchResources("Chicago"));
+    expect(mismatched.value[0]?.provenance.dataMode).toBe("demo");
+
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify([{
+      id: "resource-unsafe-url",
+      name: "Resource",
+      type: "nonprofit",
+      location: "Chicago, IL",
+      latitude: 41.8781,
+      longitude: -87.6298,
+      tags: [],
+      url: "https://example.test/resource?token=secret",
+    }]), { status: 200 }));
+    const unsafeUrl = await invokeProvider(registry.careerOneStop, (provider) => provider.searchResources("Chicago"));
+    expect(unsafeUrl.value[0]?.provenance.dataMode).toBe("live");
+    expect(unsafeUrl.value[0]?.url).toBe("https://example.test/resource");
+    expect(JSON.stringify(unsafeUrl.value)).not.toContain("secret");
+  });
 });
