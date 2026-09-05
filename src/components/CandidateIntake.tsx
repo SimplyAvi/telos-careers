@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
+import { getDemoAuthHeaders, getDemoPersona, setDemoPersona } from "@/lib/demo-auth-client";
 
 type WorkMode = "remote" | "hybrid" | "onsite";
 type IntakeStep = "profile" | "resume" | "review" | "saved";
@@ -61,6 +62,7 @@ function responseMessage(body: { error?: string; details?: { fieldErrors?: Recor
 }
 
 export function CandidateIntake({ dataMode, persistence }: IntakeProps) {
+  const [persona, setPersona] = useState("candidate");
   const [step, setStep] = useState<IntakeStep>("profile");
   const [form, setForm] = useState(emptyForm);
   const [workModes, setWorkModes] = useState<WorkMode[]>([]);
@@ -73,6 +75,15 @@ export function CandidateIntake({ dataMode, persistence }: IntakeProps) {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    const syncPersona = () => setPersona(getDemoPersona());
+    syncPersona();
+    window.addEventListener("telos-demo-persona-change", syncPersona);
+    return () => window.removeEventListener("telos-demo-persona-change", syncPersona);
+  }, []);
+
+  const candidatePersonaActive = persona === "candidate" || persona.startsWith("candidate:");
 
   const toggleWorkMode = (mode: WorkMode) => {
     setWorkModes((current) => current.includes(mode) ? current.filter((item) => item !== mode) : [...current, mode]);
@@ -92,7 +103,7 @@ export function CandidateIntake({ dataMode, persistence }: IntakeProps) {
     setBusy(true);
     const response = await fetch("/api/candidates", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...getDemoAuthHeaders() },
       body: JSON.stringify({ ...form, targetRoles, skills, workModes }),
     });
     const body = await response.json().catch(() => ({}));
@@ -102,6 +113,7 @@ export function CandidateIntake({ dataMode, persistence }: IntakeProps) {
       return;
     }
     setCandidate(body.candidate);
+    if (body.demoPersona) setDemoPersona(body.demoPersona);
     setStep("resume");
     setNotice("Profile captured in the demo repository. Next, add resume text for a reviewable analysis.");
   };
@@ -119,7 +131,7 @@ export function CandidateIntake({ dataMode, persistence }: IntakeProps) {
     setBusy(true);
     const response = await fetch("/api/resume-analysis", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...getDemoAuthHeaders() },
       body: JSON.stringify({ candidateId: candidate.id, text: resumeText }),
     });
     const body = await response.json().catch(() => ({}));
@@ -153,7 +165,7 @@ export function CandidateIntake({ dataMode, persistence }: IntakeProps) {
     setBusy(true);
     const response = await fetch(`/api/candidates/${candidate.id}/resume`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...getDemoAuthHeaders() },
       body: JSON.stringify({ text: resumeText, skills: reviewedSkills, fileName: "resume.txt" }),
     });
     const body = await response.json().catch(() => ({}));
@@ -187,7 +199,7 @@ export function CandidateIntake({ dataMode, persistence }: IntakeProps) {
     <section className="card intakeCard" aria-labelledby="candidate-intake-title">
       <div className="intakeHeader">
         <div>
-          <p className="eyebrow">Phase 5 candidate intake</p>
+          <p className="eyebrow">Phase 6 candidate cockpit</p>
           <h2 id="candidate-intake-title">Build a profile that feels like you</h2>
           <p>Share the basics, paste text from your resume, then approve the skills before anything is saved.</p>
         </div>
@@ -202,10 +214,12 @@ export function CandidateIntake({ dataMode, persistence }: IntakeProps) {
         ))}
       </ol>
 
-      {error ? <p className="formAlert error" role="alert">{error}</p> : null}
-      {notice ? <p className="formAlert success" role="status">{notice}</p> : null}
+      {!candidatePersonaActive ? <div className="accessDenied" role="status"><span className="accessDeniedIcon" aria-hidden="true">!</span><div><h3>Candidate cockpit is not active</h3><p>You are previewing the <strong>{persona}</strong> persona. Switch back to the candidate demo persona to access profile and resume controls. No candidate data is exposed in this view.</p></div></div> : null}
 
-      {step === "profile" ? (
+      {candidatePersonaActive && error ? <p className="formAlert error" role="alert">{error}</p> : null}
+      {candidatePersonaActive && notice ? <p className="formAlert success" role="status">{notice}</p> : null}
+
+      {candidatePersonaActive && step === "profile" ? (
         <form className="intakeForm" onSubmit={submitProfile}>
           <div className="formIntro"><span className="stepLabel">01 / Profile basics</span><strong>Start with the details employers need to understand your direction.</strong></div>
           <div className="formGrid two">
@@ -226,7 +240,7 @@ export function CandidateIntake({ dataMode, persistence }: IntakeProps) {
         </form>
       ) : null}
 
-      {step === "resume" ? (
+      {candidatePersonaActive && step === "resume" ? (
         <form className="intakeForm" onSubmit={analyzeSubmittedResume}>
           <div className="formIntro"><span className="stepLabel">02 / Resume text</span><strong>Hi {candidate?.name.split(" ")[0]}, give the matching engine evidence to work with.</strong></div>
           <label>Paste resume text<textarea className="resumeInput" value={resumeText} onChange={(event) => setResumeText(event.target.value)} rows={13} placeholder="Paste the text from your resume here..." /></label>
@@ -235,7 +249,7 @@ export function CandidateIntake({ dataMode, persistence }: IntakeProps) {
         </form>
       ) : null}
 
-      {step === "review" || step === "saved" ? (
+      {candidatePersonaActive && (step === "review" || step === "saved") ? (
         <div className="intakeForm">
           <div className="formIntro"><span className="stepLabel">03 / Review skills</span><strong>{step === "saved" ? "Your reviewed profile is saved." : "You are in control of the final skill list."}</strong></div>
           {analysis ? <div className="analysisSummary"><div><span>Detected</span><strong>{analysis.skills.length} skills</strong></div><div><span>Role gaps</span><strong>{analysis.gaps.length}</strong></div><div><span>Analysis</span><strong>{analysis.source.replace("rules-based-", "")}</strong></div></div> : null}

@@ -1,0 +1,28 @@
+# Authentication and authorization foundation
+
+Phase 6 adds a deliberately narrow boundary for role-aware demo behavior. It is an authorization foundation, not a production identity system.
+
+## Demo session boundary
+
+Protected route handlers resolve a typed `AuthSession` through `src/lib/auth.ts`. The default local persona is the seeded candidate. A request may select one of the named demo personas with the `x-telos-demo-persona` header:
+
+- `candidate` or `candidate:<candidate-id>` - self-owned candidate profile and resume access.
+- `recruiter` - recruiter CRM and candidate workflow access.
+- `admin` - operational oversight with recruiter workflow access.
+- `employer` - the seeded employer review surface.
+
+The browser role cockpit stores the active demo persona in local storage and labels every switch as **Demo only**. Persona selection is not a credential, session token, or proof of identity. No passwords are accepted, stored, hashed, or implied to be production-ready.
+
+## Access rules
+
+- Candidate profile, resume analysis, resume writes, and resume saves require candidate-role ownership of the requested candidate ID.
+- Recruiter and admin roles can use CRM workflow endpoints. Pipeline transitions continue to enforce explicit candidate consent and canonical UTC audit timestamps.
+- Employer access is restricted to applications for that employer's job order with submitted status, granted candidate consent, matching consent actor/source/timestamp, and an explicit `authorizedSubmission` evidence record. Employer responses use a reduced projection and do not include private resume text, notes, or email.
+- Unknown candidate, job, and application IDs return clear 404 responses. An invalid persona or wrong role returns a 401/403 response without falling back to another persona.
+- Configured database mode remains fail-closed. The auth layer does not turn the unimplemented PostgreSQL adapter into demo persistence or expose seeded data as live data.
+
+## Production provider seam
+
+`AuthProvider` is the provider interface. A future provider should validate an external session and return the same typed `AuthSession`; route-level authorization checks can remain unchanged. The demo provider can then be replaced through dependency wiring without adding password storage to this application.
+
+Before production launch, replace the demo provider with a reviewed authentication provider, add secure session transport and rotation, enforce provider-backed tenant and employer membership, audit access decisions, and review the candidate/employer data minimization policy with counsel.

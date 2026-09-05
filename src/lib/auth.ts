@@ -1,0 +1,180 @@
+import type { Application, AuthSession, AuthRole, CandidateProfile } from "@/types/domain";
+import type { DemoRepositories } from "@/lib/repositories";
+import { DEMO_PERSONA_HEADER } from "@/lib/auth-shared";
+
+export { DEMO_PERSONA_HEADER } from "@/lib/auth-shared";
+
+export interface AuthProvider {
+  getSession(request: Request, repositories: DemoRepositories): AuthSession | null;
+}
+
+export interface AccessDecision {
+  allowed: boolean;
+  code?: "authentication_required" | "candidate_ownership_required" | "role_required" | "authorized_submission_required";
+  message?: string;
+}
+
+const roleLabels: Record<AuthRole, string> = {
+  candidate: "Candidate",
+  recruiter: "Recruiter",
+  admin: "Admin",
+  employer: "Employer",
+};
+
+function safeGet<T>(read: () => T | undefined): T | undefined {
+  try {
+    return read();
+  } catch {
+    return undefined;
+  }
+}
+
+function candidateActor(candidate: CandidateProfile): AuthSession {
+  return {
+    mode: "demo",
+    persona: `candidate:${candidate.id}`,
+    actor: { id: candidate.id, displayName: candidate.name, role: "candidate", candidateId: candidate.id },
+  };
+}
+
+function demoSessionForPersona(persona: string, repositories: DemoRepositories): AuthSession | null {
+  if (persona === "candidate") {
+    const candidate = safeGet(() => repositories.candidates.get("cand-demo"));
+    return candidate ? candidateActor(candidate) : null;
+  }
+
+  if (persona.startsWith("candidate:")) {
+    const candidate = safeGet(() => repositories.candidates.get(persona.slice("candidate:".length)));
+    return candidate ? candidateActor(candidate) : null;
+  }
+
+  if (persona === "recruiter" || persona === "admin") {
+    const recruiter = safeGet(() => repositories.recruiters.get("rec-1"));
+    if (persona === "recruiter" && !recruiter) return {
+      mode: "demo",
+      persona,
+      actor: { id: "rec-1", displayName: "Avery Brooks", role: "recruiter", recruiterId: "rec-1" },
+    };
+    return {
+      mode: "demo",
+      persona,
+      actor: persona === "recruiter"
+        ? { id: recruiter!.id, displayName: recruiter!.name, role: "recruiter", recruiterId: recruiter!.id }
+        : { id: "admin-demo", displayName: "Telos operations", role: "admin" },
+    };
+  }
+
+  if (persona === "employer") {
+    const employer = safeGet(() => repositories.employers.get("emp-1"));
+    if (!employer) return {
+      mode: "demo",
+      persona,
+      actor: { id: "emp-1", displayName: "Maya Patel", role: "employer", employerId: "emp-1" },
+    };
+    return {
+      mode: "demo",
+      persona,
+      actor: { id: employer.id, displayName: employer.contactName, role: "employer", employerId: employer.id },
+    };
+  }
+
+  return null;
+}
+
+/**
+ * Demo-only session resolution. The header is a persona selector, not a
+ * credential, and is intentionally replaceable by a production provider.
+ */
+export const demoAuthProvider: AuthProvider = {
+  getSession(request, repositories) {
+    const requestedPersona = request.headers.get(DEMO_PERSONA_HEADER)?.trim() || "candidate";
+    return demoSessionForPersona(requestedPersona, repositories);
+  },
+};
+
+/** Production integration seam. A real provider should validate a session before returning an actor. */
+export function getAuthSession(request: Request, repositories: DemoRepositories, provider: AuthProvider = demoAuthProvider): AuthSession | null {
+  return provider.getSession(request, repositories);
+}
+
+export function roleLabel(role: AuthRole): string {
+  return roleLabels[role];
+}
+
+export function requireSession(session: AuthSession | null): AccessDecision {
+  return session ? { allowed: true } : {
+    allowed: false,
+    code: "authentication_required",
+    message: "Choose a valid demo persona to continue. Production authentication is not enabled in this environment.",
+  };
+}
+
+export function requireRole(session: AuthSession | null, roles: AuthRole[]): AccessDecision {
+  const authenticated = requireSession(session);
+  if (!authenticated.allowed) return authenticated;
+  return roles.includes(session!.actor.role) ? { allowed: true } : {
+    allowed: false,
+    code: "role_required",
+    message: `This workspace requires ${roles.map(roleLabel).join(" or ")} access.`,
+  };
+}
+
+/** Candidate profile and resume routes are deliberately self-owned, even in demo mode. */
+export function requireCandidateOwnership(session: AuthSession | null, candidateId: string): AccessDecision {
+  const authenticated = requireSession(session);
+  if (!authenticated.allowed) return authenticated;
+  return session!.actor.role === "candidate" && session!.actor.candidateId === candidateId ? { allowed: true } : {
+    allowed: false,
+    code: "candidate_ownership_required",
+    message: "Only the signed-in candidate can access this profile or resume.",
+  };
+}
+
+export function canReadCandidate(session: AuthSession | null, candidateId: string): AccessDecision {
+  const authenticated = requireSession(session);
+  if (!authenticated.allowed) return authenticated;
+  if (["recruiter", "admin"].includes(session!.actor.role)) return { allowed: true };
+  return requireCandidateOwnership(session, candidateId);
+}
+
+export function isRecruiterWorkflow(session: AuthSession | null): AccessDecision {
+  return requireRole(session, ["recruiter", "admin"]);
+}
+
+export function hasAuthorizedSubmission(application: Application, repositories: DemoRepositories): boolean {
+  const job = repositories.jobs.get(application.jobId);
+  if (!job || !job.employerId || application.consentStatus !== "granted" || application.consentActor !== application.candidateId || !application.consentSource || !application.consentAt) return false;
+  const submission = repositories.submissions.list().find((item) => item.applicationId === application.id && item.employerId === job.employerId);
+  if (!submission || submission.status !== "submitted" || !submission.consentAt) return false;
+  const authorization = application.authorizedSubmission;
+  return Boolean(
+    authorization &&
+      authorization.actor === application.candidateId &&
+      authorization.consentSource === application.consentSource &&
+      authorization.timestamp === application.consentAt &&
+      authorization.reason.trim(),
+  );
+}
+
+export function canEmployerAccessApplication(session: AuthSession | null, application: Application, repositories: DemoRepositories): AccessDecision {
+  const authenticated = requireRole(session, ["employer"]);
+  if (!authenticated.allowed) return authenticated;
+  const job = repositories.jobs.get(application.jobId);
+  if (!job || !job.employerId || job.employerId !== session!.actor.employerId) return {
+    allowed: false,
+    code: "authorized_submission_required",
+    message: "This employer can only review applications for its own job orders.",
+  };
+  return hasAuthorizedSubmission(application, repositories) ? { allowed: true } : {
+    allowed: false,
+    code: "authorized_submission_required",
+    message: "Candidate details are available only after explicit authorized submission for this job.",
+  };
+}
+
+export function authErrorResponse(decision: AccessDecision): { status: 401 | 403; body: { error: string; code: string } } {
+  return {
+    status: decision.code === "authentication_required" ? 401 : 403,
+    body: { error: decision.message ?? "Access denied", code: decision.code ?? "access_denied" },
+  };
+}

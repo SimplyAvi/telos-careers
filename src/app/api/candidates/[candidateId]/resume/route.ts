@@ -5,6 +5,7 @@ import { getRepositoryBackend, repositoryUnavailableResponse } from "@/lib/repos
 import { analyzeAndRankResume, mergeSkills } from "@/lib/resume-matching";
 import { createTextResumeExtractor } from "@/lib/resume-extraction";
 import type { Resume } from "@/types/domain";
+import { authErrorResponse, getAuthSession, requireCandidateOwnership } from "@/lib/auth";
 
 type ResumeRouteContext = { params: Promise<{ candidateId: string }> };
 
@@ -23,6 +24,11 @@ export async function POST(request: Request, { params }: ResumeRouteContext) {
 
   const candidate = backend.repositories.candidates.get(candidateId);
   if (!candidate) return NextResponse.json({ error: "candidate not found", candidateId }, { status: 404 });
+  const access = requireCandidateOwnership(getAuthSession(request, backend.repositories), candidateId);
+  if (!access.allowed) {
+    const denied = authErrorResponse(access);
+    return NextResponse.json(denied.body, { status: denied.status });
+  }
 
   const job = parsed.data.jobId ? backend.repositories.jobs.get(parsed.data.jobId) : backend.repositories.jobs.get("job-1");
   if (!job) return NextResponse.json({ error: "job not found", jobId: parsed.data.jobId }, { status: 404 });

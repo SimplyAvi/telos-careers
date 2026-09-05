@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { candidateIntakeSchema } from "@/lib/contracts";
 import { getRepositoryBackend, repositoryUnavailableResponse } from "@/lib/repository-factory";
+import { authErrorResponse, getAuthSession, requireRole } from "@/lib/auth";
 import type { CandidateProfile } from "@/types/domain";
 
 export async function POST(request: Request) {
@@ -15,6 +16,12 @@ export async function POST(request: Request) {
   const backend = getRepositoryBackend();
   const unavailable = repositoryUnavailableResponse(backend);
   if (unavailable) return unavailable;
+  const session = getAuthSession(request, backend.repositories);
+  const access = requireRole(session, ["candidate"]);
+  if (!access.allowed) {
+    const denied = authErrorResponse(access);
+    return NextResponse.json(denied.body, { status: denied.status });
+  }
 
   const targetRoles = [...new Set(parsed.data.targetRoles.map((role) => role.trim()))];
   const candidate: CandidateProfile = {
@@ -32,5 +39,11 @@ export async function POST(request: Request) {
   };
 
   backend.repositories.candidates.save(candidate);
-  return NextResponse.json({ candidate, dataMode: backend.config.mode, persistence: backend.persistence }, { status: 201 });
+  return NextResponse.json({
+    candidate,
+    dataMode: backend.config.mode,
+    persistence: backend.persistence,
+    demoPersona: `candidate:${candidate.id}`,
+    auth: { mode: session!.mode, role: session!.actor.role, ownership: "candidate-owned" },
+  }, { status: 201 });
 }

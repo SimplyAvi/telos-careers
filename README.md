@@ -29,6 +29,8 @@ The relevant routes are `POST /api/candidates`, `POST /api/resume-analysis`, and
 
 The first extraction boundary accepts text only. PDF and DOCX parsing is intentionally not enabled yet. `src/lib/resume-extraction.ts` defines the extractor interface for a future Apache Tika or equivalent adapter, with binary upload limits and private-content handling to be designed before enabling document uploads. When `DATABASE_URL` is configured, the existing repository boundary returns a clear unavailable response; it never presents demo persistence as live storage.
 
+The Phase 6 role boundary, consent evidence rules, employer data projection, and future production auth provider seam are documented in [`docs/AUTHORIZATION.md`](docs/AUTHORIZATION.md). Demo personas are not production authentication and do not accept passwords.
+
 ## Development
 
 ```bash

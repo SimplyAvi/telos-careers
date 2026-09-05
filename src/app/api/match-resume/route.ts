@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { rankJobs } from "@/lib/matching";
 import { getRepositoryBackend, repositoryUnavailableResponse } from "@/lib/repository-factory";
+import { authErrorResponse, getAuthSession, requireRole } from "@/lib/auth";
 
 const requestSchema = z.object({
   name: z.string().min(1).default("Candidate"),
@@ -32,6 +33,11 @@ export async function POST(request: Request) {
   const backend = getRepositoryBackend();
   const unavailable = repositoryUnavailableResponse(backend);
   if (unavailable) return unavailable;
+  const access = requireRole(getAuthSession(request, backend.repositories), ["candidate", "recruiter", "admin"]);
+  if (!access.allowed) {
+    const denied = authErrorResponse(access);
+    return NextResponse.json(denied.body, { status: denied.status });
+  }
   const matches = rankJobs({ id: "api-candidate", ...parsed.data }, backend.repositories.jobs.list());
 
   return NextResponse.json({ matches, source: "rules-based-demo", dataMode: "demo", disclaimer: "Scores are explainable heuristics, not a guarantee of job fit or hiring outcome." });

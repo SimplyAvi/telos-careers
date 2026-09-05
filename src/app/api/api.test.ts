@@ -10,6 +10,11 @@ import { POST as candidateResumePOST } from "@/app/api/candidates/[candidateId]/
 import { GET as databaseStatusGET } from "@/app/api/database/status/route";
 import { readDatabaseConfig } from "@/lib/database-config";
 import { getDemoRepositories, resetDemoRepositories } from "@/lib/demo-store";
+import { DEMO_PERSONA_HEADER } from "@/lib/auth";
+
+function demoRequest(url: string, persona: string, init?: RequestInit): Request {
+  return new Request(url, { ...init, headers: { ...(init?.headers ?? {}), [DEMO_PERSONA_HEADER]: persona } });
+}
 
 describe("MVP API contracts", () => {
   beforeEach(() => {
@@ -23,7 +28,7 @@ describe("MVP API contracts", () => {
 
   it("exposes safe database readiness and migration diagnostics", async () => {
     vi.stubEnv("DATABASE_URL", "configured-database-placeholder");
-    const response = await databaseStatusGET();
+    const response = await databaseStatusGET(demoRequest("http://localhost/api/database/status", "recruiter"));
     const body = await response.json();
     const config = readDatabaseConfig();
     expect(response.status).toBe(200);
@@ -49,7 +54,7 @@ describe("MVP API contracts", () => {
     try {
       const matchesResponse = matchesGET(new Request("http://localhost/api/matches?jobId=job-1"));
       const resourcesResponse = await resourcesGET(new Request("http://localhost/api/resources-events"));
-      const crmResponse = crmGET();
+      const crmResponse = crmGET(demoRequest("http://localhost/api/crm-pipeline", "recruiter"));
       const marketResponse = await marketIntelligenceGET(new Request("http://localhost/api/market-intelligence"));
       expect(matchesResponse.status).toBe(503);
       expect(resourcesResponse.status).toBe(503);
@@ -113,7 +118,7 @@ describe("MVP API contracts", () => {
     const profile = await profileResponse.json();
     const candidateId = profile.candidate.id as string;
     const resumeText = "Supported Windows users and ticketing workflows.";
-    const analysisResponse = await resumePOST(new Request("http://localhost/api/resume-analysis", {
+    const analysisResponse = await resumePOST(demoRequest("http://localhost/api/resume-analysis", `candidate:${candidateId}`, {
       method: "POST",
       body: JSON.stringify({ candidateId, text: resumeText }),
     }));
@@ -122,7 +127,7 @@ describe("MVP API contracts", () => {
     expect(analysisBody.analysis.skills).toContain("windows");
     expect(JSON.stringify(analysisBody)).not.toContain(resumeText);
 
-    const saveResponse = await candidateResumePOST(new Request(`http://localhost/api/candidates/${candidateId}/resume`, {
+    const saveResponse = await candidateResumePOST(demoRequest(`http://localhost/api/candidates/${candidateId}/resume`, `candidate:${candidateId}`, {
       method: "POST",
       body: JSON.stringify({ text: resumeText, skills: ["ticketing", "ServiceNow"] }),
     }), { params: Promise.resolve({ candidateId }) });
@@ -200,7 +205,7 @@ describe("MVP API contracts", () => {
   });
 
   it("rejects follow-ups for unknown contacts", async () => {
-    const response = await resourcesPOST(new Request("http://localhost/api/resources-events", {
+    const response = await resourcesPOST(demoRequest("http://localhost/api/resources-events", "recruiter", {
       method: "POST",
       body: JSON.stringify({ action: "follow-up", eventId: "event-1", dueAt: "2026-09-20T15:00:00Z", contacts: [{ contactId: "missing-contact", contactType: "candidate" }] }),
     }));
@@ -225,10 +230,10 @@ describe("MVP API contracts", () => {
   });
 
   it("exposes CRM summary and rejects an unsafe transition", async () => {
-    const summaryResponse = crmGET();
+    const summaryResponse = crmGET(demoRequest("http://localhost/api/crm-pipeline", "recruiter"));
     const summary = await summaryResponse.json();
     expect(summary.summary.counts.placed).toBe(1);
-    const transitionResponse = await crmPOST(new Request("http://localhost/api/crm-pipeline", { method: "POST", body: JSON.stringify({ applicationId: "app-2", nextStage: "submitted" }) }));
+    const transitionResponse = await crmPOST(demoRequest("http://localhost/api/crm-pipeline", "recruiter", { method: "POST", body: JSON.stringify({ applicationId: "app-2", nextStage: "submitted" }) }));
     expect(transitionResponse.status).toBe(422);
     expect((await transitionResponse.json()).error).toContain("Explicit candidate consent");
   });

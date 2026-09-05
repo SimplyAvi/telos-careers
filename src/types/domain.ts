@@ -23,6 +23,23 @@ export type PipelineStage = "new" | "review" | "consent" | "submitted" | "interv
 export type PaymentStatus = "not-billed" | "pending" | "paid" | "overdue" | "waived";
 export type AgreementStatus = "not-started" | "sent" | "under-review" | "signed" | "expired";
 export type ProviderDataMode = "demo" | "live";
+export type AuthRole = "candidate" | "recruiter" | "admin" | "employer";
+export type AuthMode = "demo" | "provider";
+
+export interface AuthActor {
+  id: string;
+  displayName: string;
+  role: AuthRole;
+  candidateId?: string;
+  recruiterId?: string;
+  employerId?: string;
+}
+
+export interface AuthSession {
+  actor: AuthActor;
+  mode: AuthMode;
+  persona: string;
+}
 
 export interface GeoPoint {
   latitude: number;
@@ -123,6 +140,7 @@ export interface AvailabilitySlot { id: string; startsAt: string; endsAt: string
 
 export interface JobPosting {
   id: string;
+  employerId?: string;
   title: string;
   employer: string;
   location: string;

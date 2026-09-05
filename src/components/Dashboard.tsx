@@ -8,6 +8,9 @@ import { legalReviewLabel } from "@/lib/billing";
 import { getDatabaseStatus } from "@/lib/database-status";
 import { createFollowUps, pipelineStages, rsvpToEvent, summarizeEventOutcome, summarizePipeline } from "@/lib/workflows";
 import { CandidateIntake } from "@/components/CandidateIntake";
+import { DemoRoleWorkspace } from "@/components/DemoRoleWorkspace";
+import { hasAuthorizedSubmission } from "@/lib/auth";
+import { RoleGate } from "@/components/RoleGate";
 
 export async function Dashboard() {
   const databaseStatus = await getDatabaseStatus();
@@ -40,6 +43,7 @@ export async function Dashboard() {
   const resumeAnalysis = analyzeResume(demoResume, demoJobs[0]);
   const statuses = getIntegrationStatuses();
   const pipelineSummary = summarizePipeline(demoApplications);
+  const authorizedSubmissionCount = demoApplications.filter((application) => hasAuthorizedSubmission(application, repositories)).length;
   const demoRsvp = rsvpToEvent(demoEvents[0]!.id, demoCandidate.id, repositories.rsvps.list());
   const demoFollowUps = createFollowUps(demoEvents[0]!.id, [
     { contactId: demoCandidate.id, contactType: "candidate" },
@@ -64,8 +68,10 @@ export async function Dashboard() {
           <small>Explainable rules score - {bestMatch.matchedSkills.length} matched skills</small>
         </div>
       </section>
+      <DemoRoleWorkspace authorizedSubmissionCount={authorizedSubmissionCount} activeApplications={pipelineSummary.active} />
       <CandidateIntake dataMode={databaseStatus.mode} persistence={databaseStatus.persistence} />
 
+      <RoleGate allowedRoles={["candidate", "recruiter", "admin"]} message="Candidate profile and resume details require the candidate persona or an internal recruiter/admin workflow role.">
       <section className="grid two">
         <article className="card">
           <h2>Candidate profile</h2>
@@ -101,7 +107,9 @@ export async function Dashboard() {
           ))}
         </div>
       </section>
+      </RoleGate>
 
+      <RoleGate allowedRoles={["recruiter", "admin"]} message="Pipeline, event operations, and operational metrics are limited to recruiter/admin workflow roles.">
       <section className="grid three">
         <article className="card metric"><span>Pipeline</span><strong>{pipelineSummary.active} active applications</strong><small>{pipelineSummary.counts.interview} interview-ready - {pipelineSummary.counts.placed} placed</small></article>
         <article className="card metric"><span>Collected revenue</span><strong>${collectedRevenue.toLocaleString()}</strong><small>Pending billed fee: ${pendingRevenue.toLocaleString()} - invoice {demoInvoice.status}</small></article>
@@ -133,7 +141,9 @@ export async function Dashboard() {
           </dl>
         </article>
       </section>
+      </RoleGate>
 
+      <RoleGate allowedRoles={["recruiter", "admin"]} message="Next actions, agreements, and payment metadata are internal operations data.">
       <section className="grid two">
         <article className="card"><h2>Next actions</h2><ul className="actionList">{pipelineSummary.nextActions.map((item) => <li key={item.applicationId}><span>{item.stage}</span><strong>{item.action}</strong><small>{item.applicationId}</small></li>)}</ul></article>
         <article className="card">
@@ -147,10 +157,13 @@ export async function Dashboard() {
           <small>{legalReviewLabel(true)}. Payment data is a demo status, not a processor connection.</small>
         </article>
       </section>
+      </RoleGate>
 
+      <RoleGate allowedRoles={["recruiter", "admin"]} message="Integration and persistence diagnostics are available to recruiter/admin operations roles.">
       <section className="card"><h2>Integration health</h2><div className="statusGrid">{statuses.map((status) => <div key={status.name}><strong>{status.name}</strong><span className={status.dataMode}>{status.configurationStatus} / {status.dataMode}</span><small>{status.message}</small></div>)}</div></section>
 
       <section className="card"><h2>Persistence status</h2><p>{databaseStatus.persistence === "demo-in-memory" ? "Demo persistence is active for this environment." : "A database URL is configured, but the PostgreSQL repository adapter is not implemented yet."}</p><div className="statusGrid databaseStatus"><div><strong>Database mode</strong><span className={databaseStatus.mode === "demo" ? "demo" : "live"}>{databaseStatus.mode}</span><small>{databaseStatus.databaseUrlConfigured ? "DATABASE_URL is configured." : "No application database URL is configured."}</small></div><div><strong>Migration contract</strong><span className={databaseStatus.migrations.ready ? "live" : "demo"}>{databaseStatus.migrations.ready ? "ready" : "not ready"}</span><small>{databaseStatus.migrations.count} migration(s), dry-run validated.</small></div><div><strong>Live validation</strong><span className={databaseStatus.liveValidation.configured ? "live" : "demo"}>{databaseStatus.liveValidation.status}</span><small>{databaseStatus.liveValidation.message}</small></div><div><strong>Writes</strong><span className={databaseStatus.livePersistenceReady ? "live" : "demo"}>{databaseStatus.livePersistenceReady ? "live" : "demo only"}</span><small>Configured live writes remain blocked until the adapter is implemented.</small></div></div></section>
+      </RoleGate>
 
       <section className="card"><h2>Integration roadmap and license watch</h2><div className="integrations">{integrationCatalog.map((integration) => <article key={integration.name}><h3>{integration.name}</h3><p>{integration.purpose}</p><small>{integration.licenseOrTerms}</small></article>)}</div></section>
     </main>
