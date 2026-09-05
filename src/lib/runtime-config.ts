@@ -1,9 +1,10 @@
 import packageJson from "../../package.json";
 import { getIntegrationStatuses, getPaymentCapability } from "@/lib/integrations";
 import { readDatabaseConfig } from "@/lib/database-config";
+import { getRuntimeMode, type RuntimeMode } from "@/lib/runtime-mode";
 import type { IntegrationStatus } from "@/types/domain";
 
-export type RuntimeMode = "demo" | "production";
+export { getRuntimeMode } from "@/lib/runtime-mode";
 export type ReadinessState = "demo" | "configured" | "live-capable" | "missing-credentials" | "unimplemented" | "invalid";
 type Environment = Readonly<Record<string, string | undefined>>;
 
@@ -92,12 +93,6 @@ function buildVersion(environment: Environment): string {
 
 export function getBuildVersion(environment: Environment = process.env): string {
   return buildVersion(environment);
-}
-
-export function getRuntimeMode(environment: Environment = process.env): RuntimeMode {
-  const explicit = configured(environment.TELOS_RUNTIME_MODE) ?? configured(environment.APP_ENV);
-  if (explicit === "production" || explicit === "prod") return "production";
-  return environment.NODE_ENV === "production" ? "production" : "demo";
 }
 
 export function getRuntimeConfigStatus(environment: Environment = process.env): RuntimeConfigStatus {
