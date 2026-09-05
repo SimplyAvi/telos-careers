@@ -219,6 +219,10 @@ describe("MVP API contracts", () => {
     expect(unknown.status).toBe(400);
     expect((await unknown.json()).details).toContain("Unknown search filter");
 
+    const incompatible = await resourcesGET(new Request("http://localhost/api/resources-events?category=events&type=american-job-center"));
+    expect(incompatible.status).toBe(400);
+    expect((await incompatible.json()).details).toContain("american-job-center is invalid for category events");
+
     const trainingOnly = await resourcesGET(new Request("http://localhost/api/resources-events?category=training&keyword=IT%20Support%20Specialist"));
     const trainingBody = await trainingOnly.json();
     expect(trainingOnly.status).toBe(200);

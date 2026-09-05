@@ -23,6 +23,15 @@ function parseSearchQuery(query: URLSearchParams) {
     tag: query.get("tag") ?? undefined,
   });
   if (!parsed.success) return { success: false as const, error: parsed.error.issues.map((issue) => `${issue.path.join(".") || "filter"}: ${issue.message}`).join("; ") };
+  const { category, type } = parsed.data;
+  const incompatibleType = category === "events"
+    ? type.find((item) => item !== "event")
+    : category === "training"
+      ? type.find((item) => !["wioa-training", "apprenticeship", "community-college"].includes(item))
+      : category === "resources"
+        ? type.find((item) => item === "event")
+        : undefined;
+  if (incompatibleType) return { success: false as const, error: `type: ${incompatibleType} is invalid for category ${category}; choose a compatible category or type` };
   return { success: true as const, data: parsed.data };
 }
 
