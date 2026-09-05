@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { getRuntimeConfigStatus, getRuntimeMode } from "@/lib/runtime-config";
-import { redactSecrets, safeErrorMessage } from "@/lib/observability";
+import { logOperationalEvent, redactSecrets, safeErrorMessage } from "@/lib/observability";
 
 describe("Phase 11 production configuration", () => {
   it("keeps the default runtime honest about demo capabilities", () => {
@@ -61,9 +61,19 @@ describe("Phase 11 production configuration", () => {
 
 describe("safe operational diagnostics", () => {
   it("redacts nested secret-like values and secret-bearing text", () => {
-    const output = redactSecrets({ apiKey: "placeholder-api-key", nested: { authorization: "Bearer placeholder-token" }, message: "request failed token=placeholder-token" });
-    expect(output).toEqual({ apiKey: "[redacted]", nested: { authorization: "[redacted]" }, message: "request failed token=[redacted]" });
+    const output = redactSecrets({ STRIPE_SECRET_KEY: "stripe-secret", nested: { SCHEDULING_API_KEY: "schedule-secret", authorization: "Bearer placeholder-token" }, DATABASE_URL: "postgresql://db-secret@db.example.invalid/telos", message: "request failed token=placeholder-token" });
+    expect(output).toEqual({ STRIPE_SECRET_KEY: "[redacted]", nested: { SCHEDULING_API_KEY: "[redacted]", authorization: "[redacted]" }, DATABASE_URL: "[redacted]", message: "request failed token=[redacted]" });
     expect(JSON.stringify(output)).not.toContain("placeholder");
     expect(safeErrorMessage(new Error("password=placeholder-password"))).toBe("password=[redacted]");
+  });
+
+  it("redacts prefixed secret assignments in operational logs", () => {
+    const output = vi.spyOn(console, "info").mockImplementation(() => undefined);
+
+    logOperationalEvent("info", "provider configuration", { detail: "STRIPE_SECRET_KEY=stripe-secret SCHEDULING_API_KEY=schedule-secret" });
+
+    expect(output.mock.calls[0]?.[0]).not.toContain("stripe-secret");
+    expect(output.mock.calls[0]?.[0]).not.toContain("schedule-secret");
+    output.mockRestore();
   });
 });

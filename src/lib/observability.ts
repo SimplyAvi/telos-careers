@@ -1,8 +1,9 @@
 /** Operational helpers that keep diagnostics useful without copying secrets. */
 
-const SECRET_KEY = /^(?:secret|token|api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|session[_-]?secret|auth[_-]?session[_-]?secret|password|passwd|private[_-]?key|authorization|cookie|connection[_-]?string|database[_-]?url|webhook[_-]?secret|stripe[_-]?secret[_-]?key|scheduling[_-]?api[_-]?key)$/i;
+const SECRET_KEY = /^(?:(?:[a-z0-9]+[_-])*(?:secret|token|api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|session[_-]?secret|auth[_-]?session[_-]?secret|password|passwd|private[_-]?key|authorization|cookie|connection[_-]?string|database[_-]?url|webhook[_-]?secret)(?:[_-][a-z0-9]+)*)$/i;
+const SAFE_STATUS_KEY = /(?:configured|valid|status|enabled|only)$/i;
 const BEARER_TOKEN = /\bBearer\s+[^\s,;]+/gi;
-const ASSIGNMENT_SECRET = /((?:api[_-]?key|token|secret|password|passwd|authorization|credential)[=:])([^\s,;&]+)/gi;
+const ASSIGNMENT_SECRET = /((?:[a-z0-9]+[_-])*(?:api[_-]?key|token|secret|password|passwd|authorization|credential|database[_-]?url|webhook[_-]?secret)(?:[_-][a-z0-9]+)*[=:])([^\s,;&]+)/gi;
 
 export const REDACTED_VALUE = "[redacted]";
 
@@ -11,7 +12,8 @@ export function redactSecretText(value: string): string {
 }
 
 export function redactSecrets<T>(value: T, key?: string): T {
-  if (key && SECRET_KEY.test(key)) return REDACTED_VALUE as T;
+  const normalizedKey = key?.replace(/([a-z])([A-Z])/g, "$1_$2");
+  if (normalizedKey && !SAFE_STATUS_KEY.test(normalizedKey) && SECRET_KEY.test(normalizedKey)) return REDACTED_VALUE as T;
   if (typeof value === "string") return redactSecretText(value) as T;
   if (Array.isArray(value)) return value.map((item) => redactSecrets(item)) as T;
   if (value && typeof value === "object") {
