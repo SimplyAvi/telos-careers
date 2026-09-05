@@ -103,7 +103,7 @@ export async function POST(request: Request) {
       if (!expectedContactId || data.contactId !== expectedContactId) return notFound(data.contactType, data.contactId);
       const repository = data.contactType === "candidate" ? repositories.candidates : repositories.employers;
       if (!repository.get(data.contactId)) return notFound(data.contactType, data.contactId);
-      const followUp = createApplicationFollowUp(application, data.contactId, data.contactType, data.dueAt, data.channel, data.note, actorId, actionAt);
+      const followUp = createApplicationFollowUp(application, data.contactId, data.contactType, data.dueAt, data.channel, data.note, actorId, actionAt, repositories.followUpTasks.list().map((task) => task.id));
       repositories.followUpTasks.save(followUp);
       return NextResponse.json({ followUp, dataMode: backend.config.mode, message: "Follow-up task created." }, { status: 201 });
     }

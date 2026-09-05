@@ -32,6 +32,9 @@ export function RecruiterDashboard() {
   const [taskApplicationId, setTaskApplicationId] = useState("");
   const [taskNote, setTaskNote] = useState("Follow up on candidate availability.");
   const [taskDueAt, setTaskDueAt] = useState("2026-09-10T11:00");
+  const [scheduleApplicationId, setScheduleApplicationId] = useState("");
+  const [scheduleAt, setScheduleAt] = useState("2026-09-10T15:00");
+  const [scheduleFormat, setScheduleFormat] = useState("video");
 
   const load = async () => {
     const response = await fetch("/api/crm-pipeline", { headers: getDemoAuthHeaders() });
@@ -39,6 +42,7 @@ export function RecruiterDashboard() {
     if (!response.ok) throw new Error(body.error || "Recruiter workspace could not be loaded.");
     setData(body);
     setTaskApplicationId((current) => current || body.applications[0]?.id || "");
+    setScheduleApplicationId((current) => current || body.applications[0]?.id || "");
   };
   useEffect(() => { load().catch((cause: unknown) => setError(cause instanceof Error ? cause.message : "Recruiter workspace could not be loaded.")); }, []);
 
@@ -59,6 +63,14 @@ export function RecruiterDashboard() {
     const application = data?.applications.find((item) => item.id === taskApplicationId);
     if (!application) return setError("Choose an application before creating a follow-up.");
     void act("task", { action: "create-follow-up", applicationId: application.id, contactId: application.candidateId, contactType: "candidate", dueAt: new Date(taskDueAt).toISOString(), channel: "call", note: taskNote });
+  };
+
+  const scheduleInterview = (event: React.FormEvent) => {
+    event.preventDefault();
+    const application = data?.applications.find((item) => item.id === scheduleApplicationId);
+    if (!application) return setError("Choose an application before scheduling an interview.");
+    if (!scheduleAt) return setError("Choose an interview date and time.");
+    void act("interview", { action: "schedule-interview", applicationId: application.id, scheduledAt: new Date(scheduleAt).toISOString(), format: scheduleFormat });
   };
 
   const queue = useMemo(() => data?.applications ?? [], [data]);
@@ -85,6 +97,7 @@ export function RecruiterDashboard() {
 
         <aside className="crmSide"><section className="card" aria-labelledby="task-title"><p className="eyebrow">Next action</p><h3 id="task-title">Create a follow-up</h3><form className="taskForm" onSubmit={createTask}><label>Application<select value={taskApplicationId} onChange={(event) => setTaskApplicationId(event.target.value)}>{queue.map((item) => <option key={item.id} value={item.id}>{item.id} - {item.candidate?.name ?? item.candidateId}</option>)}</select></label><label>Due <input type="datetime-local" value={taskDueAt} onChange={(event) => setTaskDueAt(event.target.value)} required /></label><label>Note<textarea value={taskNote} onChange={(event) => setTaskNote(event.target.value)} rows={3} required /></label><button className="primaryButton" type="submit" disabled={Boolean(busy)}>Create task</button></form></section>
           <section className="card" aria-labelledby="job-orders-title"><p className="eyebrow">Demand</p><h3 id="job-orders-title">Job orders</h3><ul className="crmList">{data.jobOrders.map((order) => <li key={order.id}><strong>{order.title}</strong><span>{order.openings} opening{order.openings === 1 ? "" : "s"} - {order.status}</span></li>)}</ul></section>
+          <section className="card" aria-labelledby="schedule-title"><p className="eyebrow">Calendar</p><h3 id="schedule-title">Schedule an interview</h3><form className="taskForm" onSubmit={scheduleInterview}><label>Application<select value={scheduleApplicationId} onChange={(event) => setScheduleApplicationId(event.target.value)} required><option value="">Choose an application</option>{queue.map((item) => <option key={item.id} value={item.id}>{item.id} - {item.candidate?.name ?? item.candidateId}</option>)}</select></label><label>Date and time <input type="datetime-local" value={scheduleAt} onChange={(event) => setScheduleAt(event.target.value)} required /></label><label>Format<select value={scheduleFormat} onChange={(event) => setScheduleFormat(event.target.value)}><option value="video">Video</option><option value="phone">Phone</option><option value="onsite">Onsite</option></select></label><button className="primaryButton" type="submit" disabled={Boolean(busy)}>Schedule interview</button></form></section>
         </aside>
       </div>
 

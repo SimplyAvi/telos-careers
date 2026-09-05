@@ -24,4 +24,16 @@ describe("RecruiterDashboard", () => {
     await waitFor(() => expect(screen.getByRole("status").textContent).toContain("Candidate consent saved."));
     expect(fetchMock).toHaveBeenCalledWith("/api/crm-pipeline", expect.objectContaining({ method: "POST" }));
   });
+
+  it("offers interview scheduling with application context", async () => {
+    const fetchMock = vi.fn((_: string, init?: RequestInit) => init?.method === "POST"
+      ? Promise.resolve(new Response(JSON.stringify({ message: "Interview scheduling recorded." }), { status: 201 }))
+      : Promise.resolve(new Response(JSON.stringify({ ...dashboardResponse, applications: [{ ...dashboardResponse.applications[0], stage: "submitted" }] }), { status: 200 })));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<RecruiterDashboard />);
+    expect(await screen.findByRole("heading", { name: "Schedule an interview" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Schedule interview" }));
+    await waitFor(() => expect(screen.getByRole("status").textContent).toContain("Interview scheduling recorded."));
+    expect(fetchMock).toHaveBeenCalledWith("/api/crm-pipeline", expect.objectContaining({ method: "POST" }));
+  });
 });

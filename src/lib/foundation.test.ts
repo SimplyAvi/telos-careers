@@ -4,7 +4,7 @@ import { demoApplications, demoPlacement } from "@/data/workflows";
 import { createDemoGeocodingProvider, createDemoLaborMarketProvider, createDemoWorkforceResourceProvider, getIntegrationStatuses } from "@/lib/integrations";
 import { analyzeResume } from "@/lib/resume-intelligence";
 import { isValidDateTime } from "@/lib/validation";
-import { advanceApplication, createFollowUps, recordCandidateConsent, rsvpToEvent } from "@/lib/workflows";
+import { advanceApplication, createApplicationFollowUp, createFollowUps, recordCandidateConsent, rsvpToEvent } from "@/lib/workflows";
 import type { Application, Resume } from "@/types/domain";
 
 describe("resume intelligence", () => {
@@ -81,7 +81,7 @@ describe("CRM and event workflows", () => {
     expect(() => advanceApplication(application, "interview", { reason: "prior written approval", actor: "recruiter-1", timestamp: "not-a-date", consentSource: "signed representation agreement" })).toThrow("sequentially");
     expect(() => advanceApplication(application, "submitted", { reason: "prior written approval", actor: "recruiter-1", timestamp: "2099-01-01T00:00:00Z", consentSource: "signed representation agreement" }, "2026-09-04T13:00:00Z")).toThrow("auditable");
     expect(() => advanceApplication({ ...application, stage: "consent" }, "submitted")).toThrow("Explicit candidate consent");
-    const grantedConsent = { ...application, stage: "consent" as const, consentStatus: "granted" as const, consentSource: "signed representation agreement", consentAt: "2026-09-04T12:00:00Z" };
+    const grantedConsent = { ...application, stage: "consent" as const, consentStatus: "granted" as const, consentSource: "signed representation agreement", consentAt: "2026-09-04T12:00:00Z", consentReason: "Candidate approved this employer submission." };
     expect(() => advanceApplication(grantedConsent, "submitted")).toThrow("Explicit candidate consent");
     expect(() => advanceApplication({ ...grantedConsent, consentActor: "recruiter-1" }, "submitted", undefined, "2026-09-04T13:00:00Z")).toThrow("Explicit candidate consent");
     expect(() => advanceApplication({ ...grantedConsent, consentActor: "cand-demo", consentAt: "2099-01-01T00:00:00Z" }, "submitted", undefined, "2026-09-04T13:00:00Z")).toThrow("Explicit candidate consent");
@@ -103,6 +103,14 @@ describe("CRM and event workflows", () => {
     const followUps = createFollowUps("e1", [{ contactId: "c1", contactType: "candidate" }, { contactId: "c1", contactType: "employer" }], "2026-09-20");
     expect(followUps[1]?.contactType).toBe("employer");
     expect(followUps[0]?.id).not.toBe(followUps[1]?.id);
+  });
+
+  it("keeps repeated application follow-ups distinct", () => {
+    const application: Application = { id: "a3", candidateId: "c3", jobId: "j3", stage: "review", appliedAt: "2026-09-04", ownerId: "r1", notes: [] };
+    const first = createApplicationFollowUp(application, "c3", "candidate", "2026-09-20T12:00:00Z", "call", "First follow-up", "r1", "2026-09-04T12:00:00Z");
+    const second = createApplicationFollowUp(application, "c3", "candidate", "2026-09-21T12:00:00Z", "call", "Second follow-up", "r1", "2026-09-04T12:01:00Z", [first.id]);
+    expect(first.id).not.toBe(second.id);
+    expect(second.id).toBe(`${first.id}-2`);
   });
 });
 

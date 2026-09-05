@@ -243,7 +243,7 @@ describe("MVP API contracts", () => {
     resetDemoRepositories();
     const repositories = getDemoRepositories();
     const application = repositories.applications.get("app-2")!;
-    repositories.applications.save({ ...application, jobId: "job-1", consentStatus: "granted", consentActor: "cand-demo", consentSource: "candidate approval", consentAt: "2026-08-25T12:00:00Z" });
+    repositories.applications.save({ ...application, jobId: "job-1", consentStatus: "granted", consentActor: "cand-demo", consentSource: "candidate approval", consentAt: "2026-08-25T12:00:00Z", consentReason: "Candidate approved the employer submission." });
     const transition = await crmPOST(demoRequest("http://localhost/api/crm-pipeline", "recruiter", { method: "POST", body: JSON.stringify({ applicationId: "app-2", nextStage: "submitted", transitionAt: "2026-08-26T12:00:00Z" }) }));
     expect(transition.status).toBe(200);
     expect(repositories.submissions.list()).toEqual(expect.arrayContaining([expect.objectContaining({ applicationId: "app-2", employerId: "emp-1", status: "submitted", consentAt: "2026-08-25T12:00:00Z" })]));

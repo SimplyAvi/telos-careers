@@ -53,11 +53,16 @@ export function recordCandidateConsent(application: Application, consentSource: 
   return updated;
 }
 
-export function createApplicationFollowUp(application: Application, contactId: string, contactType: FollowUpTask["contactType"], dueAt: string, channel: FollowUpTask["channel"], note: string, createdBy: string, createdAt = new Date().toISOString()): FollowUpTask {
+export function createApplicationFollowUp(application: Application, contactId: string, contactType: FollowUpTask["contactType"], dueAt: string, channel: FollowUpTask["channel"], note: string, createdBy: string, createdAt = new Date().toISOString(), existingTaskIds: string[] = []): FollowUpTask {
   assertValidDateTime(dueAt, "Follow-up dueAt");
   assertValidDateTime(createdAt, "Follow-up createdAt");
   if (!note.trim()) throw new Error("Follow-up note is required");
-  return { id: `task-${application.id}-${contactType}-${contactId}`, applicationId: application.id, contactId, contactType, dueAt, channel, status: "open", note: note.trim(), createdBy, createdAt };
+  const baseId = `task-${application.id}-${contactType}-${contactId}`;
+  const usedIds = new Set(existingTaskIds);
+  let id = baseId;
+  let suffix = 2;
+  while (usedIds.has(id)) id = `${baseId}-${suffix++}`;
+  return { id, applicationId: application.id, contactId, contactType, dueAt, channel, status: "open", note: note.trim(), createdBy, createdAt };
 }
 
 export function rsvpToEvent(eventId: string, candidateId: string, existing: RSVP[] = []): RSVP {
