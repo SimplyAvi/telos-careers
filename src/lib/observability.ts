@@ -112,7 +112,7 @@ function safeNotificationCopy(value: string, fallback: string): string {
 }
 
 function safeNotificationText(value: string, operation: ActivityOperation, status: ActivityStatus, field: "title" | "message" | "nextAction"): string {
-  const operationLabel: Record<ActivityOperation, string> = {
+  const operationLabels: Record<ActivityOperation, string> = {
     "resume-analysis": "resume review",
     "job-matching": "job matching",
     "resource-search": "resource search",
@@ -125,7 +125,8 @@ function safeNotificationText(value: string, operation: ActivityOperation, statu
     "crm-workflow": "recruiter workflow",
     "employer-review": "employer review",
     system: "system operation",
-  }[operation];
+  };
+  const operationLabel = operationLabels[operation];
   const statusLabel = status === "started" ? "started" : status === "waiting" ? "is waiting" : status === "success" ? "completed" : status === "warning" ? "needs review" : status === "blocked" ? "is blocked" : "needs attention";
   const fallback = field === "title"
     ? `${operationLabel} ${statusLabel}`
