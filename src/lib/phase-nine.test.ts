@@ -39,6 +39,22 @@ describe("Phase 9 provider registry", () => {
     expect((fetchMock.mock.calls[0]?.[1] as RequestInit).headers).toMatchObject({ "X-API-Key": configuredValue });
   });
 
+  it("does not construct or call live providers when disabled", async () => {
+    const fetchMock = vi.fn();
+    const registry = createProviderRegistry({
+      TELOS_ENABLE_LIVE_PROVIDERS: "false",
+      ONET_API_KEY: "configured-value",
+      ONET_API_URL: "https://onet.example.test/skills",
+    }, fetchMock);
+
+    expect(registry.onet.live).toBeUndefined();
+    expect(registry.onet.status).toMatchObject({ readiness: "disabled", dataMode: "demo", fallbackReason: "Live providers are disabled by TELOS_ENABLE_LIVE_PROVIDERS." });
+    const result = await invokeProvider(registry.onet, (provider) => provider.getOccupationSkills("IT Support Specialist"));
+
+    expect(result.metadata.dataMode).toBe("demo");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it("parses an official BLS timeseries response", async () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({
       status: "REQUEST_SUCCEEDED",
