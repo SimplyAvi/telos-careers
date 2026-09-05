@@ -99,7 +99,7 @@ export interface Employer { id: string; name: string; industry: string; location
 export interface Recruiter { id: string; name: string; email: string; agencyId: string; active: boolean; }
 export interface Agency { id: string; name: string; recruiters: string[]; placementFeePercent: number; }
 export interface JobOrder { id: string; employerId: string; title: string; openings: number; status: RecordStatus; feeTermsId?: string; requiredSkills?: string[]; salaryMin?: number; salaryMax?: number; workMode?: WorkMode; }
-export interface Application { id: string; candidateId: string; jobId: string; stage: PipelineStage; appliedAt: string; ownerId: string; notes: string[]; consentStatus?: "requested" | "granted" | "declined" | "expired"; consentSource?: string; consentActor?: string; consentAt?: string; authorizedSubmission?: AuthorizedSubmission; }
+export interface Application { id: string; candidateId: string; jobId: string; stage: PipelineStage; appliedAt: string; ownerId: string; notes: string[]; consentStatus?: "requested" | "granted" | "declined" | "expired"; consentSource?: string; consentActor?: string; consentAt?: string; consentReason?: string; authorizedSubmission?: AuthorizedSubmission; }
 export interface Submission { id: string; applicationId: string; employerId: string; consentAt?: string; submittedAt?: string; status: "pending-consent" | "submitted" | "rejected"; reason?: string; }
 export interface Interview { id: string; applicationId: string; eventId?: string; scheduledAt: string; format: "phone" | "video" | "onsite"; status: "scheduled" | "completed" | "cancelled"; }
 export interface Placement { id: string; applicationId: string; eventId?: string; startDate: string; salary: number; feeAmount: number; guaranteeDays: number; status: "active" | "ended"; }
@@ -112,6 +112,8 @@ export interface PaymentPlan { id: string; invoiceId: string; installments: numb
 export interface CareerEvent { id: string; name: string; host: string; startsAt: string; location: string; latitude: number; longitude: number; tags: string[]; capacity: number; registrationUrl?: string; }
 export interface RSVP { id: string; eventId: string; candidateId: string; status: "going" | "waitlisted" | "cancelled"; checkedIn: boolean; }
 export interface EventFollowUp { id: string; eventId: string; contactId: string; contactType: "candidate" | "employer"; dueAt: string; channel: "call" | "email" | "message"; status: "open" | "done"; }
+export interface FollowUpTask { id: string; applicationId: string; contactId: string; contactType: "candidate" | "employer"; dueAt: string; channel: "call" | "email" | "message"; status: "open" | "done"; note: string; createdBy: string; createdAt: string; }
+export interface EmployerReview { id: string; applicationId: string; employerId: string; action: "interested" | "rejected"; reason?: string; actor: string; createdAt: string; }
 export interface EventAttendee { id: string; eventId: string; contactId: string; contactType: "candidate" | "employer"; tags: string[]; checkedIn: boolean; notes?: string[]; }
 export interface EventOutcome { eventId: string; attendeeCount: number; employerLeads: number; candidateReferrals: number; interviewsScheduled: number; placementsAttributed: number; }
 export interface TrainingProgram {

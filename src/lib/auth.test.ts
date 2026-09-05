@@ -28,6 +28,7 @@ describe("demo auth and authorization boundary", () => {
     const employer = getAuthSession(new Request("http://localhost", { headers: { "x-telos-demo-persona": "employer" } }), repositories);
     expect(hasAuthorizedSubmission(application, repositories)).toBe(true);
     expect(canEmployerAccessApplication(employer, application, repositories).allowed).toBe(true);
+    expect(hasAuthorizedSubmission({ ...application, consentReason: undefined }, repositories)).toBe(false);
 
     const pending = repositories.applications.get("app-2")!;
     expect(hasAuthorizedSubmission(pending, repositories)).toBe(false);

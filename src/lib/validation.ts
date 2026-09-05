@@ -51,10 +51,11 @@ export function validateProviderProvenance(provenance: ProviderProvenance): stri
   return errors;
 }
 
-export function validateConsentEvidence(application: Pick<Application, "candidateId" | "consentStatus" | "consentSource" | "consentActor" | "consentAt">, asOf = new Date().toISOString()): string[] {
+export function validateConsentEvidence(application: Pick<Application, "candidateId" | "consentStatus" | "consentSource" | "consentActor" | "consentAt" | "consentReason">, asOf = new Date().toISOString()): string[] {
   const errors: string[] = [];
   if (application.consentStatus !== "granted") errors.push("consentStatus must be granted");
   if (!application.consentSource?.trim()) errors.push("consentSource is required");
+  if (!application.consentReason?.trim()) errors.push("consentReason is required");
   if (!application.consentActor?.trim()) errors.push("consentActor is required");
   if (application.consentActor && application.consentActor !== application.candidateId) errors.push("consentActor must identify the candidate");
   if (!application.consentAt || !isValidDateTime(application.consentAt)) errors.push("consentAt must be a valid timestamp");
@@ -63,7 +64,7 @@ export function validateConsentEvidence(application: Pick<Application, "candidat
   return errors;
 }
 
-export function assertValidConsentEvidence(application: Pick<Application, "candidateId" | "consentStatus" | "consentSource" | "consentActor" | "consentAt">, asOf = new Date().toISOString()): void {
+export function assertValidConsentEvidence(application: Pick<Application, "candidateId" | "consentStatus" | "consentSource" | "consentActor" | "consentAt" | "consentReason">, asOf = new Date().toISOString()): void {
   const errors = validateConsentEvidence(application, asOf);
   if (errors.length) throw new Error(`Invalid consent evidence: ${errors.join(", ")}`);
 }

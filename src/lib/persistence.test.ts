@@ -53,7 +53,7 @@ describe("persistence validation helpers", () => {
     const application: Application = {
       id: "application-1", candidateId: "candidate-1", jobId: "job-1", stage: "consent", appliedAt: "2026-09-01",
       ownerId: "recruiter-1", notes: [], consentStatus: "granted", consentSource: "signed representation agreement",
-      consentActor: "candidate-1", consentAt: "2026-09-04T12:00:00Z",
+      consentActor: "candidate-1", consentAt: "2026-09-04T12:00:00Z", consentReason: "Candidate approved this employer submission.",
     };
     expect(() => assertValidConsentEvidence(application, "2026-09-04T13:00:00Z")).not.toThrow();
     expect(() => assertValidConsentEvidence({ ...application, consentActor: "recruiter-1" }, "2026-09-04T13:00:00Z")).toThrow("candidate");

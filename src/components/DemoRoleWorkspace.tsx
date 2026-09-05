@@ -34,7 +34,7 @@ const roles: Array<{ role: DemoRole; label: string; initials: string; descriptio
     label: "Admin oversight",
     initials: "AD",
     description: "Inspect operational status and platform boundaries while live persistence remains intentionally disabled.",
-    access: ["System and integration status", "Recruiter workflow oversight", "No production sign-in or password management"],
+    access: ["System and integration status", "Aggregate workflow health", "No production sign-in or password management"],
   },
 ];
 

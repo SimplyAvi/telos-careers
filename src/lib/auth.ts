@@ -148,9 +148,13 @@ export function isRecruiterWorkflow(session: AuthSession | null): AccessDecision
   return requireRole(session, ["recruiter", "admin"]);
 }
 
+export function isRecruiterPrivateWorkflow(session: AuthSession | null): AccessDecision {
+  return requireRole(session, ["recruiter"]);
+}
+
 export function hasAuthorizedSubmission(application: Application, repositories: DemoRepositories): boolean {
   const job = repositories.jobs.get(application.jobId);
-  if (!job || !job.employerId || application.consentStatus !== "granted" || application.consentActor !== application.candidateId || !application.consentSource || !application.consentAt) return false;
+  if (!job || !job.employerId || application.consentStatus !== "granted" || application.consentActor !== application.candidateId || !application.consentSource?.trim() || !application.consentReason?.trim() || !application.consentAt) return false;
   const submission = repositories.submissions.list().find((item) => item.applicationId === application.id && item.employerId === job.employerId);
   if (!submission || submission.status !== "submitted" || submission.consentAt !== application.consentAt) return false;
   const authorization = application.authorizedSubmission;

@@ -7,6 +7,7 @@ import type {
   Employer,
   EventAttendee,
   EventFollowUp,
+  EmployerReview,
   FeeTerms,
   Interview,
   Invoice,
@@ -20,6 +21,7 @@ import type {
   Submission,
   TrainingProgram,
   WorkforceResource,
+  FollowUpTask,
 } from "@/types/domain";
 import { assertValidId } from "@/lib/validation";
 
@@ -71,6 +73,8 @@ export interface DemoRepositories {
   rsvps: Repository<RSVP>;
   eventAttendees: Repository<EventAttendee>;
   eventFollowUps: Repository<EventFollowUp>;
+  followUpTasks: Repository<FollowUpTask>;
+  employerReviews: Repository<EmployerReview>;
 }
 
 export function createRepositories(): DemoRepositories {
@@ -82,5 +86,6 @@ export function createRepositories(): DemoRepositories {
     agreements: new InMemoryRepository(), feeTerms: new InMemoryRepository(), paymentPlans: new InMemoryRepository(),
     resources: new InMemoryRepository(), events: new InMemoryRepository(), trainingPrograms: new InMemoryRepository(),
     rsvps: new InMemoryRepository(), eventAttendees: new InMemoryRepository(), eventFollowUps: new InMemoryRepository(),
+    followUpTasks: new InMemoryRepository(), employerReviews: new InMemoryRepository(),
   };
 }

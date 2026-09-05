@@ -8,7 +8,7 @@ import { POST as resumePOST } from "@/app/api/resume-analysis/route";
 import { POST as candidatesPOST } from "@/app/api/candidates/route";
 import { POST as candidateResumePOST } from "@/app/api/candidates/[candidateId]/resume/route";
 import { GET as databaseStatusGET } from "@/app/api/database/status/route";
-import { GET as employerCandidatesGET } from "@/app/api/employer-candidates/route";
+import { GET as employerCandidatesGET, POST as employerCandidatesPOST } from "@/app/api/employer-candidates/route";
 import { readDatabaseConfig } from "@/lib/database-config";
 import { getDemoRepositories, resetDemoRepositories } from "@/lib/demo-store";
 import { DEMO_PERSONA_HEADER } from "@/lib/auth";
@@ -243,11 +243,63 @@ describe("MVP API contracts", () => {
     resetDemoRepositories();
     const repositories = getDemoRepositories();
     const application = repositories.applications.get("app-2")!;
-    repositories.applications.save({ ...application, jobId: "job-1", consentStatus: "granted", consentActor: "cand-demo", consentSource: "candidate approval", consentAt: "2026-08-25T12:00:00Z" });
+    repositories.applications.save({ ...application, jobId: "job-1", consentStatus: "granted", consentActor: "cand-demo", consentSource: "candidate approval", consentAt: "2026-08-25T12:00:00Z", consentReason: "Candidate approved the employer submission." });
     const transition = await crmPOST(demoRequest("http://localhost/api/crm-pipeline", "recruiter", { method: "POST", body: JSON.stringify({ applicationId: "app-2", nextStage: "submitted", transitionAt: "2026-08-26T12:00:00Z" }) }));
     expect(transition.status).toBe(200);
     expect(repositories.submissions.list()).toEqual(expect.arrayContaining([expect.objectContaining({ applicationId: "app-2", employerId: "emp-1", status: "submitted", consentAt: "2026-08-25T12:00:00Z" })]));
     const employerReview = await employerCandidatesGET(demoRequest("http://localhost/api/employer-candidates", "employer"));
     expect((await employerReview.json()).applications).toEqual(expect.arrayContaining([expect.objectContaining({ application: expect.objectContaining({ id: "app-2" }) })]));
+  });
+
+  it("runs the recruiter consent, submission, interview, and follow-up workflow", async () => {
+    resetDemoRepositories();
+    const repositories = getDemoRepositories();
+    repositories.applications.save({ ...repositories.applications.get("app-2")!, stage: "new", consentStatus: undefined, consentSource: undefined, consentActor: undefined, consentAt: undefined, authorizedSubmission: undefined });
+    const headers = { method: "POST", headers: { "content-type": "application/json" } };
+    expect((await crmPOST(demoRequest("http://localhost/api/crm-pipeline", "recruiter", { ...headers, body: JSON.stringify({ action: "review", applicationId: "app-2", transitionAt: "2026-09-05T13:00:00Z" }) }))).status).toBe(200);
+    expect((await crmPOST(demoRequest("http://localhost/api/crm-pipeline", "recruiter", { ...headers, body: JSON.stringify({ action: "request-consent", applicationId: "app-2" }) }))).status).toBe(200);
+    const consent = await crmPOST(demoRequest("http://localhost/api/crm-pipeline", "recruiter", { ...headers, body: JSON.stringify({ action: "record-consent", applicationId: "app-2", consentSource: "candidate approval", consentAt: "2026-09-05T14:00:00Z", reason: "Candidate approved the employer submission.", transitionAt: "2026-09-05T14:05:00Z" }) }));
+    expect(consent.status).toBe(200);
+    const submitted = await crmPOST(demoRequest("http://localhost/api/crm-pipeline", "recruiter", { ...headers, body: JSON.stringify({ applicationId: "app-2", nextStage: "submitted", transitionAt: "2026-09-05T14:10:00Z" }) }));
+    expect(submitted.status).toBe(200);
+    expect((await submitted.json()).submission).toMatchObject({ status: "submitted", consentAt: "2026-09-05T14:00:00Z" });
+    const interview = await crmPOST(demoRequest("http://localhost/api/crm-pipeline", "recruiter", { ...headers, body: JSON.stringify({ action: "schedule-interview", applicationId: "app-2", scheduledAt: "2026-09-10T15:00:00Z", format: "video" }) }));
+    expect(interview.status).toBe(201);
+    const task = await crmPOST(demoRequest("http://localhost/api/crm-pipeline", "recruiter", { ...headers, body: JSON.stringify({ action: "create-follow-up", applicationId: "app-2", contactId: "cand-demo", contactType: "candidate", dueAt: "2026-09-11T15:00:00Z", channel: "call", note: "Confirm interview availability." }) }));
+    expect(task.status).toBe(201);
+    expect((await task.json()).followUp).toMatchObject({ applicationId: "app-2", contactId: "cand-demo", status: "open" });
+  });
+
+  it("keeps admin oversight aggregate-only and rejects unknown CRM records", async () => {
+    resetDemoRepositories();
+    const admin = await crmGET(demoRequest("http://localhost/api/crm-pipeline", "admin"));
+    const adminBody = await admin.json();
+    expect(admin.status).toBe(200);
+    expect(adminBody).not.toHaveProperty("applications");
+    expect(adminBody).not.toHaveProperty("recruiter");
+    const adminWrite = await crmPOST(demoRequest("http://localhost/api/crm-pipeline", "admin", { method: "POST", body: JSON.stringify({ action: "review", applicationId: "app-1" }) }));
+    expect(adminWrite.status).toBe(403);
+    const unknownTask = await crmPOST(demoRequest("http://localhost/api/crm-pipeline", "recruiter", { method: "POST", body: JSON.stringify({ action: "create-follow-up", applicationId: "missing-application", contactId: "cand-demo", contactType: "candidate", dueAt: "2026-09-11T15:00:00Z", channel: "call", note: "Missing application." }) }));
+    expect(unknownTask.status).toBe(404);
+    expect((await unknownTask.json()).error).toBe("application not found");
+    const unknownCandidate = await crmPOST(demoRequest("http://localhost/api/crm-pipeline", "recruiter", { method: "POST", body: JSON.stringify({ action: "shortlist", candidateId: "missing-candidate", jobId: "job-1", reason: "Missing candidate." }) }));
+    expect(unknownCandidate.status).toBe(404);
+    expect((await unknownCandidate.json()).error).toBe("candidate not found");
+    const unknownJob = await crmPOST(demoRequest("http://localhost/api/crm-pipeline", "recruiter", { method: "POST", body: JSON.stringify({ action: "shortlist", candidateId: "cand-demo", jobId: "missing-job", reason: "Missing job." }) }));
+    expect(unknownJob.status).toBe(404);
+    expect((await unknownJob.json()).error).toBe("job not found");
+    const mixedAction = await crmPOST(demoRequest("http://localhost/api/crm-pipeline", "recruiter", { method: "POST", body: JSON.stringify({ action: "review", applicationId: "app-1", nextStage: "submitted" }) }));
+    expect(mixedAction.status).toBe(400);
+  });
+
+  it("records a narrow employer decision only for an authorized submission", async () => {
+    resetDemoRepositories();
+    const response = await employerCandidatesPOST(demoRequest("http://localhost/api/employer-candidates", "employer", { method: "POST", body: JSON.stringify({ action: "interested", applicationId: "app-1", reason: "Please coordinate a hiring manager conversation." }) }));
+    const body = await response.json();
+    expect(response.status).toBe(201);
+    expect(body.review).toMatchObject({ action: "interested" });
+    expect(body.application.candidate).not.toHaveProperty("email");
+    const denied = await employerCandidatesPOST(demoRequest("http://localhost/api/employer-candidates", "employer", { method: "POST", body: JSON.stringify({ action: "interested", applicationId: "app-2" }) }));
+    expect(denied.status).toBe(403);
   });
 });

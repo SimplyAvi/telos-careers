@@ -10,6 +10,7 @@ import { CandidateIntake } from "@/components/CandidateIntake";
 import { DemoRoleWorkspace } from "@/components/DemoRoleWorkspace";
 import { canEmployerAccessApplication, getAuthSession } from "@/lib/auth";
 import { EmployerReview } from "@/components/EmployerReview";
+import { RecruiterDashboard } from "@/components/RecruiterDashboard";
 import { employerApplicationView, type EmployerReviewItem } from "@/lib/employer-review";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
@@ -63,9 +64,12 @@ export async function Dashboard() {
       .filter((view): view is EmployerReviewItem => Boolean(view));
     return <main className="shell"><section className="hero"><div><p className="eyebrow">Telos Careers MVP</p><h1>Employer review, with consent at the center.</h1><p>Review only candidates explicitly submitted to your job after their authorization was recorded.</p></div><div className="heroCard"><span>Session mode</span><strong>Employer demo</strong><small>Private resume text and unrelated candidates stay hidden.</small></div></section><DemoRoleWorkspace initialRole="employer" /><EmployerReview applications={employerApplications} /></main>;
   }
-  const internalRole = session.actor.role === "recruiter";
-  const candidateVisible = session.actor.role === "candidate" || internalRole;
-  const candidateId = session.actor.role === "candidate" ? session.actor.candidateId : "cand-demo";
+  if (session.actor.role === "recruiter") {
+    return <main className="shell"><section className="hero"><div><p className="eyebrow">Telos Careers CRM</p><h1>Move good candidates forward, with trust built in.</h1><p>Review, authorize, submit, and follow up from a recruiter workspace designed around clear handoffs and auditable consent.</p></div><div className="heroCard"><span>Session mode</span><strong>Recruiter demo</strong><small>Candidate workflow records are visible to the assigned recruiter only.</small></div></section><DemoRoleWorkspace initialRole="recruiter" /><RecruiterDashboard /></main>;
+  }
+  const internalRole = false;
+  const candidateVisible = true;
+  const candidateId = session.actor.candidateId;
   const demoCandidate = candidateId ? repositories.candidates.get(candidateId) : undefined;
   if (!demoCandidate) notFound();
   const demoEmployer = repositories.employers.get("emp-1")!;
