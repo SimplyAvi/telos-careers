@@ -49,7 +49,16 @@ export function GET(request: Request) {
 export async function POST(request: Request) {
   const body = await request.json().catch(() => null);
   const parsed = crmTransitionRequestSchema.safeParse(body);
-  if (!parsed.success) return NextResponse.json({ error: "Invalid CRM action", details: parsed.error.flatten() }, { status: 400 });
+  if (!parsed.success) {
+    const validationBackend = getRepositoryBackend();
+    const validationSession = getAuthSession(request, validationBackend.repositories);
+    if (validationSession?.actor.role === "recruiter") recordActivityEvent(validationBackend.repositories, {
+      actor: { id: validationSession.actor.id, role: validationSession.actor.role }, audience: ["recruiter", "admin"], visibility: "aggregate", scope: { recruiterId: validationSession.actor.recruiterId },
+      operation: "crm-workflow", status: "failed", technicalCode: "crm_workflow_validation", retryable: true,
+      title: "Recruiter workflow needs a quick fix", message: "The workflow action is missing required information.", nextAction: "Review the action fields and try again.",
+    });
+    return NextResponse.json({ error: "Invalid CRM action", details: parsed.error.flatten() }, { status: 400 });
+  }
   const backend = getRepositoryBackend();
   const unavailable = repositoryUnavailableResponse(backend);
   if (unavailable) return unavailable;

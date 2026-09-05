@@ -43,7 +43,16 @@ export function GET(request: Request) {
 export async function POST(request: Request) {
   const body = await request.json().catch(() => null);
   const parsed = employerReviewActionSchema.safeParse(body);
-  if (!parsed.success) return NextResponse.json({ error: "Invalid employer review action", details: parsed.error.flatten() }, { status: 400 });
+  if (!parsed.success) {
+    const validationBackend = getRepositoryBackend();
+    const validationSession = getAuthSession(request, validationBackend.repositories);
+    if (validationSession?.actor.role === "employer") recordActivityEvent(validationBackend.repositories, {
+      actor: { id: validationSession.actor.id, role: validationSession.actor.role }, audience: ["employer", "admin"], visibility: "workspace", scope: { employerId: validationSession.actor.employerId },
+      operation: "employer-review", status: "failed", technicalCode: "employer_review_validation", retryable: true,
+      title: "Employer review needs a quick fix", message: "The review action is missing required information.", nextAction: "Review the action fields and try again.",
+    });
+    return NextResponse.json({ error: "Invalid employer review action", details: parsed.error.flatten() }, { status: 400 });
+  }
   const backend = getRepositoryBackend();
   const unavailable = repositoryUnavailableResponse(backend);
   if (unavailable) return unavailable;

@@ -28,6 +28,16 @@ export async function POST(request: Request) {
   const parsed = requestSchema.safeParse(payload);
 
   if (!parsed.success) {
+    const validationBackend = getRepositoryBackend();
+    const validationSession = getAuthSession(request, validationBackend.repositories);
+    if (validationSession && ["candidate", "recruiter", "admin"].includes(validationSession.actor.role)) {
+      const scope = validationSession.actor.role === "candidate" && validationSession.actor.candidateId ? { candidateId: validationSession.actor.candidateId } : undefined;
+      recordActivityEvent(validationBackend.repositories, {
+        actor: { id: validationSession.actor.id, role: validationSession.actor.role }, audience: [validationSession.actor.role, "admin"], visibility: scope ? "workspace" : "aggregate", scope,
+        operation: "job-matching", status: "failed", technicalCode: "job_matching_validation", retryable: true,
+        title: "Job matching needs a quick fix", message: "Some profile details are missing or invalid.", nextAction: "Review the profile fields and try again.",
+      });
+    }
     return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
   }
 
