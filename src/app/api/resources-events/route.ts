@@ -95,7 +95,11 @@ export async function GET(request: Request) {
     followUps: session!.actor.role === "candidate"
       ? repositories.eventFollowUps.list().filter((followUp) => followUp.contactType === "candidate" && followUp.contactId === session!.actor.candidateId)
       : ["recruiter", "admin"].includes(session!.actor.role) ? repositories.eventFollowUps.list() : [],
-    providerReadiness: { maps: geocode.metadata, resources: resources.metadata, training: training.metadata },
+    providerReadiness: {
+      maps: geocode.metadata,
+      ...(includeResources ? { resources: resources.metadata } : {}),
+      ...(includeTraining ? { training: training.metadata } : {}),
+    },
     fallbackReasons,
     retrievedAt: new Date().toISOString(),
     source: dataMode === "live" ? "Live provider sources" : "One or more provider sources are demo data/fallback",

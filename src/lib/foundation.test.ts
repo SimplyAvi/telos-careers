@@ -126,7 +126,7 @@ describe("integration fallback", () => {
     expect(status.configured).toBe(true);
     expect(status.configurationStatus).toBe("configured");
     expect(status.dataMode).toBe("demo");
-    expect(statuses[3]?.source).toBe("Maps provider");
+    expect(statuses[3]?.source).toBe("Configured maps provider");
     expect(statuses[3]?.source).not.toContain("secret");
   });
 

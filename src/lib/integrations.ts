@@ -77,6 +77,10 @@ function endpoint(value: string | undefined, redactQuery: boolean): string | und
 
 const safeEndpoint = (value: string | undefined) => endpoint(value, true);
 const requestEndpoint = (value: string | undefined) => endpoint(value, false);
+const safeProviderLabel = (value: string | undefined, fallback: string) => {
+  const candidate = configured(value);
+  return candidate && !/[?&=]/.test(candidate) && !candidate.includes("://") ? candidate : fallback;
+};
 
 function responseMetadata(status: IntegrationStatus, dataMode: ProviderDataMode, fallbackReason?: string): ProviderResponseMetadata {
   return {
@@ -342,7 +346,7 @@ export function getIntegrationStatuses(env: ProviderEnvironment = process.env): 
       fallbackReason: "CareerOneStop credentials or live endpoint are missing.",
     }),
     externalStatus({
-      name: "Maps", source: mapsProvider ? "Maps provider" : "OpenStreetMap-compatible boundary", configured: Boolean(mapsProvider || mapsKey || mapsEndpoint), endpointConfigured: Boolean(mapsEndpoint),
+      name: "Maps", source: mapsProvider ? safeProviderLabel(mapsProvider, "Configured maps provider") : "OpenStreetMap-compatible boundary", configured: Boolean(mapsProvider || mapsKey || mapsEndpoint), endpointConfigured: Boolean(mapsEndpoint),
       credentialStatus: mapsKey ? "ready" : "not-required", readiness: mapsEndpoint && mapsProvider ? "ready" : mapsProvider || mapsKey ? "missing" : "disabled",
       capabilities: ["geocoding", "radius search"], readyMessage: "Map provider endpoint is ready for live geocoding.",
       missingMessage: mapsProvider || mapsKey ? "Map configuration is present, but MAPS_PROVIDER and MAPS_API_URL are both required; demo geocoding is active." : "No paid map provider is required; bounded demo geocoding is active.",
