@@ -42,7 +42,7 @@ export function getRepositoryBackend(): RepositoryBackend {
 export function repositoryUnavailableResponse(backend: RepositoryBackend): NextResponse | undefined {
   if (backend.kind === "demo") return undefined;
   return NextResponse.json({
-    error: "Configured database repository adapter is not implemented",
+    error: backend.config.mode === "production-missing" ? "Production database is not configured" : "Configured database repository adapter is not implemented",
     dataMode: backend.config.mode,
     persistence: backend.persistence,
   }, { status: 503 });

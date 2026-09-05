@@ -19,6 +19,7 @@ Telos Careers is a career-navigation, resume-intelligence, local workforce-resou
 - Phase 8 workforce resource search with ZIP/location, radius, category, resource type, keyword, and provider filters; distinct training-program results; and an accessible map-like results view.
 - Database configuration, migration discovery/checksum validation, safe dry-run status diagnostics, and an explicit Postgres repository seam.
 - Behavior tests for matching, resume analysis, workflows, and integration fallbacks.
+- Production readiness, safe public health, protected detailed readiness, environment validation, CI gates, and deployment runbooks are documented in [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) and [`docs/OPERATIONS.md`](docs/OPERATIONS.md).
 
 ### Candidate and resume intake
 
@@ -96,6 +97,8 @@ npm run check
 
 This runs typecheck, lint, tests, and production build.
 GitHub Actions runs the same check on pull requests and pushes to `main`.
+
+`GET /api/health` is a public, non-secret liveness probe. Recruiter/admin-only `GET /api/readiness` reports aggregate production readiness and never returns credentials or private workflow data. Demo mode is the safe local default; see the deployment guide before configuring production variables.
 
 ## Integration roadmap
 

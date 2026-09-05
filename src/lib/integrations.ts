@@ -27,6 +27,15 @@ export interface PaymentProvider {
 export interface SchedulingProvider { listAvailability(applicationId: string): Promise<{ applicationId: string; slots: AvailabilitySlot[]; provenance: ProviderProvenance }>; }
 
 export interface IntegrationEnvironment {
+  APP_BASE_URL?: string;
+  AUTH_PROVIDER?: string;
+  SESSION_SECRET?: string;
+  AUTH_SESSION_SECRET?: string;
+  TELOS_RUNTIME_MODE?: string;
+  TELOS_ENABLE_LIVE_PROVIDERS?: string;
+  TELOS_ENABLE_PAYMENTS?: string;
+  TELOS_ENABLE_SCHEDULING?: string;
+  TELOS_ENABLE_DOCUMENTS?: string;
   BLS_API_KEY?: string;
   BLS_API_URL?: string;
   BLS_SERIES_ID?: string;
@@ -42,7 +51,10 @@ export interface IntegrationEnvironment {
   MAPS_API_URL?: string;
   PROVIDER_TIMEOUT_MS?: string;
   PAYMENTS_PROVIDER?: string;
+  STRIPE_SECRET_KEY?: string;
   SCHEDULING_PROVIDER?: string;
+  SCHEDULING_API_URL?: string;
+  SCHEDULING_API_KEY?: string;
 }
 
 type ProviderEnvironment = Readonly<Record<string, string | undefined>>;
