@@ -1,34 +1,7 @@
 import { NextResponse } from "next/server";
 import { authErrorResponse, canEmployerAccessApplication, getAuthSession } from "@/lib/auth";
 import { getRepositoryBackend, repositoryUnavailableResponse } from "@/lib/repository-factory";
-
-function employerApplicationView(applicationId: string, repositories: ReturnType<typeof getRepositoryBackend>["repositories"]) {
-  const application = repositories.applications.get(applicationId);
-  if (!application) return undefined;
-  const candidate = repositories.candidates.get(application.candidateId);
-  const job = repositories.jobs.get(application.jobId);
-  const submission = repositories.submissions.list().find((item) => item.applicationId === application.id);
-  if (!candidate || !job || !submission) return undefined;
-
-  return {
-    application: {
-      id: application.id,
-      stage: application.stage,
-      appliedAt: application.appliedAt,
-      consentStatus: application.consentStatus,
-      submittedAt: submission.submittedAt,
-    },
-    candidate: {
-      id: candidate.id,
-      name: candidate.name,
-      location: candidate.location,
-      targetTitle: candidate.targetTitle,
-      targetRoles: candidate.targetRoles,
-      skills: candidate.skills,
-    },
-    job: { id: job.id, title: job.title, workMode: job.workMode, salaryMin: job.salaryMin, salaryMax: job.salaryMax },
-  };
-}
+import { employerApplicationView } from "@/lib/employer-review";
 
 export function GET(request: Request) {
   const backend = getRepositoryBackend();

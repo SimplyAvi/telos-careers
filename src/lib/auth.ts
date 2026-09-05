@@ -1,6 +1,6 @@
 import type { Application, AuthSession, AuthRole, CandidateProfile } from "@/types/domain";
 import type { DemoRepositories } from "@/lib/repositories";
-import { DEMO_PERSONA_HEADER } from "@/lib/auth-shared";
+import { DEMO_PERSONA_COOKIE, DEMO_PERSONA_HEADER } from "@/lib/auth-shared";
 
 export { DEMO_PERSONA_HEADER } from "@/lib/auth-shared";
 
@@ -87,7 +87,14 @@ function demoSessionForPersona(persona: string, repositories: DemoRepositories):
  */
 export const demoAuthProvider: AuthProvider = {
   getSession(request, repositories) {
-    const requestedPersona = request.headers.get(DEMO_PERSONA_HEADER)?.trim() || "candidate";
+    const cookiePersona = request.headers.get("cookie")?.match(new RegExp(`(?:^|;\\s*)${DEMO_PERSONA_COOKIE}=([^;]*)`))?.[1];
+    let decodedCookiePersona = "";
+    try {
+      decodedCookiePersona = cookiePersona ? decodeURIComponent(cookiePersona).trim() : "";
+    } catch {
+      decodedCookiePersona = "";
+    }
+    const requestedPersona = request.headers.get(DEMO_PERSONA_HEADER)?.trim() || decodedCookiePersona || "candidate";
     return demoSessionForPersona(requestedPersona, repositories);
   },
 };

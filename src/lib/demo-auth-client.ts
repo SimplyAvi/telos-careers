@@ -1,4 +1,4 @@
-import { DEMO_PERSONA_HEADER, DEMO_PERSONA_STORAGE_KEY } from "@/lib/auth-shared";
+import { DEMO_PERSONA_COOKIE, DEMO_PERSONA_HEADER, DEMO_PERSONA_STORAGE_KEY } from "@/lib/auth-shared";
 
 export function getDemoPersona(): string {
   if (typeof window === "undefined") return "candidate";
@@ -8,6 +8,7 @@ export function getDemoPersona(): string {
 export function setDemoPersona(persona: string): void {
   if (typeof window !== "undefined") {
     window.localStorage.setItem(DEMO_PERSONA_STORAGE_KEY, persona);
+    document.cookie = `${DEMO_PERSONA_COOKIE}=${encodeURIComponent(persona)}; Path=/; SameSite=Lax`;
     window.dispatchEvent(new Event("telos-demo-persona-change"));
   }
 }

@@ -32,7 +32,9 @@ export async function GET(request: Request) {
     events: eventSearch.events,
     eventSearch,
     rsvps: visibleRsvps,
-    followUps: repositories.eventFollowUps.list(),
+    followUps: session!.actor.role === "candidate"
+      ? repositories.eventFollowUps.list().filter((followUp) => followUp.contactType === "candidate" && followUp.contactId === session!.actor.candidateId)
+      : ["recruiter", "admin"].includes(session!.actor.role) ? repositories.eventFollowUps.list() : [],
     source: "demo data; verify public provider terms before importing live records",
   });
 }

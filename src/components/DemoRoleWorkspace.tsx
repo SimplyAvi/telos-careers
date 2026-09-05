@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import type { AuthRole } from "@/types/domain";
 import { getDemoPersona, setDemoPersona } from "@/lib/demo-auth-client";
 
@@ -42,8 +43,9 @@ function roleFromPersona(persona: string): DemoRole {
   return "candidate";
 }
 
-export function DemoRoleWorkspace({ authorizedSubmissionCount, activeApplications }: { authorizedSubmissionCount: number; activeApplications: number }) {
-  const [role, setRole] = useState<DemoRole>("candidate");
+export function DemoRoleWorkspace({ initialRole }: { initialRole: DemoRole }) {
+  const [role, setRole] = useState<DemoRole>(initialRole);
+  const router = useRouter();
   const selected = roles.find((item) => item.role === role)!;
 
   useEffect(() => setRole(roleFromPersona(getDemoPersona())), []);
@@ -51,6 +53,7 @@ export function DemoRoleWorkspace({ authorizedSubmissionCount, activeApplication
   const selectRole = (nextRole: DemoRole) => {
     setRole(nextRole);
     setDemoPersona(nextRole);
+    router.refresh();
   };
 
   return (
@@ -70,7 +73,7 @@ export function DemoRoleWorkspace({ authorizedSubmissionCount, activeApplication
         <div className="rolePanelHeading"><div className="roleInitials large">{selected.initials}</div><div><span className="stepLabel">Active demo persona</span><h3>{selected.label}</h3><p>{selected.description}</p></div></div>
         <div className="rolePanelGrid">
           <div><span className="panelKicker">Allowed in this view</span><ul>{selected.access.map((item) => <li key={item}>{item}</li>)}</ul></div>
-          <div className="roleSnapshot"><span className="panelKicker">Live demo snapshot</span>{role === "candidate" ? <><strong>2 target roles</strong><small>Profile ownership stays with the candidate persona.</small></> : null}{role === "recruiter" || role === "admin" ? <><strong>{activeApplications} active applications</strong><small>CRM actions still require consent-aware transitions.</small></> : null}{role === "employer" ? <><strong>{authorizedSubmissionCount} authorized profile</strong><small>Only consented submissions for this employer appear in the employer API.</small></> : null}</div>
+          <div className="roleSnapshot"><span className="panelKicker">Live demo snapshot</span><strong>Boundary active</strong><small>{role === "candidate" ? "Candidate-owned profile controls are available." : role === "employer" ? "Consent-filtered submissions are available." : "Internal workflow controls are available."}</small></div>
         </div>
       </div>
     </section>

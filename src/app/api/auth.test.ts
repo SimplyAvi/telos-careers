@@ -2,6 +2,7 @@ import { describe, expect, it, beforeEach, afterEach, vi } from "vitest";
 import { GET as employerCandidatesGET } from "@/app/api/employer-candidates/route";
 import { GET as crmGET } from "@/app/api/crm-pipeline/route";
 import { GET as databaseStatusGET } from "@/app/api/database/status/route";
+import { GET as resourcesEventsGET } from "@/app/api/resources-events/route";
 import { POST as candidateResumePOST } from "@/app/api/candidates/[candidateId]/resume/route";
 import { DEMO_PERSONA_HEADER } from "@/lib/auth";
 
@@ -47,5 +48,14 @@ describe("protected API paths", () => {
     const denied = await databaseStatusGET(request("http://localhost/api/database/status", "candidate"));
     expect(denied.status).toBe(403);
     expect((await denied.json()).code).toBe("role_required");
+  });
+
+  it("limits candidate event follow-ups to candidate-owned records", async () => {
+    const response = await resourcesEventsGET(request("http://localhost/api/resources-events", "candidate"));
+    const body = await response.json();
+    expect(response.status).toBe(200);
+    expect(body.followUps).toHaveLength(1);
+    expect(body.followUps[0].contactId).toBe("cand-demo");
+    expect(body.followUps[0].contactType).toBe("candidate");
   });
 });
