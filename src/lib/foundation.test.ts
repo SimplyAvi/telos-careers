@@ -4,7 +4,7 @@ import { demoApplications, demoPlacement } from "@/data/workflows";
 import { createDemoGeocodingProvider, createDemoLaborMarketProvider, createDemoWorkforceResourceProvider, getIntegrationStatuses } from "@/lib/integrations";
 import { analyzeResume } from "@/lib/resume-intelligence";
 import { isValidDateTime } from "@/lib/validation";
-import { advanceApplication, createFollowUps, rsvpToEvent } from "@/lib/workflows";
+import { advanceApplication, createFollowUps, recordCandidateConsent, rsvpToEvent } from "@/lib/workflows";
 import type { Application, Resume } from "@/types/domain";
 
 describe("resume intelligence", () => {
@@ -68,6 +68,7 @@ describe("CRM and event workflows", () => {
     expect(application?.consentSource).toBe("signed representation agreement");
     expect(application?.consentActor).toBe("cand-demo");
     expect(application?.consentAt).toBe("2026-08-20T14:30:00Z");
+    expect(application?.consentReason).toBe("Candidate approved Northside Health Group submission");
     expect(demoPlacement.startDate >= application!.appliedAt).toBe(true);
     expect(demoPlacement.startDate >= application!.consentAt!.slice(0, 10)).toBe(true);
   });
@@ -87,6 +88,14 @@ describe("CRM and event workflows", () => {
     expect(advanceApplication({ ...grantedConsent, consentActor: "c1" }, "submitted", undefined, "2026-09-04T13:00:00Z").stage).toBe("submitted");
     expect(() => advanceApplication(application, "submitted", { reason: "prior written approval", actor: "recruiter-1", timestamp: "2026-09-04T12:00:00Z", consentSource: "signed representation agreement" }, "2026-09-04T13:00:00Z")).toThrow("auditable");
     expect(advanceApplication(application, "submitted", { reason: "prior written approval", actor: "c1", timestamp: "2026-09-04T12:00:00Z", consentSource: "signed representation agreement" }, "2026-09-04T13:00:00Z").authorizedSubmission?.actor).toBe("c1");
+  });
+
+  it("persists the normalized reason with candidate consent evidence", () => {
+    const application: Application = { id: "a2", candidateId: "c2", jobId: "j2", stage: "consent", appliedAt: "2026-09-04", ownerId: "r1", notes: [] };
+    const recorded = recordCandidateConsent(application, " signed agreement ", "2026-09-04T12:00:00Z", "  Candidate approved this employer submission.  ", "2026-09-04T13:00:00Z");
+    expect(recorded.consentReason).toBe("Candidate approved this employer submission.");
+    expect(recorded.consentSource).toBe("signed agreement");
+    expect(recorded.consentActor).toBe("c2");
   });
 
   it("creates an RSVP and follow-up work item", () => {

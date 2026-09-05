@@ -47,9 +47,9 @@ export function requestCandidateConsent(application: Application): Application {
 
 export function recordCandidateConsent(application: Application, consentSource: string, consentAt: string, reason: string, transitionAt = new Date().toISOString()): Application {
   if (application.stage !== "consent") throw new Error("Candidate consent can be recorded only after a consent request");
-  const updated = { ...application, consentStatus: "granted" as const, consentSource: consentSource.trim(), consentActor: application.candidateId, consentAt };
-  assertValidConsentEvidence(updated, transitionAt);
   if (!reason.trim()) throw new Error("Consent reason is required");
+  const updated = { ...application, consentStatus: "granted" as const, consentSource: consentSource.trim(), consentActor: application.candidateId, consentAt, consentReason: reason.trim() };
+  assertValidConsentEvidence(updated, transitionAt);
   return updated;
 }
 
