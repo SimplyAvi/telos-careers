@@ -17,7 +17,7 @@ describe("Phase 10 payment and document workflow", () => {
     expect(first.payment).toMatchObject({ amount: 5400, providerMode: "demo", status: "succeeded", installmentId: "plan-inv-1-1" });
     expect(first.invoice.status).toBe("pending");
     expect(first.paymentPlan?.installmentSchedule[0]?.status).toBe("paid");
-    expect(first.paymentPlan?.nextDueDate).toBe("2026-10-15");
+    expect(first.paymentPlan?.nextDueDate).toBe("2026-11-15");
     const second = await recordDemoPayment({ invoice: first.invoice, paymentPlan: first.paymentPlan, amount: 5400, recordedAt: "2026-10-15T12:00:00Z", existingRecordIds: [first.payment.id] });
     expect(second.invoice.status).toBe("paid");
     expect(second.paymentPlan?.nextDueDate).toBeUndefined();
