@@ -55,6 +55,17 @@ describe("Phase 9 provider registry", () => {
     expect(result.metadata.fallbackReason).toContain("rejected");
   });
 
+  it("rejects non-positive BLS wages", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      status: "REQUEST_SUCCEEDED",
+      Results: { series: [{ seriesID: "OEUM001234567890", data: [{ value: "-1" }] }] },
+    }), { status: 200 }));
+    const registry = createProviderRegistry({ BLS_API_URL: "https://api.bls.gov/publicAPI/v2/timeseries/data/", BLS_SERIES_ID: "OEUM001234567890", BLS_SERIES_OCCUPATION: "IT Support Specialist", BLS_SERIES_LOCATION: "Chicago, IL" }, fetchMock);
+    const result = await invokeProvider(registry.bls, (provider) => provider.getOccupationSnapshot("IT Support Specialist", "Chicago, IL"));
+    expect(result.value.provenance.dataMode).toBe("demo");
+    expect(result.metadata.fallbackReason).toContain("invalid timeseries");
+  });
+
   it("does not label an unmapped BLS request as live", async () => {
     const fetchMock = vi.fn();
     const registry = createProviderRegistry({ BLS_API_URL: "https://api.bls.gov/publicAPI/v2/timeseries/data/", BLS_SERIES_ID: "OEUM001234567890", BLS_SERIES_OCCUPATION: "IT Support Specialist", BLS_SERIES_LOCATION: "Chicago, IL" }, fetchMock);
@@ -82,6 +93,18 @@ describe("Phase 9 provider registry", () => {
     expect(result.value).toMatchObject({ provenance: { dataMode: "demo" } });
     expect(result.metadata.fallbackReason).toContain("incomplete response");
     expect(result.metadata.fallbackReason).not.toContain("runtime-value");
+  });
+
+  it("normalizes null O*NET and out-of-range map payloads as invalid responses", async () => {
+    const onetFetch = vi.fn().mockResolvedValue(new Response("null", { status: 200 }));
+    const onetRegistry = createProviderRegistry({ ONET_API_KEY: "runtime-value", ONET_API_URL: "https://onet.example.test/skills" }, onetFetch);
+    const onetResult = await invokeProvider(onetRegistry.onet, (provider) => provider.getOccupationSkills("IT Support Specialist"));
+    expect(onetResult.metadata.fallbackReason).toContain("incomplete response");
+
+    const mapsFetch = vi.fn().mockResolvedValue(new Response(JSON.stringify({ latitude: 999, longitude: 0 }), { status: 200 }));
+    const mapsRegistry = createProviderRegistry({ MAPS_PROVIDER: "Mapbox", MAPS_API_URL: "https://maps.example.test/geocode" }, mapsFetch);
+    const mapsResult = await invokeProvider(mapsRegistry.maps, (provider) => provider.geocode("Chicago, IL"));
+    expect(mapsResult.metadata.fallbackReason).toContain("incomplete response");
   });
 
   it("rejects malformed CareerOneStop records before radius filtering", async () => {

@@ -181,14 +181,15 @@ export function createLiveBLSProvider(endpoint: string, apiKey: string | undefin
     const returnedSeriesId = series && typeof series === "object" && !Array.isArray(series) ? (series as { seriesID?: unknown }).seriesID : undefined;
     const value = data && typeof data === "object" && !Array.isArray(data) ? (data as { value?: unknown }).value : undefined;
     const wageMedian = typeof value === "string" ? Number(value) : NaN;
-    if (returnedSeriesId !== selection.seriesId || !Number.isFinite(wageMedian)) throw new ProviderRequestError("invalid-response", "BLS returned an incomplete or mismatched timeseries response; demo fallback is active.");
+    if (returnedSeriesId !== selection.seriesId || !Number.isFinite(wageMedian) || wageMedian <= 0) throw new ProviderRequestError("invalid-response", "BLS returned an incomplete or invalid timeseries response; demo fallback is active.");
     return { source: "BLS OEWS", wageMedian, outlook: "Not provided by BLS timeseries", seriesId: selection.seriesId, provenance: { provider: "BLS OEWS", dataMode: "live", retrievedAt: nowUtc(), sourceContext: `BLS series ${selection.seriesId} for ${occupation} in ${location}` } };
   } };
 }
 
 const resourceTypes = new Set(["american-job-center", "wioa-training", "apprenticeship", "community-college", "nonprofit", "recruiter", "event"]);
 const isRecord = (value: unknown): value is Record<string, unknown> => Boolean(value) && typeof value === "object" && !Array.isArray(value);
-const hasCoordinates = (value: Record<string, unknown>) => typeof value.latitude === "number" && Number.isFinite(value.latitude) && typeof value.longitude === "number" && Number.isFinite(value.longitude);
+const hasCoordinates = (value: Record<string, unknown>) => typeof value.latitude === "number" && Number.isFinite(value.latitude) && value.latitude >= -90 && value.latitude <= 90
+  && typeof value.longitude === "number" && Number.isFinite(value.longitude) && value.longitude >= -180 && value.longitude <= 180;
 const validResource = (value: unknown): value is WorkforceResource => isRecord(value)
   && typeof value.id === "string" && typeof value.name === "string" && typeof value.type === "string" && resourceTypes.has(value.type)
   && typeof value.location === "string" && hasCoordinates(value) && Array.isArray(value.tags) && value.tags.every((tag) => typeof tag === "string") && typeof value.url === "string";
@@ -203,7 +204,8 @@ export function createLiveONETProvider(endpoint: string, apiKey: string, fetchIm
   return { async getOccupationSkills(occupation) {
     const url = new URL(endpoint);
     url.searchParams.set("occupation", occupation);
-    const body = await fetchProviderJson(url.toString(), { headers: apiHeaders(apiKey) }, fetchImplementation, timeoutMs) as Record<string, unknown>;
+    const body = await fetchProviderJson(url.toString(), { headers: apiHeaders(apiKey) }, fetchImplementation, timeoutMs);
+    if (!isRecord(body)) throw new ProviderRequestError("invalid-response", "O*NET returned an incomplete response; demo fallback is active.");
     const skills = Array.isArray(body.skills) && body.skills.every((skill) => typeof skill === "string") ? body.skills : null;
     if (!skills) throw new ProviderRequestError("invalid-response", "O*NET returned an incomplete response; demo fallback is active.");
     return { occupation: typeof body.occupation === "string" ? body.occupation : occupation, skills, provenance: { provider: "O*NET Web Services", dataMode: "live", retrievedAt: nowUtc(), sourceContext: `Occupation skills for ${occupation}` } };
@@ -240,10 +242,11 @@ export function createLiveMapsProvider(provider: string, endpoint: string, apiKe
   return { async geocode(location) {
     const url = new URL(endpoint);
     url.searchParams.set("q", location);
-    const body = await fetchProviderJson(url.toString(), { headers: apiHeaders(apiKey) }, fetchImplementation, timeoutMs) as Record<string, unknown>;
+    const body = await fetchProviderJson(url.toString(), { headers: apiHeaders(apiKey) }, fetchImplementation, timeoutMs);
+    if (!isRecord(body)) throw new ProviderRequestError("invalid-response", "Map provider returned an incomplete response; demo fallback is active.");
     const latitude = typeof body.latitude === "number" ? body.latitude : NaN;
     const longitude = typeof body.longitude === "number" ? body.longitude : NaN;
-    if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) throw new ProviderRequestError("invalid-response", "Map provider returned an incomplete response; demo fallback is active.");
+    if (!hasCoordinates({ latitude, longitude })) throw new ProviderRequestError("invalid-response", "Map provider returned an incomplete response; demo fallback is active.");
     return { latitude, longitude, provenance: { provider, dataMode: "live", retrievedAt: nowUtc(), sourceContext: `Geocoded location ${location}` } };
   } };
 }
