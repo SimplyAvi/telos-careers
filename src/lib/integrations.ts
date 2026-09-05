@@ -274,6 +274,7 @@ function externalStatus({
   readyMessage,
   missingMessage,
   fallbackReason,
+  liveCapable = true,
 }: {
   name: string;
   source: string;
@@ -285,6 +286,7 @@ function externalStatus({
   readyMessage: string;
   missingMessage: string;
   fallbackReason: string;
+  liveCapable?: boolean;
 }): IntegrationStatus {
   return {
     name,
@@ -293,7 +295,7 @@ function externalStatus({
     credentialStatus,
     readiness,
     endpointConfigured,
-    liveCapable: true,
+    liveCapable,
     dataMode: readiness === "ready" ? "live" : "demo",
     source,
     capabilities,
@@ -352,6 +354,7 @@ export function getIntegrationStatuses(env: ProviderEnvironment = process.env): 
       readyMessage: "Payment provider configuration is recorded but no payment client is enabled in this phase.",
       missingMessage: paymentsProvider ? "Payment provider is configured, but the live client remains disabled; demo records are active." : "Invoices and payment plans remain demo records until a processor is approved.",
       fallbackReason: "Payment live client is not enabled in this phase.",
+      liveCapable: false,
     }),
     externalStatus({
       name: "Scheduling", source: schedulingProvider ? "Scheduling provider" : "Provider-neutral scheduling boundary", configured: Boolean(schedulingProvider), endpointConfigured: false,
@@ -359,6 +362,7 @@ export function getIntegrationStatuses(env: ProviderEnvironment = process.env): 
       readyMessage: "Scheduling provider configuration is recorded but no scheduling client is enabled in this phase.",
       missingMessage: schedulingProvider ? "Scheduling provider is configured, but the live client remains disabled; demo records are active." : "Interview records remain demo data until a scheduling provider is approved.",
       fallbackReason: "Scheduling live client is not enabled in this phase.",
+      liveCapable: false,
     }),
   ];
 }

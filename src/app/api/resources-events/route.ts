@@ -51,7 +51,8 @@ export async function GET(request: Request) {
   if (!parsedQuery.success) return NextResponse.json({ error: "Invalid resource search filters", details: parsedQuery.error }, { status: 400 });
   const { location, radiusMiles, category, keyword, provider, tag } = parsedQuery.data;
   const includeEvents = category !== "resources" && category !== "training" && (!parsedQuery.data.type.length || parsedQuery.data.type.includes("event"));
-  const includeResources = category !== "events" && category !== "training" && (!parsedQuery.data.type.length || parsedQuery.data.type.some((type) => type !== "event"));
+  const resourceTypes = ["american-job-center", "nonprofit", "recruiter"];
+  const includeResources = category !== "events" && category !== "training" && (!parsedQuery.data.type.length || parsedQuery.data.type.some((type) => resourceTypes.includes(type)));
   const includeTraining = category !== "events" && category !== "resources" && (!parsedQuery.data.type.length || parsedQuery.data.type.some((type) => ["wioa-training", "apprenticeship", "community-college"].includes(type)));
   const registry = createProviderRegistry();
   const filters = { keyword, provider, tag };

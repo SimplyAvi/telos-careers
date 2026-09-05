@@ -22,6 +22,8 @@ describe("Phase 9 provider registry", () => {
     });
     expect(statuses.find((status) => status.name === "Maps")?.dataMode).toBe("demo");
     expect(statuses.find((status) => status.name === "Maps")?.readiness).toBe("missing");
+    expect(statuses.find((status) => status.name === "Payments")?.liveCapable).toBe(false);
+    expect(statuses.find((status) => status.name === "Scheduling")?.liveCapable).toBe(false);
   });
 
   it("uses a mocked live client without putting credentials in the request URL", async () => {
