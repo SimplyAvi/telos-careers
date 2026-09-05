@@ -13,7 +13,7 @@ Telos Careers is a career-navigation, resume-intelligence, local workforce-resou
 - Recruiting CRM pipeline, consent, placement, invoice, and payment-status models.
 - Typed provider boundaries with safe demo fallbacks and provenance metadata.
 - Integration catalog with license cautions.
-- API routes for matches, resume analysis, resources/events, CRM pipeline, market intelligence, integration status, and database status.
+- API routes for matches, candidate intake and resumes, resume analysis, resources/events, CRM pipeline, employer review, market intelligence, integration status, and database status.
 - Database configuration, migration discovery/checksum validation, safe dry-run status diagnostics, and an explicit Postgres repository seam.
 - Behavior tests for matching, resume analysis, workflows, and integration fallbacks.
 

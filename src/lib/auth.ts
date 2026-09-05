@@ -88,7 +88,7 @@ function demoSessionForPersona(persona: string, repositories: DemoRepositories):
 export const demoAuthProvider: AuthProvider = {
   getSession(request, repositories) {
     const cookiePersona = request.headers.get("cookie")?.match(new RegExp(`(?:^|;\\s*)${DEMO_PERSONA_COOKIE}=([^;]*)`))?.[1];
-    let decodedCookiePersona = "";
+    let decodedCookiePersona: string;
     try {
       decodedCookiePersona = cookiePersona ? decodeURIComponent(cookiePersona).trim() : "";
     } catch {
