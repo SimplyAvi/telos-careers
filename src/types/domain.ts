@@ -48,6 +48,7 @@ export type ActivityOperation =
   | "candidate-intake"
   | "crm-workflow"
   | "employer-review"
+  | "application-pipeline"
   | "system";
 
 export interface ActivityScope {
@@ -167,6 +168,93 @@ export interface Agency { id: string; name: string; recruiters: string[]; placem
 export interface JobOrder { id: string; employerId: string; title: string; openings: number; status: RecordStatus; feeTermsId?: string; requiredSkills?: string[]; salaryMin?: number; salaryMax?: number; workMode?: WorkMode; }
 export interface Application { id: string; candidateId: string; jobId: string; stage: PipelineStage; appliedAt: string; ownerId: string; notes: string[]; consentStatus?: "requested" | "granted" | "declined" | "expired"; consentSource?: string; consentActor?: string; consentAt?: string; consentReason?: string; authorizedSubmission?: AuthorizedSubmission; }
 export interface Submission { id: string; applicationId: string; employerId: string; consentAt?: string; submittedAt?: string; status: "pending-consent" | "submitted" | "rejected"; reason?: string; }
+export type ApplicationPacketStatus = "draft" | "ready_for_review" | "approved_by_candidate" | "submitted" | "failed" | "cancelled";
+export type ApplicationDestinationCapability = "demo" | "supported_api" | "assisted_form_fill" | "unsupported" | "needs_user_login";
+export type ApplicationSubmissionStatus = "not_started" | "ready_to_submit" | "submitted" | "failed" | "cancelled";
+export type ApplicationApprovalSource = "candidate_review" | "selected_batch_review" | "recruiter_request";
+
+export interface ApplicationDestination {
+  id: string;
+  label: string;
+  kind: "internal_job_board" | "external_job_board_api" | "company_site";
+  provider: string;
+  capability: ApplicationDestinationCapability;
+  dataMode: ProviderDataMode;
+  ready: boolean;
+  requiresUserLogin: boolean;
+  supportsSubmission: boolean;
+  message: string;
+  nextAction: string;
+}
+
+export interface CoverLetterVersion {
+  id: string;
+  applicationId: string;
+  version: number;
+  label: string;
+  content: string;
+  source: "deterministic_demo" | "live_provider" | "candidate_edited";
+  evidence: string[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ApplicationPacket {
+  id: string;
+  applicationId: string;
+  candidateId: string;
+  jobId: string;
+  employerId?: string;
+  packetVersion: number;
+  status: ApplicationPacketStatus;
+  destination: ApplicationDestination;
+  candidateSummary: { name: string; email?: string; location: string; targetRoles: string[] };
+  resumeEvidenceSummary: string[];
+  reviewedSkills: string[];
+  workPreferences: WorkMode[];
+  availability?: string;
+  salaryExpectation?: number;
+  matchRationale: string[];
+  attachments: Array<{ kind: "resume" | "portfolio" | "other"; fileName: string; source: "profile" | "candidate" | "demo"; included: boolean }>;
+  coverLetterVersionId?: string;
+  submissionStatus: ApplicationSubmissionStatus;
+  failureReason?: string;
+  retryable: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ApplicationAuditRecord {
+  id: string;
+  applicationId: string;
+  candidateId: string;
+  jobId: string;
+  employerId?: string;
+  destinationId: string;
+  packetVersion: number;
+  coverLetterVersion?: string;
+  actorId: string;
+  actorRole: AuthRole;
+  timestamp: string;
+  action: "prepared" | "cover_letter_saved" | "approval_requested" | "approved" | "batch_approved" | "submission_attempted" | "submitted" | "failed" | "cancelled";
+  approvalSource?: ApplicationApprovalSource;
+  submissionStatus: ApplicationSubmissionStatus;
+  failureReason?: string;
+  retryable: boolean;
+}
+
+export interface AssistedFormField {
+  field: string;
+  value: string;
+  source: "candidate_profile" | "resume_evidence" | "job_context" | "candidate_input" | "not_available";
+  required: boolean;
+}
+
+export interface AssistedFormFillGuide {
+  destination: ApplicationDestination;
+  fields: AssistedFormField[];
+  checklist: string[];
+}
 export interface Interview { id: string; applicationId: string; eventId?: string; scheduledAt: string; format: "phone" | "video" | "onsite"; status: "scheduled" | "completed" | "cancelled"; }
 export interface Placement { id: string; applicationId: string; eventId?: string; startDate: string; salary: number; feeAmount: number; guaranteeDays: number; status: "active" | "ended"; }
 export interface FeeTerms { id: string; basis: "salary-percent" | "flat-fee"; percent?: number; flatAmount?: number; currency: "USD"; guaranteeDays: number; payer: "employer" | "candidate"; attorneyReviewRequired: boolean; }

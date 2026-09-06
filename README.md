@@ -115,6 +115,16 @@ The demo opens in an account-first career-network shell. The header keeps the ac
 
 Candidate profile creation uses the same shared email validator in the browser and `POST /api/candidates`. Invalid addresses receive an inline accessible error and a 400 API response. The demo account picker and session-recovery page are explicit that personas are not production authentication and that demo state is process-scoped. If a custom candidate persona is missing after refresh or process restart, the user gets a clear account-selection recovery path instead of a crash-like dead end. Production authentication, email verification delivery, durable sessions, and account persistence remain follow-up work behind the existing provider and repository boundaries. See [`docs/PHASE_13.md`](docs/PHASE_13.md) for reproduction evidence and diagnosis.
 
+### Phase 14 assisted application pipeline
+
+The account-first shell now includes an Apply Hub for candidates and recruiters. Candidates can select a matched role, build a one-click application packet from their reviewed profile and resume evidence, edit or regenerate a deterministic cover-letter suggestion, approve the packet, and review its audit trail. Recruiters can prepare packets in authorized candidate/job contexts and request candidate approval. Employers cannot access unrelated packets, and admins receive aggregate application readiness only.
+
+Candidate approval is required before any packet can become submitted. Batch preparation is supported, but batch approval requires an explicit candidate-owned selection with a visible count and destination list. The demo records preparation, approval, submission attempts, guided next actions, failures, and cancellation as role-scoped activity and append-only audit records. Demo records are process-scoped and are labeled as demo state.
+
+Destination readiness distinguishes the internal demo board, an unconfigured official external API, assisted company-site form-fill, login-required user-controlled flows, and unsupported destinations. External destinations remain ready-to-submit unless an official supported path succeeds. Telos never stores job-board passwords, bypasses CAPTCHA or anti-bot controls, scrapes behind login walls, violates site terms, or makes an uncontrolled browser submission. Assisted form-fill returns a reviewable field map and checklist so the user owns the browser and final submit.
+
+Cover-letter generation is deterministic demo guidance grounded in reviewed skills, resume evidence, job requirements, and match rationale. It does not invent experience, credentials, employment history, references, legal status, salary, or availability. Live provider generation is disabled until an approved provider and credentials are configured. See [`docs/PHASE_14.md`](docs/PHASE_14.md) for the support model and production follow-ups.
+
 ## Integration roadmap
 
 - BLS OEWS API, O*NET Web Services, CareerOneStop, and maps/geocoding now have live-capable shells behind the Phase 9 registry; tests mock all external calls.

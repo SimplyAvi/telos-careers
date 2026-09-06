@@ -139,7 +139,7 @@ export function getRuntimeConfigStatus(environment: Environment = process.env): 
     liveClientEnabled: false as const,
     demoOnly: true,
   };
-  const configuredFlags = ["TELOS_ENABLE_LIVE_PROVIDERS", "TELOS_ENABLE_PAYMENTS", "TELOS_ENABLE_SCHEDULING", "TELOS_ENABLE_DOCUMENTS"];
+  const configuredFlags = ["TELOS_ENABLE_LIVE_PROVIDERS", "TELOS_ENABLE_PAYMENTS", "TELOS_ENABLE_SCHEDULING", "TELOS_ENABLE_DOCUMENTS", "TELOS_ENABLE_APPLICATION_PIPELINE"];
   for (const variable of configuredFlags) {
     const value = configured(environment[variable]);
     if (value && !isTruthy(value) && !isFalsy(value)) warnings.push({ variable, severity: "warning", message: `${variable} must use a boolean value; its safe default is active.` });
@@ -186,6 +186,7 @@ export function getRuntimeConfigStatus(environment: Environment = process.env): 
       payments: featureFlag(environment, "TELOS_ENABLE_PAYMENTS", false),
       scheduling: featureFlag(environment, "TELOS_ENABLE_SCHEDULING", false),
       documents: featureFlag(environment, "TELOS_ENABLE_DOCUMENTS", true),
+      applicationPipeline: featureFlag(environment, "TELOS_ENABLE_APPLICATION_PIPELINE", true),
     },
     errors,
     warnings,

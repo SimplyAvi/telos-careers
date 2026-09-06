@@ -6,7 +6,7 @@ import type { AuthRole } from "@/types/domain";
 import { clearDemoPersona, getDemoPersona, setDemoPersona } from "@/lib/demo-auth-client";
 import { SessionRecovery } from "@/components/SessionRecovery";
 
-type SectionId = "home" | "profile" | "jobs" | "network" | "resources" | "crm" | "review" | "documents" | "admin";
+type SectionId = "home" | "profile" | "jobs" | "applications" | "network" | "resources" | "crm" | "review" | "documents" | "admin";
 
 const roleDetails: Record<AuthRole, { label: string; name: string; initials: string; description: string }> = {
   candidate: { label: "Candidate", name: "Jordan Candidate", initials: "JC", description: "Build your profile, discover roles, and keep your next step moving." },
@@ -16,8 +16,8 @@ const roleDetails: Record<AuthRole, { label: string; name: string; initials: str
 };
 
 const roleNav: Record<AuthRole, Array<{ id: SectionId; label: string; icon: string }>> = {
-  candidate: [{ id: "home", label: "Home", icon: "⌂" }, { id: "profile", label: "Profile & resume", icon: "◎" }, { id: "jobs", label: "Jobs & matches", icon: "▣" }, { id: "network", label: "Network", icon: "◌" }, { id: "resources", label: "Resources & map", icon: "⌖" }, { id: "documents", label: "Documents", icon: "▤" }],
-  recruiter: [{ id: "home", label: "Home", icon: "⌂" }, { id: "crm", label: "Recruiter CRM", icon: "▦" }, { id: "network", label: "Network & events", icon: "◌" }, { id: "resources", label: "Resources", icon: "⌖" }, { id: "documents", label: "Finance & documents", icon: "▤" }],
+  candidate: [{ id: "home", label: "Home", icon: "⌂" }, { id: "profile", label: "Profile & resume", icon: "◎" }, { id: "jobs", label: "Jobs & matches", icon: "▣" }, { id: "applications", label: "Apply Hub", icon: "↗" }, { id: "network", label: "Network", icon: "◌" }, { id: "resources", label: "Resources & map", icon: "⌖" }, { id: "documents", label: "Documents", icon: "▤" }],
+  recruiter: [{ id: "home", label: "Home", icon: "⌂" }, { id: "crm", label: "Recruiter CRM", icon: "▦" }, { id: "applications", label: "Apply Hub", icon: "↗" }, { id: "network", label: "Network & events", icon: "◌" }, { id: "resources", label: "Resources", icon: "⌖" }, { id: "documents", label: "Finance & documents", icon: "▤" }],
   employer: [{ id: "home", label: "Home", icon: "⌂" }, { id: "review", label: "Candidate review", icon: "◉" }, { id: "network", label: "Network & events", icon: "◌" }, { id: "documents", label: "Documents", icon: "▤" }],
   admin: [{ id: "home", label: "Home", icon: "⌂" }, { id: "admin", label: "Readiness & admin", icon: "◈" }, { id: "documents", label: "Finance & documents", icon: "▤" }],
 };
@@ -96,7 +96,7 @@ export function ProductShell({ initialRole, children }: { initialRole: AuthRole;
         <div className="topBarRight">
           <span className="demoPill"><span className="statusDot" />Demo workspace</span>
           <div className="accountSwitcher">
-            <button className="accountButton" type="button" aria-expanded={switcherOpen} aria-haspopup="listbox" onClick={() => setSwitcherOpen((open) => !open)}><span className="avatar">{details.initials}</span><span><strong>{details.name}</strong><small>{details.label} account</small></span><span aria-hidden="true">⌄</span></button>
+            <button className="accountButton" type="button" aria-label={`Switch demo account - ${details.name}`} aria-expanded={switcherOpen} aria-haspopup="listbox" onClick={() => setSwitcherOpen((open) => !open)}><span className="avatar">{details.initials}</span><span><strong>{details.name}</strong><small>{details.label} demo account</small></span><span aria-hidden="true">⌄</span></button>
             {switcherOpen ? <div className="accountMenu" role="listbox" aria-label="Switch demo account">{(Object.keys(roleDetails) as AuthRole[]).map((item) => <button key={item} type="button" role="option" aria-selected={item === role} onClick={() => switchRole(item)}><span className="avatar mini">{roleDetails[item].initials}</span><span><strong>{roleDetails[item].label} demo</strong><small>{roleDetails[item].description}</small></span></button>)}</div> : null}
           </div>
         </div>

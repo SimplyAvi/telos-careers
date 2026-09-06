@@ -44,6 +44,18 @@ export const financeDocumentRequestSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("review-document"), documentId: z.string().trim().min(1), decision: z.enum(["approve", "reject"]), note: z.string().trim().min(1).max(500), reviewedAt: canonicalTimestampSchema.optional() }).strict(),
 ]);
 
+export const applicationPipelineRequestSchema = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("create-packet"), candidateId: z.string().trim().min(1), jobId: z.string().trim().min(1), occurredAt: canonicalTimestampSchema.optional() }).strict(),
+  z.object({ action: z.literal("save-cover-letter"), packetId: z.string().trim().min(1), content: z.string().trim().min(1).max(8_000), label: z.string().trim().min(1).max(100).optional(), occurredAt: canonicalTimestampSchema.optional() }).strict(),
+  z.object({ action: z.literal("regenerate-cover-letter"), packetId: z.string().trim().min(1), occurredAt: canonicalTimestampSchema.optional() }).strict(),
+  z.object({ action: z.literal("request-approval"), packetId: z.string().trim().min(1), occurredAt: canonicalTimestampSchema.optional() }).strict(),
+  z.object({ action: z.literal("approve"), packetId: z.string().trim().min(1), approvalSource: z.literal("candidate_review"), approvedAt: canonicalTimestampSchema.optional() }).strict(),
+  z.object({ action: z.literal("batch-approve"), packetIds: z.array(z.string().trim().min(1)).min(1).max(50), approvalSource: z.literal("selected_batch_review"), approvedAt: canonicalTimestampSchema.optional() }).strict(),
+  z.object({ action: z.literal("submit"), packetId: z.string().trim().min(1), submittedAt: canonicalTimestampSchema.optional() }).strict(),
+  z.object({ action: z.literal("retry"), packetId: z.string().trim().min(1), occurredAt: canonicalTimestampSchema.optional() }).strict(),
+  z.object({ action: z.literal("cancel"), packetId: z.string().trim().min(1), occurredAt: canonicalTimestampSchema.optional() }).strict(),
+]);
+
 export const eventActionSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("rsvp"), eventId: z.string().trim().min(1), candidateId: z.string().trim().min(1) }),
   z.object({
@@ -56,7 +68,7 @@ export const eventActionSchema = z.discriminatedUnion("action", [
 
 export const activityStatusSchema = z.enum(["started", "waiting", "success", "warning", "failed", "blocked"] satisfies [ActivityStatus, ...ActivityStatus[]]);
 export const activitySeveritySchema = z.enum(["info", "success", "warning", "error"] satisfies [ActivitySeverity, ...ActivitySeverity[]]);
-export const activityOperationSchema = z.enum(["resume-analysis", "job-matching", "resource-search", "provider-call", "consent-submission", "payment", "document-generation", "readiness-check", "candidate-intake", "crm-workflow", "employer-review", "system"] satisfies [ActivityOperation, ...ActivityOperation[]]);
+export const activityOperationSchema = z.enum(["resume-analysis", "job-matching", "resource-search", "provider-call", "consent-submission", "payment", "document-generation", "readiness-check", "candidate-intake", "crm-workflow", "employer-review", "application-pipeline", "system"] satisfies [ActivityOperation, ...ActivityOperation[]]);
 export const activityEventRequestSchema = z.object({
   operation: activityOperationSchema,
   status: activityStatusSchema,
@@ -117,3 +129,4 @@ export type CRMTransitionRequest = z.infer<typeof crmTransitionRequestSchema>;
 export type EventActionRequest = z.infer<typeof eventActionSchema>;
 export type CandidateIntakeRequest = z.infer<typeof candidateIntakeSchema>;
 export type ResumeSaveRequest = z.infer<typeof resumeSaveSchema>;
+export type ApplicationPipelineRequest = z.infer<typeof applicationPipelineRequestSchema>;
