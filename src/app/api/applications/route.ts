@@ -38,8 +38,9 @@ function recruiterCanUseContext(session: AuthSession, candidateId: string, jobId
   const ownedApplications = repositories.applications.list().filter((application) => recruiterOwnsApplication(session, application));
   const candidateAuthorized = ownedApplications.some((application) => application.candidateId === candidateId);
   const job = repositories.jobs.get(jobId);
-  const jobAuthorized = ownedApplications.some((application) => application.jobId === jobId) || job?.source.includes("recruiter intake");
-  return candidateAuthorized && jobAuthorized;
+  const jobAuthorized = Boolean(job?.recruiterId === session.actor.recruiterId) && ownedApplications.some((application) => application.jobId === jobId || application.candidateId === candidateId);
+  const existingApplication = repositories.applications.list().find((application) => application.candidateId === candidateId && application.jobId === jobId);
+  return candidateAuthorized && jobAuthorized && (!existingApplication || recruiterOwnsApplication(session, existingApplication));
 }
 
 function packetView(packet: ApplicationPacket, coverLetters: CoverLetterVersion[], repositories: ReturnType<typeof getRepositoryBackend>["repositories"]) {
@@ -51,12 +52,14 @@ function packetView(packet: ApplicationPacket, coverLetters: CoverLetterVersion[
 }
 
 function activity(repositories: ReturnType<typeof getRepositoryBackend>["repositories"], session: AuthSession, packet: ApplicationPacket, status: "started" | "waiting" | "success" | "warning" | "failed", technicalCode: string, title: string, message: string, nextAction: string, operationId?: string) {
+  const application = repositories.applications.get(packet.applicationId);
+  const associatedRecruiterId = application?.ownerId && repositories.recruiters.get(application.ownerId)?.id;
   return recordActivityEvent(repositories, {
     operationId: operationId ?? newActivityOperationId("application"),
     actor: { id: session.actor.id, role: session.actor.role },
-    audience: ["candidate", "recruiter", "admin"],
+    audience: ["candidate", ...(associatedRecruiterId ? ["recruiter" as const] : []), "admin"],
     visibility: "aggregate",
-    scope: { candidateId: packet.candidateId, recruiterId: session.actor.recruiterId, employerId: packet.employerId, entityId: packet.id, entityType: "application_packet" },
+    scope: { candidateId: packet.candidateId, recruiterId: associatedRecruiterId, employerId: packet.employerId, entityId: packet.id, entityType: "application_packet" },
     operation: "application-pipeline",
     status,
     technicalCode,
@@ -92,7 +95,7 @@ export function GET(request: Request) {
   }
   const covers = backend.repositories.coverLetterVersions.list().filter((cover) => packets.some((packet) => packet.applicationId === cover.applicationId));
   const applications = backend.repositories.applications.list().filter((application) => session!.actor.role === "recruiter" ? recruiterOwnsApplication(session!, application) : application.candidateId === session!.actor.candidateId);
-  const jobs = backend.repositories.jobs.list().filter((job) => session!.actor.role === "candidate" || packets.some((packet) => packet.jobId === job.id) || (session!.actor.role === "recruiter" && job.source.includes("recruiter intake")));
+  const jobs = backend.repositories.jobs.list().filter((job) => session!.actor.role === "candidate" || packets.some((packet) => packet.jobId === job.id) || (session!.actor.role === "recruiter" && job.recruiterId === session!.actor.recruiterId));
   const candidates = backend.repositories.candidates.list().filter((candidate) => session!.actor.role === "recruiter" ? applications.some((application) => application.candidateId === candidate.id) : candidate.id === session!.actor.candidateId);
   const audit = backend.repositories.applicationAudit.list().filter((item) => packets.some((packet) => packet.id === item.applicationId || packet.applicationId === item.applicationId));
   return NextResponse.json({ packets: packets.map((packet) => packetView(packet, covers, backend.repositories)), coverLetters: covers, audit, applications, jobs, candidates, destinations: applicationDestinations, dataMode: backend.config.mode, persistence: backend.persistence, auth: { mode: session!.mode, role: session!.actor.role }, message: "Application packets are demo records. External destinations remain user-controlled and are never auto-submitted." });

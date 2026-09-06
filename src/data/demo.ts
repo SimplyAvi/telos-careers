@@ -19,6 +19,7 @@ export const demoJobs: JobPosting[] = [
   {
     id: "job-1",
     employerId: "emp-1",
+    recruiterId: "rec-1",
     title: "IT Support Specialist",
     employer: "Northside Health Group",
     location: "Chicago, IL",
@@ -45,6 +46,7 @@ export const demoJobs: JobPosting[] = [
   },
   {
     id: "job-3",
+    recruiterId: "rec-1",
     title: "Junior Systems Administrator",
     employer: "Lakefront Manufacturing",
     location: "Evanston, IL",

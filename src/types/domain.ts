@@ -353,6 +353,7 @@ export interface AvailabilitySlot { id: string; startsAt: string; endsAt: string
 export interface JobPosting {
   id: string;
   employerId?: string;
+  recruiterId?: string;
   title: string;
   employer: string;
   location: string;

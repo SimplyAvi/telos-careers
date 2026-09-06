@@ -114,7 +114,8 @@ export function hasCurrentCandidateApproval(packet: ApplicationPacket): boolean 
 
 export function updatePacketSubmission(packet: ApplicationPacket, status: ApplicationSubmissionStatus, updatedAt = new Date().toISOString(), failureReason?: string, retryable = false): ApplicationPacket {
   assertValidDateTime(updatedAt, "Application submission timestamp");
-  return { ...packet, status: status === "submitted" ? "submitted" : status === "failed" ? "failed" : packet.status, submissionStatus: status, failureReason, retryable, updatedAt };
+  const nextStatus = status === "submitted" ? "submitted" : status === "failed" ? "failed" : status === "ready_to_submit" && hasCurrentCandidateApproval(packet) ? "approved_by_candidate" : packet.status;
+  return { ...packet, status: nextStatus, submissionStatus: status, failureReason, retryable, updatedAt };
 }
 
 export function createApplicationAudit(packet: ApplicationPacket, actorId: string, actorRole: ApplicationAuditRecord["actorRole"], action: ApplicationAuditRecord["action"], timestamp: string, submissionStatus: ApplicationSubmissionStatus, options: { approvalSource?: ApplicationApprovalSource; failureReason?: string; retryable?: boolean } = {}): ApplicationAuditRecord {
