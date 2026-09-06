@@ -81,6 +81,7 @@ export function buildApplicationPacket(application: Application, candidate: Cand
 
 export function saveCoverLetterVersion(packet: ApplicationPacket, content: string, label: string | undefined, source: CoverLetterVersion["source"], existingVersions: CoverLetterVersion[], updatedAt = new Date().toISOString()): { packet: ApplicationPacket; coverLetter: CoverLetterVersion } {
   assertValidDateTime(updatedAt, "Cover letter updatedAt");
+  if (["submitted", "cancelled"].includes(packet.status)) throw new Error("Terminal application packets cannot be edited");
   const cleanContent = content.trim();
   if (!cleanContent) throw new Error("Cover letter content is required");
   const version = Math.max(0, ...existingVersions.filter((item) => item.applicationId === packet.applicationId).map((item) => item.version)) + 1;

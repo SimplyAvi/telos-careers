@@ -168,6 +168,7 @@ export async function POST(request: Request) {
 
     if (!packet) return NextResponse.json({ error: "A packet is required for this action" }, { status: 400 });
     if (data.action === "save-cover-letter" || data.action === "regenerate-cover-letter") {
+      if (["submitted", "cancelled"].includes(packet.status)) return NextResponse.json({ error: "Submitted and cancelled packets cannot be edited", code: "terminal_packet" }, { status: 422 });
       const candidate = repositories.candidates.get(packet.candidateId);
       const job = repositories.jobs.get(packet.jobId);
       if (!candidate || !job) return NextResponse.json({ error: "Packet context is no longer available" }, { status: 404 });
