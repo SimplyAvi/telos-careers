@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import type { AuthRole } from "@/types/domain";
 import { getDemoPersona, setDemoPersona } from "@/lib/demo-auth-client";
@@ -29,17 +29,30 @@ function roleFromPersona(persona: string): AuthRole {
 export function ProductShell({ initialRole, children }: { initialRole: AuthRole; children: Partial<Record<SectionId, ReactNode>> }) {
   const router = useRouter();
   const [role, setRole] = useState<AuthRole>(initialRole);
+  const [switchingTo, setSwitchingTo] = useState<AuthRole | null>(null);
+  const switchingToRef = useRef<AuthRole | null>(null);
   const [section, setSection] = useState<SectionId>("home");
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const details = roleDetails[role];
   const nav = roleNav[role];
 
   useEffect(() => {
-    const sync = () => setRole(roleFromPersona(getDemoPersona()));
+    const sync = () => {
+      if (switchingToRef.current) return;
+      setRole(roleFromPersona(getDemoPersona()));
+    };
     sync();
     window.addEventListener("telos-demo-persona-change", sync);
     return () => window.removeEventListener("telos-demo-persona-change", sync);
   }, []);
+
+  useEffect(() => {
+    if (initialRole === switchingToRef.current) {
+      switchingToRef.current = null;
+      setSwitchingTo(null);
+      setRole(initialRole);
+    }
+  }, [initialRole]);
 
   useEffect(() => {
     setSection("home");
@@ -54,8 +67,10 @@ export function ProductShell({ initialRole, children }: { initialRole: AuthRole;
 
   const switchRole = (nextRole: AuthRole) => {
     setSwitcherOpen(false);
+    if (nextRole === role) return;
+    switchingToRef.current = nextRole;
+    setSwitchingTo(nextRole);
     setDemoPersona(nextRole);
-    setRole(nextRole);
     setSection("home");
     router.refresh();
   };
@@ -80,7 +95,7 @@ export function ProductShell({ initialRole, children }: { initialRole: AuthRole;
         </aside>
         <main className="workspaceMain" id="home">
           <div className="workspaceTopline"><div><p className="eyebrow">{details.label} workspace</p><h2>{nav.find((item) => item.id === section)?.label ?? "Home"}</h2></div><button className="switchRoleButton" type="button" onClick={() => setSwitcherOpen(true)}>Switch demo account <span aria-hidden="true">↗</span></button></div>
-          <div className="workspaceContent">{children[section] ?? <section className="card"><h3>This area is ready for your next step</h3><p>Choose another workspace section from the navigation.</p></section>}</div>
+          <div className="workspaceContent">{switchingTo ? <section className="card" role="status"><h3>Switching to your {roleDetails[switchingTo].label.toLowerCase()} workspace</h3><p>Refreshing the demo account so this workspace stays scoped to the selected role.</p></section> : children[section] ?? <section className="card"><h3>This area is ready for your next step</h3><p>Choose another workspace section from the navigation.</p></section>}</div>
         </main>
       </div>
     </div>

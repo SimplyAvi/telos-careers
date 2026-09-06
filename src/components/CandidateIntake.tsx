@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
 import { getDemoAuthHeaders, getDemoPersona, setDemoPersona } from "@/lib/demo-auth-client";
 import { isValidEmail } from "@/lib/validation";
 
@@ -63,6 +64,7 @@ function responseMessage(body: { error?: string; details?: { fieldErrors?: Recor
 }
 
 export function CandidateIntake({ dataMode, persistence }: IntakeProps) {
+  const router = useRouter();
   const [persona, setPersona] = useState("candidate");
   const [step, setStep] = useState<IntakeStep>("profile");
   const [form, setForm] = useState(emptyForm);
@@ -121,7 +123,10 @@ export function CandidateIntake({ dataMode, persistence }: IntakeProps) {
       return;
     }
     setCandidate(body.candidate);
-    if (body.demoPersona) setDemoPersona(body.demoPersona);
+    if (body.demoPersona) {
+      setDemoPersona(body.demoPersona);
+      router.refresh();
+    }
     setStep("resume");
     setNotice("Profile captured in the demo repository. Next, add resume text for a reviewable analysis.");
   };

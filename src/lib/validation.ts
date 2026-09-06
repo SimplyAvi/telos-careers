@@ -2,7 +2,7 @@ import type { Application, ProviderProvenance } from "@/types/domain";
 
 const identifierPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;
-const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/i;
+const emailPattern = /^[A-Z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[A-Z0-9!#$%&'*+/=?^_`{|}~-]+)*@(?:[A-Z0-9](?:[A-Z0-9-]*[A-Z0-9])?\.)+[A-Z]{2,}$/i;
 
 /** Shared client/server validation for account email addresses. */
 export function isValidEmail(value: string): boolean {
