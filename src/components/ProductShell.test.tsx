@@ -17,4 +17,13 @@ describe("ProductShell", () => {
     expect(localStorage.getItem("telos-demo-persona")).toBe("recruiter");
     expect(refresh).toHaveBeenCalled();
   });
+
+  it("does not render private workspace content for an invalid persisted persona", () => {
+    localStorage.setItem("telos-demo-persona", "persona-that-does-not-exist");
+    render(<ProductShell initialRole="admin" children={{ home: <p>Admin private workspace</p> }} />);
+
+    expect(screen.getByRole("heading", { name: /get you back into your workspace/i })).toBeTruthy();
+    expect(screen.queryByText("Admin private workspace")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Readiness & admin" })).toBeNull();
+  });
 });

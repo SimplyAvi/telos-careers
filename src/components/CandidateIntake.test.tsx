@@ -1,6 +1,8 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { CandidateIntake } from "@/components/CandidateIntake";
 
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+
 describe("CandidateIntake", () => {
   it("renders ranked resume matches returned after submission", async () => {
     const fetchMock = vi.fn()

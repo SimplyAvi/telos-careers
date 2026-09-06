@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import type { AuthRole } from "@/types/domain";
-import { getDemoPersona, setDemoPersona } from "@/lib/demo-auth-client";
+import { clearDemoPersona, getDemoPersona, setDemoPersona } from "@/lib/demo-auth-client";
+import { SessionRecovery } from "@/components/SessionRecovery";
 
 type SectionId = "home" | "profile" | "jobs" | "network" | "resources" | "crm" | "review" | "documents" | "admin";
 
@@ -21,9 +22,10 @@ const roleNav: Record<AuthRole, Array<{ id: SectionId; label: string; icon: stri
   admin: [{ id: "home", label: "Home", icon: "⌂" }, { id: "admin", label: "Readiness & admin", icon: "◈" }, { id: "documents", label: "Finance & documents", icon: "▤" }],
 };
 
-function roleFromPersona(persona: string): AuthRole {
+function roleFromPersona(persona: string): AuthRole | null {
   if (persona === "recruiter" || persona === "employer" || persona === "admin") return persona;
-  return "candidate";
+  if (persona === "candidate") return persona;
+  return null;
 }
 
 export function ProductShell({ initialRole, children }: { initialRole: AuthRole; children: Partial<Record<SectionId, ReactNode>> }) {
@@ -33,18 +35,27 @@ export function ProductShell({ initialRole, children }: { initialRole: AuthRole;
   const switchingToRef = useRef<AuthRole | null>(null);
   const [section, setSection] = useState<SectionId>("home");
   const [switcherOpen, setSwitcherOpen] = useState(false);
+  const [renderState, setRenderState] = useState<"checking" | "ready" | "recovery">("checking");
   const details = roleDetails[role];
   const nav = roleNav[role];
 
   useEffect(() => {
     const sync = () => {
       if (switchingToRef.current) return;
-      setRole(roleFromPersona(getDemoPersona()));
+      const persistedPersona = window.localStorage.getItem("telos-demo-persona");
+      const nextRole = roleFromPersona(getDemoPersona());
+      if (persistedPersona && (!nextRole || nextRole !== initialRole)) {
+        clearDemoPersona();
+        setRenderState("recovery");
+        return;
+      }
+      setRole(nextRole ?? initialRole);
+      setRenderState("ready");
     };
     sync();
     window.addEventListener("telos-demo-persona-change", sync);
     return () => window.removeEventListener("telos-demo-persona-change", sync);
-  }, []);
+  }, [initialRole]);
 
   useEffect(() => {
     if (initialRole === switchingToRef.current) {
@@ -74,6 +85,9 @@ export function ProductShell({ initialRole, children }: { initialRole: AuthRole;
     setSection("home");
     router.refresh();
   };
+
+  if (renderState === "recovery") return <SessionRecovery />;
+  if (renderState === "checking") return <main role="status" aria-label="Checking demo workspace" />;
 
   return (
     <div className="productFrame">
