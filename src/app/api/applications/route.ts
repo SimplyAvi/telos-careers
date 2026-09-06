@@ -35,7 +35,6 @@ function visiblePacket(session: AuthSession, packet: ApplicationPacket, reposito
 
 function recruiterCanUseContext(session: AuthSession, candidateId: string, jobId: string, repositories: ReturnType<typeof getRepositoryBackend>["repositories"]): boolean {
   if (session.actor.role !== "recruiter") return false;
-  const ownedApplications = repositories.applications.list().filter((application) => recruiterOwnsApplication(session, application));
   const existingApplication = repositories.applications.list().find((application) => application.candidateId === candidateId && application.jobId === jobId);
   return Boolean(existingApplication && recruiterOwnsApplication(session, existingApplication) && repositories.jobs.get(jobId)?.recruiterId === session.actor.recruiterId);
 }
