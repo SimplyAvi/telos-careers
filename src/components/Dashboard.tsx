@@ -1,215 +1,62 @@
+import { headers } from "next/headers";
 import { getDemoRepositories } from "@/lib/demo-store";
-import { createDemoGeocodingProvider, createDemoWorkforceResourceProvider, getIntegrationStatuses, integrationCatalog } from "@/lib/integrations";
-import { rankJobs } from "@/lib/matching";
-import { analyzeResume } from "@/lib/resume-intelligence";
-import { discoverEventsNear, searchResourcesNear, distanceMiles } from "@/lib/discovery";
-import { legalReviewLabel } from "@/lib/billing";
 import { getDatabaseStatus } from "@/lib/database-status";
-import { createFollowUps, pipelineStages, rsvpToEvent, summarizeEventOutcome, summarizePipeline } from "@/lib/workflows";
+import { getAuthSession, canEmployerAccessApplication } from "@/lib/auth";
+import { getIntegrationStatuses } from "@/lib/integrations";
+import { visibleActivityEvents } from "@/lib/observability";
+import { rankJobs } from "@/lib/matching";
+import { legalReviewLabel } from "@/lib/billing";
+import { ActivityHub } from "@/components/ActivityHub";
 import { CandidateIntake } from "@/components/CandidateIntake";
-import { DemoRoleWorkspace } from "@/components/DemoRoleWorkspace";
-import { canEmployerAccessApplication, getAuthSession } from "@/lib/auth";
 import { EmployerReview } from "@/components/EmployerReview";
+import { ProductShell } from "@/components/ProductShell";
 import { RecruiterDashboard } from "@/components/RecruiterDashboard";
 import { ResourceSearch } from "@/components/ResourceSearch";
+import { SessionRecovery } from "@/components/SessionRecovery";
 import { employerApplicationView, type EmployerReviewItem } from "@/lib/employer-review";
-import { headers } from "next/headers";
-import { notFound } from "next/navigation";
-import { ActivityHub } from "@/components/ActivityHub";
-import { visibleActivityEvents } from "@/lib/observability";
 
 export async function Dashboard() {
   const databaseStatus = await getDatabaseStatus();
   if (databaseStatus.mode !== "demo") {
-    return (
-      <main className="shell">
-        <section className="hero">
-          <div>
-            <p className="eyebrow">Telos Careers persistence boundary</p>
-            <h1>Database configured, live persistence is not enabled yet.</h1>
-            <p>The configured environment is intentionally stopped at the Phase 4 adapter boundary. Demo records are not shown or written in this mode.</p>
-          </div>
-          <div className="heroCard"><span>Database mode</span><strong>{databaseStatus.mode}</strong><small>Live writes: blocked until the PostgreSQL repositories are implemented.</small></div>
-        </section>
-        <section className="card"><h2>Migration readiness</h2><dl><div><dt>Contract</dt><dd>{databaseStatus.migrations.ready ? "ready" : "not ready"}</dd></div><div><dt>Migrations</dt><dd>{databaseStatus.migrations.count}</dd></div><div><dt>Live validation</dt><dd>{databaseStatus.liveValidation.status}</dd></div><div><dt>Persistence</dt><dd>{databaseStatus.persistence}</dd></div></dl><p><small>{databaseStatus.liveValidation.message} The dry-run contract is safe to inspect at <code>/api/database/status</code>.</small></p></section>
-      </main>
-    );
+    return <main className="shell"><section className="card boundaryPage"><p className="eyebrow">Telos Careers persistence boundary</p><h1>Database configured, live persistence is not enabled yet.</h1><p>The configured environment is intentionally stopped at the adapter boundary. Demo records are not shown or written in this mode.</p><div className="statusGrid"><div><strong>Database mode</strong><span className="live">{databaseStatus.mode}</span></div><div><strong>Persistence</strong><span className="demo">{databaseStatus.persistence}</span></div><div><strong>Migrations</strong><span>{databaseStatus.migrations.count} dry-run checked</span></div></div></section></main>;
   }
+
   const repositories = getDemoRepositories();
   const requestHeaders = await headers();
   const session = getAuthSession(new Request("http://localhost", { headers: requestHeaders }), repositories);
-  if (!session) {
-    return <main className="shell"><section className="card accessDenied" role="alert"><h1>Choose a valid demo persona</h1><p>This demo session is not recognized. No private workspace data is available.</p></section></main>;
-  }
+  if (!session) return <SessionRecovery />;
+
   const activityEvents = visibleActivityEvents(session, repositories);
-  if (session.actor.role === "admin") {
-    const statuses = getIntegrationStatuses();
-    return (
-      <main className="shell">
-        <section className="hero">
-          <div>
-            <p className="eyebrow">Telos Careers MVP</p>
-            <h1>Platform oversight without workspace access.</h1>
-            <p>Review aggregate platform readiness and authorization boundaries without exposing candidate, employer, or recruiter workflow records.</p>
-          </div>
-          <div className="heroCard"><span>Session mode</span><strong>Admin demo</strong><small>Operational status only - no private workspace data.</small></div>
-        </section>
-        <DemoRoleWorkspace initialRole="admin" />
-        <ActivityHub initialEvents={activityEvents} dataMode={databaseStatus.mode} persistence={databaseStatus.persistence} />
-        <ResourceSearch audience="admin" initialLocation="Chicago, IL" />
-        <section className="card" aria-labelledby="admin-oversight-title"><p className="eyebrow">Admin oversight</p><h2 id="admin-oversight-title">Platform boundary and readiness</h2><p>Admin review keeps demo operations observable while production authentication and live persistence remain disabled.</p><div className="statusGrid"><div><strong>Authentication</strong><span className="demo">Demo only</span><small>Provider seam is ready; no passwords or production sign-in are enabled.</small></div><div><strong>Persistence</strong><span className="demo">Fail closed</span><small>Configured database mode never serves demo records as live data.</small></div><div><strong>Authorization</strong><span className="live">Enforced</span><small>Candidate ownership, recruiter workflow, and employer consent checks are active.</small></div></div></section>
-        <section className="card"><h2>Integration health</h2><div className="statusGrid">{statuses.map((status) => <div key={status.name}><strong>{status.name}</strong><span className={status.dataMode}>{status.configurationStatus} / {status.dataMode}</span><small>{status.message}</small></div>)}</div></section>
-        <section className="card"><h2>Persistence status</h2><p>{databaseStatus.persistence === "demo-in-memory" ? "Demo persistence is active for this environment." : "A database URL is configured, but the PostgreSQL repository adapter is not implemented yet."}</p><div className="statusGrid databaseStatus"><div><strong>Database mode</strong><span className={databaseStatus.mode === "demo" ? "demo" : "live"}>{databaseStatus.mode}</span><small>{databaseStatus.databaseUrlConfigured ? "DATABASE_URL is configured." : "No application database URL is configured."}</small></div><div><strong>Migration contract</strong><span className={databaseStatus.migrations.ready ? "live" : "demo"}>{databaseStatus.migrations.ready ? "ready" : "not ready"}</span><small>{databaseStatus.migrations.count} migration(s), dry-run validated.</small></div><div><strong>Live validation</strong><span className={databaseStatus.liveValidation.configured ? "live" : "demo"}>{databaseStatus.liveValidation.status}</span><small>{databaseStatus.liveValidation.message}</small></div><div><strong>Writes</strong><span className={databaseStatus.livePersistenceReady ? "live" : "demo"}>{databaseStatus.livePersistenceReady ? "live" : "demo only"}</span><small>Configured live writes remain blocked until the adapter is implemented.</small></div></div></section>
-      </main>
-    );
+  const commonActivity = <ActivityHub initialEvents={activityEvents} dataMode={databaseStatus.mode} persistence={databaseStatus.persistence} />;
+  const modeNote = <p className="mutedNote"><strong>Demo workspace.</strong> This preview uses process-scoped records and is not production authentication or durable storage.</p>;
+
+  if (session.actor.role === "candidate") {
+    const candidate = repositories.candidates.get(session.actor.candidateId ?? "");
+    if (!candidate) return <SessionRecovery />;
+    const jobs = repositories.jobs.list();
+    const matches = rankJobs(candidate, jobs);
+    const resume = candidate.resumeId ? repositories.resumes.get(candidate.resumeId) : undefined;
+    const profile = <><CandidateIntake dataMode={databaseStatus.mode} persistence={databaseStatus.persistence} /><section className="card compactCard"><div className="sectionHeading"><div><p className="eyebrow">Account profile</p><h3>{candidate.name}</h3></div><span className="dataBadge">Private to you</span></div><dl><div><dt>Email</dt><dd>{candidate.email ?? "Not added"}</dd></div><div><dt>Target roles</dt><dd>{candidate.targetRoles?.join(", ") ?? candidate.targetTitle}</dd></div><div><dt>Location</dt><dd>{candidate.location}</dd></div><div><dt>Career stage</dt><dd>{candidate.careerStage}</dd></div></dl></section></>;
+    const jobsView = <><section className="card introCard"><p className="eyebrow">Jobs & matches</p><h3>Roles ranked for your profile</h3><p>Every score is explainable demo guidance. Review the evidence before you decide whether a role is worth pursuing.</p><div className="metricStrip"><div><strong>{matches.length}</strong><span>roles found</span></div><div><strong>{matches[0]?.score ?? 0}%</strong><span>top match</span></div><div><strong>{matches[0]?.matchedSkills.length ?? 0}</strong><span>skills matched</span></div></div></section><section className="matchBoard" aria-label="Job matches">{matches.map((match) => <article key={match.job.id} className="jobCard"><div className="jobCardTop"><div><span className="companyMark">{match.job.employer.slice(0, 1)}</span><div><h3>{match.job.title}</h3><p>{match.job.employer} · {match.job.location}</p></div></div><strong className="matchScore">{match.score}%</strong></div><div className="jobTags"><span>{match.job.workMode}</span>{match.matchedSkills.slice(0, 3).map((skill) => <span key={skill}>{skill}</span>)}</div><p>{match.explanation.join(" ")}.</p><button type="button" className="secondaryButton">Review role <span aria-hidden="true">→</span></button></article>)}</section></>;
+    const network = <ResourceSearch audience="candidate" initialLocation={candidate.location} targetRoles={candidate.targetRoles ?? [candidate.targetTitle]} />;
+    const resources = <><section className="card introCard"><p className="eyebrow">Resources & map</p><h3>Support for your next move</h3><p>Search local workforce support, training, and events. Results are labeled when they use demo data.</p></section>{network}</>;
+    const documents = <section className="card introCard"><p className="eyebrow">Finance & documents</p><h3>Your records stay scoped to your account</h3><p>Candidate documents and consent records appear here when a recruiter workflow creates them. Billing is not exposed in the candidate view.</p><div className="emptyState"><strong>No new documents to review</strong><span>When a consent document needs your attention, it will appear in Activity.</span></div></section>;
+    return <ProductShell initialRole="candidate" children={{ home: <><section className="welcomePanel"><div><p className="eyebrow">Good morning, {candidate.name.split(" ")[0]}</p><h3>Make your next career move feel clear.</h3><p>Start with one focused step. Your profile is private, your choices are yours, and any submission requires your explicit consent.</p></div><div className="welcomeAction"><span>Profile strength</span><strong>{resume ? "Resume added" : "Profile in progress"}</strong><a className="primaryButton" href={resume ? "#jobs" : "#profile"}>{resume ? "View matches" : "Build your profile"}<span aria-hidden="true">→</span></a></div></section>{modeNote}{commonActivity}</>, profile, jobs: jobsView, network, resources, documents }} />;
   }
+
   if (session.actor.role === "employer") {
-    const employerApplications = repositories.applications.list()
-      .filter((application) => canEmployerAccessApplication(session, application, repositories).allowed)
-      .map((application) => employerApplicationView(application.id, repositories))
-      .filter((view): view is EmployerReviewItem => Boolean(view));
-    return <main className="shell"><section className="hero"><div><p className="eyebrow">Telos Careers MVP</p><h1>Employer review, with consent at the center.</h1><p>Review only candidates explicitly submitted to your job after their authorization was recorded.</p></div><div className="heroCard"><span>Session mode</span><strong>Employer demo</strong><small>Private resume text and unrelated candidates stay hidden.</small></div></section><DemoRoleWorkspace initialRole="employer" /><ActivityHub initialEvents={activityEvents} dataMode={databaseStatus.mode} persistence={databaseStatus.persistence} /><EmployerReview applications={employerApplications} /></main>;
+    const applications = repositories.applications.list().filter((application) => canEmployerAccessApplication(session, application, repositories).allowed).map((application) => employerApplicationView(application.id, repositories)).filter((view): view is EmployerReviewItem => Boolean(view));
+    const review = <><section className="card introCard"><p className="eyebrow">Employer review</p><h3>Consent-backed candidates for your job orders</h3><p>Only explicitly authorized submissions are visible. Resume text, email, recruiter notes, and unrelated candidates remain private.</p><div className="metricStrip"><div><strong>{applications.length}</strong><span>authorized submissions</span></div><div><strong>100%</strong><span>consent filtered</span></div></div></section><EmployerReview applications={applications} /></>;
+    return <ProductShell initialRole="employer" children={{ home: <><section className="welcomePanel"><div><p className="eyebrow">Employer workspace</p><h3>Review the right candidates, with trust built in.</h3><p>Move from submitted profile to hiring decision without crossing privacy boundaries.</p></div><div className="welcomeAction"><span>Review queue</span><strong>{applications.length} candidates</strong><a className="primaryButton" href="#review">Open review <span aria-hidden="true">→</span></a></div></section>{modeNote}{commonActivity}</>, review, network: <section className="card introCard"><p className="eyebrow">Network & events</p><h3>Keep hiring conversations focused</h3><p>Employer networking is intentionally limited to approved event and outreach surfaces. Candidate discovery remains consent-backed through Candidate review.</p></section>, documents: <section className="card introCard"><p className="eyebrow">Documents</p><h3>Employer records</h3><p>Workflow documents tied to authorized submissions are available to your employer account. Legal placeholders remain marked for attorney review.</p></section> }} />;
   }
+
   if (session.actor.role === "recruiter") {
-    return <main className="shell"><section className="hero"><div><p className="eyebrow">Telos Careers CRM</p><h1>Move good candidates forward, with trust built in.</h1><p>Review, authorize, submit, and follow up from a recruiter workspace designed around clear handoffs and auditable consent.</p></div><div className="heroCard"><span>Session mode</span><strong>Recruiter demo</strong><small>Candidate workflow records are visible to the assigned recruiter only.</small></div></section><DemoRoleWorkspace initialRole="recruiter" /><ActivityHub initialEvents={activityEvents} dataMode={databaseStatus.mode} persistence={databaseStatus.persistence} /><ResourceSearch audience="recruiter" initialLocation="Chicago, IL" /><RecruiterDashboard /></main>;
+    const crm = <><section className="card introCard"><p className="eyebrow">Recruiter CRM</p><h3>Keep every candidate handoff visible</h3><p>Review, request consent, submit, schedule, and follow up from a focused operations queue.</p></section><RecruiterDashboard /></>;
+    return <ProductShell initialRole="recruiter" children={{ home: <><section className="welcomePanel"><div><p className="eyebrow">Recruiter workspace</p><h3>Move good candidates forward.</h3><p>Your pipeline is organized around explicit consent, clear ownership, and an obvious next action.</p></div><div className="welcomeAction"><span>Today&apos;s focus</span><strong>Consent and follow-ups</strong><a className="primaryButton" href="#crm">Open CRM <span aria-hidden="true">→</span></a></div></section>{modeNote}{commonActivity}</>, crm, network: <ResourceSearch audience="recruiter" initialLocation="Chicago, IL" />, resources: <ResourceSearch audience="recruiter" initialLocation="Chicago, IL" />, documents: <><section className="card introCard"><p className="eyebrow">Finance & documents</p><h3>Workflow records with guardrails</h3><p>Payment status and document placeholders remain demo-only and clearly marked for attorney review.</p><p className="mutedNote">{legalReviewLabel(true)}</p></section><RecruiterDashboard /></> }} />;
   }
-  const internalRole = false;
-  const candidateVisible = true;
-  const candidateId = session.actor.candidateId;
-  const demoCandidate = candidateId ? repositories.candidates.get(candidateId) : undefined;
-  if (!demoCandidate) notFound();
-  const demoEmployer = repositories.employers.get("emp-1")!;
-  const demoJobs = repositories.jobs.list();
-  const candidateResume = demoCandidate.resumeId ? repositories.resumes.get(demoCandidate.resumeId) : undefined;
-  const demoApplications = repositories.applications.list();
-  const demoInvoice = repositories.invoices.get("inv-1")!;
-  const demoEvents = repositories.events.list();
-  const resourcesSearch = await searchResourcesNear({ location: demoCandidate.location, radiusMiles: 25 }, { geocoder: createDemoGeocodingProvider(), resources: createDemoWorkforceResourceProvider() });
-  const eventsSearch = await discoverEventsNear(demoEvents, demoCandidate.location, 25, createDemoGeocodingProvider());
-  const matches = rankJobs(demoCandidate, demoJobs);
-  const bestMatch = matches[0];
-  const resumeAnalysis = candidateResume ? analyzeResume(candidateResume, demoJobs[0]) : undefined;
+
   const statuses = getIntegrationStatuses();
-  const pipelineSummary = summarizePipeline(demoApplications);
-  const demoRsvp = rsvpToEvent(demoEvents[0]!.id, demoCandidate.id, repositories.rsvps.list());
-  const demoFollowUps = createFollowUps(demoEvents[0]!.id, [
-    { contactId: demoCandidate.id, contactType: "candidate" },
-    { contactId: demoEmployer.id, contactType: "employer" },
-  ], "2026-09-20T15:00:00Z");
-  const eventOutcome = summarizeEventOutcome(demoEvents[0]!.id, repositories.eventAttendees.list(), repositories.interviews.list(), repositories.placements.list());
-  const collectedRevenue = demoInvoice.status === "paid" ? demoInvoice.amount : 0;
-  const pendingRevenue = demoInvoice.status === "pending" ? demoInvoice.amount : 0;
-
-  return (
-    <main className="shell">
-      <section className="hero">
-        <div>
-          <p className="eyebrow">Telos Careers MVP</p>
-          <h1>Career navigation, resume intelligence, workforce maps, and recruiter CRM.</h1>
-          <p>This starter build connects candidate intake, resume-to-job matching, local resource discovery, recruiter workflow, event networking, integrations, and placement revenue tracking.</p>
-        </div>
-        <div className="heroCard">
-          <span>Best demo match</span>
-          <strong>{bestMatch.job.title}</strong>
-          <p>{bestMatch.score}% fit at {bestMatch.job.employer}</p>
-          <small>Explainable rules score - {bestMatch.matchedSkills.length} matched skills</small>
-        </div>
-      </section>
-      <DemoRoleWorkspace initialRole={session.actor.role} />
-      <ActivityHub initialEvents={activityEvents} dataMode={databaseStatus.mode} persistence={databaseStatus.persistence} />
-      <CandidateIntake dataMode={databaseStatus.mode} persistence={databaseStatus.persistence} />
-      <ResourceSearch audience="candidate" initialLocation={demoCandidate.location} targetRoles={demoCandidate.targetRoles ?? [demoCandidate.targetTitle]} />
-
-      {candidateVisible ? <>
-      <section className="grid two">
-        <article className="card">
-          <h2>Candidate profile</h2>
-          <dl>
-            <div><dt>Name</dt><dd>{demoCandidate.name}</dd></div>
-            <div><dt>Target</dt><dd>{demoCandidate.targetTitle}</dd></div>
-            <div><dt>Location</dt><dd>{demoCandidate.location}</dd></div>
-            <div><dt>Stage</dt><dd>{demoCandidate.careerStage}</dd></div>
-          </dl>
-        </article>
-
-        <article className="card">
-          <h2>Resume intelligence</h2>
-          {resumeAnalysis ? <><p>Transparent rules-based demo analysis for {demoJobs[0].title}; it is guidance, not a guarantee of fit or AI accuracy.</p><dl><div><dt>Strengths</dt><dd>{resumeAnalysis.strengths.join(", ") || "None identified"}</dd></div><div><dt>Gaps</dt><dd>{resumeAnalysis.gaps.join(", ") || "None identified"}</dd></div></dl><ul>{resumeAnalysis.guidance.map((guidance) => <li key={guidance}>{guidance}</li>)}</ul></> : <p>No resume has been added yet.</p>}
-        </article>
-      </section>
-
-      <section className="card">
-        <h2>Job matches</h2>
-        <div className="matchList">
-          {matches.map((match) => (
-            <article key={match.job.id} className="match">
-              <div><h3>{match.job.title}</h3><p>{match.job.employer} - {match.job.location} - {match.job.workMode}</p></div>
-              <strong>{match.score}%</strong>
-              <p>{match.explanation.join(". ")}.</p>
-              {match.missingRequiredSkills.length > 0 ? <small>Missing: {match.missingRequiredSkills.join(", ")}</small> : <small>All required skills matched.</small>}
-            </article>
-          ))}
-        </div>
-      </section>
-      </> : null}
-
-      {internalRole ? <>
-      <section className="grid three">
-        <article className="card metric"><span>Pipeline</span><strong>{pipelineSummary.active} active applications</strong><small>{pipelineSummary.counts.interview} interview-ready - {pipelineSummary.counts.placed} placed</small></article>
-        <article className="card metric"><span>Collected revenue</span><strong>${collectedRevenue.toLocaleString()}</strong><small>Pending billed fee: ${pendingRevenue.toLocaleString()} - invoice {demoInvoice.status}</small></article>
-        <article className="card metric"><span>Next event</span><strong>{demoEvents[0]!.name}</strong><small>{eventsSearch.events.length} within 25 miles - {demoEvents[0]!.tags.join(" / ")}</small></article>
-      </section>
-
-      <section className="grid three">
-        <article className="card">
-          <h2>Local map resources</h2>
-          <ul>{resourcesSearch.resources.map((resource) => <li key={resource.id}><strong>{resource.name}</strong><span>{resource.type} - {resource.location} - {resourcesSearch.center ? Math.round(distanceMiles(resourcesSearch.center, resource)) : "?"} mi</span></li>)}</ul>
-          <small>{resourcesSearch.message} Source: {resourcesSearch.source}.</small>
-        </article>
-
-        <article className="card">
-          <h2>Recruiter CRM</h2>
-          <div className="pipeline">{pipelineStages.map((stage) => <span key={stage} className={pipelineSummary.counts[stage] > 0 ? "active" : ""}>{stage} {pipelineSummary.counts[stage]}</span>)}</div>
-          <ul className="compactList">{pipelineSummary.nextActions.slice(0, 3).map((item) => <li key={item.applicationId}><strong>{item.applicationId}</strong><span>{item.action}</span></li>)}</ul>
-          <small>Submission is guarded by explicit candidate consent. {legalReviewLabel(true)}.</small>
-        </article>
-
-        <article className="card">
-          <h2>Networking engine</h2>
-          <p>Transparent demo workflow state - no live event integration.</p>
-          <dl>
-            <div><dt>RSVP</dt><dd>{demoRsvp.status}</dd></div>
-            <div><dt>Follow-ups</dt><dd>{demoFollowUps.length} open tasks</dd></div>
-            <div><dt>Event outcomes</dt><dd>{eventOutcome.employerLeads} leads, {eventOutcome.candidateReferrals} referrals</dd></div>
-            <div><dt>Event-attributed pipeline outcomes</dt><dd>{eventOutcome.interviewsScheduled} interviews, {eventOutcome.placementsAttributed} placements</dd></div>
-          </dl>
-        </article>
-      </section>
-      </> : null}
-
-      {internalRole ? <>
-      <section className="grid two">
-        <article className="card"><h2>Next actions</h2><ul className="actionList">{pipelineSummary.nextActions.map((item) => <li key={item.applicationId}><span>{item.stage}</span><strong>{item.action}</strong><small>{item.applicationId}</small></li>)}</ul></article>
-        <article className="card">
-          <h2>Legal and payment guardrails</h2>
-          <dl>
-            <div><dt>Representation</dt><dd>{repositories.agreements.get("agreement-representation-1")?.status}</dd></div>
-            <div><dt>Employer terms</dt><dd>{repositories.agreements.get("agreement-employer-1")?.status}</dd></div>
-            <div><dt>Guarantee</dt><dd>{repositories.feeTerms.get("fee-1")?.guaranteeDays} days</dd></div>
-            <div><dt>Payment plan</dt><dd>{repositories.paymentPlans.get("plan-1")?.installments} installments</dd></div>
-          </dl>
-          <small>{legalReviewLabel(true)}. Payment data is a demo status, not a processor connection.</small>
-        </article>
-      </section>
-      </> : null}
-
-      {internalRole ? <>
-      <section className="card"><h2>Integration health</h2><div className="statusGrid">{statuses.map((status) => <div key={status.name}><strong>{status.name}</strong><span className={status.dataMode}>{status.configurationStatus} / {status.dataMode}</span><small>{status.message}</small></div>)}</div></section>
-
-      <section className="card"><h2>Persistence status</h2><p>{databaseStatus.persistence === "demo-in-memory" ? "Demo persistence is active for this environment." : "A database URL is configured, but the PostgreSQL repository adapter is not implemented yet."}</p><div className="statusGrid databaseStatus"><div><strong>Database mode</strong><span className={databaseStatus.mode === "demo" ? "demo" : "live"}>{databaseStatus.mode}</span><small>{databaseStatus.databaseUrlConfigured ? "DATABASE_URL is configured." : "No application database URL is configured."}</small></div><div><strong>Migration contract</strong><span className={databaseStatus.migrations.ready ? "live" : "demo"}>{databaseStatus.migrations.ready ? "ready" : "not ready"}</span><small>{databaseStatus.migrations.count} migration(s), dry-run validated.</small></div><div><strong>Live validation</strong><span className={databaseStatus.liveValidation.configured ? "live" : "demo"}>{databaseStatus.liveValidation.status}</span><small>{databaseStatus.liveValidation.message}</small></div><div><strong>Writes</strong><span className={databaseStatus.livePersistenceReady ? "live" : "demo"}>{databaseStatus.livePersistenceReady ? "live" : "demo only"}</span><small>Configured live writes remain blocked until the adapter is implemented.</small></div></div></section>
-      </> : null}
-
-      <section className="card"><h2>Integration roadmap and license watch</h2><div className="integrations">{integrationCatalog.map((integration) => <article key={integration.name}><h3>{integration.name}</h3><p>{integration.purpose}</p><small>{integration.licenseOrTerms}</small></article>)}</div></section>
-    </main>
-  );
+  const adminOverview = <><section className="welcomePanel"><div><p className="eyebrow">Admin workspace</p><h3>See platform health without private workspace data.</h3><p>Aggregate oversight is available here. Candidate, employer, and recruiter records stay outside the admin projection.</p></div><div className="welcomeAction"><span>Authorization</span><strong>Enforced</strong><span className="statusBadge success">Boundary active</span></div></section>{modeNote}{commonActivity}</>;
+  const admin = <><section className="card introCard"><p className="eyebrow">Readiness & admin</p><h3>Platform boundaries</h3><p>Authentication remains demo-only, configured database mode fails closed, and provider status is shown without secrets or URLs.</p><div className="statusGrid"><div><strong>Authentication</strong><span className="demo">Demo only</span><small>No passwords or production sign-in.</small></div><div><strong>Persistence</strong><span className="demo">Fail closed</span><small>Demo records never appear as live data.</small></div><div><strong>Authorization</strong><span className="live">Enforced</span><small>Role and consent boundaries are active.</small></div></div></section><section className="card"><div className="sectionHeading"><div><p className="eyebrow">Provider health</p><h3>Integration readiness</h3></div><span className="dataBadge">Aggregate only</span></div><div className="statusGrid">{statuses.map((status) => <div key={status.name}><strong>{status.name}</strong><span className={status.dataMode}>{status.configurationStatus} / {status.dataMode}</span><small>{status.message}</small></div>)}</div></section></>;
+  return <ProductShell initialRole="admin" children={{ home: adminOverview, admin, documents: <section className="card introCard"><p className="eyebrow">Finance & documents</p><h3>Aggregate workflow readiness</h3><p>Admin views show readiness counts and status boundaries only. Private payment and document records remain scoped to their responsible workspace.</p></section> }} />;
 }

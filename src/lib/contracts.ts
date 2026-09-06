@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { isValidDateTime } from "@/lib/validation";
+import { isValidDateTime, isValidEmail } from "@/lib/validation";
 import type { ActivityOperation, ActivitySeverity, ActivityStatus, ResourceSearchCategory, ResourceType } from "@/types/domain";
 
 export const pipelineStageSchema = z.enum(["new", "review", "consent", "submitted", "interview", "offer", "placed", "closed"]);
@@ -98,7 +98,7 @@ const skillListSchema = z.array(z.string().trim().min(1).max(80)).max(40);
 
 export const candidateIntakeSchema = z.object({
   name: z.string().trim().min(2, "Name must be at least 2 characters").max(120),
-  email: z.string().trim().email("Enter a valid email address").max(254),
+  email: z.string().trim().refine(isValidEmail, "Enter a valid email address").max(254),
   location: z.string().trim().min(2, "Location or ZIP is required").max(120),
   targetRoles: z.array(z.string().trim().min(1).max(100)).min(1, "Add at least one target role").max(8),
   skills: skillListSchema.min(1, "Add at least one skill"),

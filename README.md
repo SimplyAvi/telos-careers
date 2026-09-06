@@ -109,6 +109,12 @@ The dashboard includes an Activity and notifications hub for every demo persona.
 
 Activity storage is intentionally process-scoped in demo mode and is labeled as demo activity in the UI. Configured database mode fails closed rather than presenting in-memory events as durable live records; the current Postgres adapter remains unimplemented.
 
+### Phase 13 account-first navigation
+
+The demo opens in an account-first career-network shell. The header keeps the active demo account and a visible `Switch demo account` control available while the sidebar exposes only the sections allowed for the current role. Candidate navigation includes Home, Profile & resume, Jobs & matches, Network, Resources & map, and Documents. Recruiters get CRM and workflow sections, employers get consent-backed candidate review, and admins get aggregate readiness oversight.
+
+Candidate profile creation uses the same shared email validator in the browser and `POST /api/candidates`. Invalid addresses receive an inline accessible error and a 400 API response. The demo account picker and session-recovery page are explicit that personas are not production authentication and that demo state is process-scoped. If a custom candidate persona is missing after refresh or process restart, the user gets a clear account-selection recovery path instead of a crash-like dead end. Production authentication, email verification delivery, durable sessions, and account persistence remain follow-up work behind the existing provider and repository boundaries. See [`docs/PHASE_13.md`](docs/PHASE_13.md) for reproduction evidence and diagnosis.
+
 ## Integration roadmap
 
 - BLS OEWS API, O*NET Web Services, CareerOneStop, and maps/geocoding now have live-capable shells behind the Phase 9 registry; tests mock all external calls.
