@@ -217,6 +217,9 @@ export interface ApplicationPacket {
   matchRationale: string[];
   attachments: Array<{ kind: "resume" | "portfolio" | "other"; fileName: string; source: "profile" | "candidate" | "demo"; included: boolean }>;
   coverLetterVersionId?: string;
+  approvedPacketVersion?: number;
+  approvedCoverLetterVersionId?: string;
+  approvedDestinationId?: string;
   submissionStatus: ApplicationSubmissionStatus;
   failureReason?: string;
   retryable: boolean;

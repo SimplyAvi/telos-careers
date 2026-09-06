@@ -4,7 +4,7 @@ import { getRepositoryBackend, repositoryUnavailableResponse } from "@/lib/repos
 import { getRuntimeConfigStatus } from "@/lib/runtime-config";
 import { authErrorResponse, getAuthSession, requireCandidateOwnership, requireRole } from "@/lib/auth";
 import { getApplicationDestinationProvider, applicationDestinations } from "@/lib/application-providers";
-import { approveApplicationPacket, buildApplicationPacket, createApplicationAudit, createCoverLetterSuggestion, saveCoverLetterVersion, updatePacketSubmission } from "@/lib/application-pipeline";
+import { approveApplicationPacket, buildApplicationPacket, createApplicationAudit, createCoverLetterSuggestion, hasCurrentCandidateApproval, saveCoverLetterVersion, updatePacketSubmission } from "@/lib/application-pipeline";
 import { advanceApplication } from "@/lib/workflows";
 import { newActivityOperationId, recordActivityEvent, safeErrorMessage } from "@/lib/observability";
 import type { Application, ApplicationPacket, AuthSession, CoverLetterVersion } from "@/types/domain";
@@ -23,9 +23,23 @@ function featureEnabled(): boolean {
   return getRuntimeConfigStatus().featureFlags.applicationPipeline.enabled;
 }
 
-function visiblePacket(session: AuthSession, packet: ApplicationPacket): boolean {
+function recruiterOwnsApplication(session: AuthSession, application: Application | undefined): boolean {
+  return session.actor.role === "recruiter" && Boolean(application && application.ownerId === session.actor.recruiterId);
+}
+
+function visiblePacket(session: AuthSession, packet: ApplicationPacket, repositories: ReturnType<typeof getRepositoryBackend>["repositories"]): boolean {
   if (session.actor.role === "candidate") return packet.candidateId === session.actor.candidateId;
-  return session.actor.role === "recruiter";
+  if (session.actor.role === "recruiter") return recruiterOwnsApplication(session, repositories.applications.get(packet.applicationId));
+  return false;
+}
+
+function recruiterCanUseContext(session: AuthSession, candidateId: string, jobId: string, repositories: ReturnType<typeof getRepositoryBackend>["repositories"]): boolean {
+  if (session.actor.role !== "recruiter") return false;
+  const ownedApplications = repositories.applications.list().filter((application) => recruiterOwnsApplication(session, application));
+  const candidateAuthorized = ownedApplications.some((application) => application.candidateId === candidateId);
+  const job = repositories.jobs.get(jobId);
+  const jobAuthorized = ownedApplications.some((application) => application.jobId === jobId) || job?.source.includes("recruiter intake");
+  return candidateAuthorized && jobAuthorized;
 }
 
 function packetView(packet: ApplicationPacket, coverLetters: CoverLetterVersion[], repositories: ReturnType<typeof getRepositoryBackend>["repositories"]) {
@@ -72,14 +86,14 @@ export function GET(request: Request) {
     const denied = authErrorResponse(access);
     return NextResponse.json(denied.body, { status: denied.status });
   }
-  const packets = backend.repositories.applicationPackets.list().filter((packet) => visiblePacket(session!, packet));
+  const packets = backend.repositories.applicationPackets.list().filter((packet) => visiblePacket(session!, packet, backend.repositories));
   if (session!.actor.role === "admin") {
     return NextResponse.json({ destinations: applicationDestinations, summary: { total: backend.repositories.applicationPackets.list().length, byStatus: Object.fromEntries([...new Set(backend.repositories.applicationPackets.list().map((packet) => packet.status))].map((status) => [status, backend.repositories.applicationPackets.list().filter((packet) => packet.status === status).length])) }, dataMode: backend.config.mode, auth: { mode: session!.mode, role: session!.actor.role }, message: "Admin oversight exposes aggregate application readiness only." });
   }
   const covers = backend.repositories.coverLetterVersions.list().filter((cover) => packets.some((packet) => packet.applicationId === cover.applicationId));
-  const applications = backend.repositories.applications.list().filter((application) => session!.actor.role === "recruiter" || application.candidateId === session!.actor.candidateId);
-  const jobs = backend.repositories.jobs.list();
-  const candidates = session!.actor.role === "recruiter" ? backend.repositories.candidates.list() : backend.repositories.candidates.list().filter((candidate) => candidate.id === session!.actor.candidateId);
+  const applications = backend.repositories.applications.list().filter((application) => session!.actor.role === "recruiter" ? recruiterOwnsApplication(session!, application) : application.candidateId === session!.actor.candidateId);
+  const jobs = backend.repositories.jobs.list().filter((job) => session!.actor.role === "candidate" || packets.some((packet) => packet.jobId === job.id) || (session!.actor.role === "recruiter" && job.source.includes("recruiter intake")));
+  const candidates = backend.repositories.candidates.list().filter((candidate) => session!.actor.role === "recruiter" ? applications.some((application) => application.candidateId === candidate.id) : candidate.id === session!.actor.candidateId);
   const audit = backend.repositories.applicationAudit.list().filter((item) => packets.some((packet) => packet.id === item.applicationId || packet.applicationId === item.applicationId));
   return NextResponse.json({ packets: packets.map((packet) => packetView(packet, covers, backend.repositories)), coverLetters: covers, audit, applications, jobs, candidates, destinations: applicationDestinations, dataMode: backend.config.mode, persistence: backend.persistence, auth: { mode: session!.mode, role: session!.actor.role }, message: "Application packets are demo records. External destinations remain user-controlled and are never auto-submitted." });
 }
@@ -109,6 +123,7 @@ export async function POST(request: Request) {
         const ownership = requireCandidateOwnership(actor, data.candidateId);
         if (!ownership.allowed) { const denied = authErrorResponse(ownership); return NextResponse.json(denied.body, { status: denied.status }); }
       }
+      if (actor.actor.role === "recruiter" && !recruiterCanUseContext(actor, data.candidateId, data.jobId, repositories)) return NextResponse.json({ error: "This candidate and job are outside your authorized recruiter context", code: "recruiter_context_required" }, { status: 403 });
       const candidate = repositories.candidates.get(data.candidateId);
       if (!candidate) return notFound("candidate", data.candidateId);
       const job = repositories.jobs.get(data.jobId);
@@ -132,7 +147,7 @@ export async function POST(request: Request) {
     const packet = packetId ? repositories.applicationPackets.get(packetId) : undefined;
     activePacket = packet;
     if (packetId && !packet) return notFound("packet", packetId);
-    if (packet && !visiblePacket(actor, packet)) return NextResponse.json({ error: "This packet is outside your authorized candidate context", code: "candidate_ownership_required" }, { status: 403 });
+    if (packet && !visiblePacket(actor, packet, repositories)) return NextResponse.json({ error: "This packet is outside your authorized candidate or recruiter context", code: "authorized_context_required" }, { status: 403 });
 
     if (data.action === "batch-approve") {
       if (actor.actor.role !== "candidate") return NextResponse.json({ error: "Only a candidate can approve an application batch", code: "candidate_approval_required" }, { status: 403 });
@@ -184,7 +199,9 @@ export async function POST(request: Request) {
       return NextResponse.json({ packet: approved, dataMode: backend.config.mode, message: "Application packet approved by candidate." });
     }
     if (data.action === "submit" || data.action === "retry") {
-      if (packet.status !== "approved_by_candidate") return NextResponse.json({ error: "Candidate approval is required before submission", code: "candidate_approval_required" }, { status: 422 });
+      if (!hasCurrentCandidateApproval(packet)) return NextResponse.json({ error: "Candidate approval is required for this exact packet and cover-letter version", code: "candidate_approval_required" }, { status: 422 });
+      if (data.action === "submit" && packet.status !== "approved_by_candidate") return NextResponse.json({ error: "A failed packet must use retry when the failure is retryable", code: "retry_required" }, { status: 422 });
+      if (data.action === "retry" && !(packet.status === "failed" && packet.retryable)) return NextResponse.json({ error: "Only retryable failed submissions can be retried", code: "retry_not_available" }, { status: 422 });
       const provider = getApplicationDestinationProvider(packet.destination);
       const result = provider.submit(packet);
       const updated = updatePacketSubmission(packet, result.status, timestamp, result.status === "failed" ? result.message : undefined, result.retryable);

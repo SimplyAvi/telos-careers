@@ -95,14 +95,21 @@ export function saveCoverLetterVersion(packet: ApplicationPacket, content: strin
     createdAt: updatedAt,
     updatedAt,
   };
-  return { packet: { ...packet, packetVersion: packet.packetVersion + 1, coverLetterVersionId: coverLetter.id, updatedAt }, coverLetter };
+  return { packet: { ...packet, packetVersion: packet.packetVersion + 1, coverLetterVersionId: coverLetter.id, status: "ready_for_review", submissionStatus: "not_started", failureReason: undefined, retryable: false, approvedPacketVersion: undefined, approvedCoverLetterVersionId: undefined, approvedDestinationId: undefined, updatedAt }, coverLetter };
 }
 
 export function approveApplicationPacket(packet: ApplicationPacket, source: ApplicationApprovalSource, approvedAt = new Date().toISOString()): ApplicationPacket {
   assertValidDateTime(approvedAt, "Application approval timestamp");
   if (!packet.coverLetterVersionId) throw new Error("A cover letter version is required before approval");
   if (!["draft", "ready_for_review"].includes(packet.status)) throw new Error("Only a packet ready for review can be approved");
-  return { ...packet, status: "approved_by_candidate", submissionStatus: "ready_to_submit", updatedAt: approvedAt };
+  return { ...packet, status: "approved_by_candidate", submissionStatus: "ready_to_submit", approvedPacketVersion: packet.packetVersion, approvedCoverLetterVersionId: packet.coverLetterVersionId, approvedDestinationId: packet.destination.id, updatedAt: approvedAt };
+}
+
+export function hasCurrentCandidateApproval(packet: ApplicationPacket): boolean {
+  return ["approved_by_candidate", "failed"].includes(packet.status) &&
+    packet.approvedPacketVersion === packet.packetVersion &&
+    packet.approvedCoverLetterVersionId === packet.coverLetterVersionId &&
+    packet.approvedDestinationId === packet.destination.id;
 }
 
 export function updatePacketSubmission(packet: ApplicationPacket, status: ApplicationSubmissionStatus, updatedAt = new Date().toISOString(), failureReason?: string, retryable = false): ApplicationPacket {
