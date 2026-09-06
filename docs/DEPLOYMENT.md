@@ -23,6 +23,7 @@ Inject configuration at runtime from Automic Vault or the hosting provider's sec
 | `SCHEDULING_PROVIDER`, `SCHEDULING_API_URL`, `SCHEDULING_API_KEY` | Future path | Configuration does not schedule an interview. The live scheduling client is not implemented. |
 | `TELOS_ENABLE_LIVE_PROVIDERS` | Optional | Defaults to enabled; `false` prevents live provider construction and invocation, preserves demo fallback, and reports a disabled-by-feature-flag state. Missing credentials still select safe demo fallback. |
 | `TELOS_ENABLE_PAYMENTS`, `TELOS_ENABLE_SCHEDULING`, `TELOS_ENABLE_DOCUMENTS` | Optional | Explicit feature flags reported by readiness. Payment and scheduling flags must remain off until their adapters are approved. |
+| `TELOS_ENABLE_APPLICATION_PIPELINE` | Optional | Defaults to enabled in demo mode; `false` disables the assisted application API and Apply Hub. Configured database mode still fails closed until packet, audit, and activity persistence is implemented. |
 
 The status APIs report states such as `demo`, `configured`, `live-capable`, `missing-credentials`, `disabled`, `invalid`, and `unimplemented`. `live-capable` means the typed client can be selected after complete configuration and an enabled live-provider flag; it is not a guarantee that the remote service is available. Every response containing provider or discovery data carries its actual `dataMode` and fallback metadata.
 
