@@ -36,11 +36,8 @@ function visiblePacket(session: AuthSession, packet: ApplicationPacket, reposito
 function recruiterCanUseContext(session: AuthSession, candidateId: string, jobId: string, repositories: ReturnType<typeof getRepositoryBackend>["repositories"]): boolean {
   if (session.actor.role !== "recruiter") return false;
   const ownedApplications = repositories.applications.list().filter((application) => recruiterOwnsApplication(session, application));
-  const candidateAuthorized = ownedApplications.some((application) => application.candidateId === candidateId);
-  const job = repositories.jobs.get(jobId);
-  const jobAuthorized = Boolean(job?.recruiterId === session.actor.recruiterId) && ownedApplications.some((application) => application.jobId === jobId || application.candidateId === candidateId);
   const existingApplication = repositories.applications.list().find((application) => application.candidateId === candidateId && application.jobId === jobId);
-  return candidateAuthorized && jobAuthorized && (!existingApplication || recruiterOwnsApplication(session, existingApplication));
+  return Boolean(existingApplication && recruiterOwnsApplication(session, existingApplication) && repositories.jobs.get(jobId)?.recruiterId === session.actor.recruiterId);
 }
 
 function packetView(packet: ApplicationPacket, coverLetters: CoverLetterVersion[], repositories: ReturnType<typeof getRepositoryBackend>["repositories"]) {
@@ -220,6 +217,9 @@ export async function POST(request: Request) {
         }
         recordAudit(repositories, updated, actor, "submitted", timestamp, "submitted");
         activity(repositories, actor, updated, "success", "application_submission_completed", "Application submitted", "A labeled demo submission was recorded after candidate approval.", "Review the submission audit and wait for employer activity.");
+      } else if (result.status === "failed") {
+        recordAudit(repositories, updated, actor, "failed", timestamp, "failed", { failureReason: result.message, retryable: result.retryable });
+        activity(repositories, actor, updated, "failed", "application_submission_failed", "Application submission failed", "The destination did not accept the application through the available path.", result.retryable ? "Retry after confirming the destination is ready." : "Review the failure and use the destination's official process.");
       } else {
         recordAudit(repositories, updated, actor, "submission_attempted", timestamp, "ready_to_submit");
         activity(repositories, actor, updated, "waiting", "application_submission_ready", "Application is ready to submit", "This destination needs a user-controlled step; Telos did not submit the application.", "Complete the guided next action in the destination site.");

@@ -252,10 +252,11 @@ function matchesScope(session: AuthSession, event: ApplicationEvent): boolean {
 
 /** Returns only events the current persona is allowed to see. Admins receive aggregate events by default. */
 export function visibleActivityEvents(session: AuthSession, repositories: DemoRepositories, limit = 50): ApplicationEvent[] {
-  return repositories.activityEvents.list()
+  const events = repositories.activityEvents.list()
     .filter((event) => event.audience.includes(session.actor.role))
     .filter((event) => session.actor.role !== "admin" || event.visibility === "aggregate" || event.audience.includes("admin"))
     .filter((event) => matchesScope(session, event))
     .sort((left, right) => right.occurredAt.localeCompare(left.occurredAt))
     .slice(0, Math.max(1, Math.min(100, limit)));
+  return session.actor.role === "admin" ? events.map((event) => ({ ...event, actor: undefined, scope: undefined })) : events;
 }
