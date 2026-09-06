@@ -1,5 +1,5 @@
 import { demoCandidate, demoJobs, demoResources } from "@/data/demo";
-import { demoApplications, demoEvents, demoInvoice, demoPlacement, demoEmployer, demoRecruiter } from "@/data/workflows";
+import { demoApplications, demoEvents, demoInvoice, demoPlacement, demoEmployer, demoEmployerTwo, demoEmployerThree, demoRecruiter } from "@/data/workflows";
 import { createRepositories, type DemoRepositories } from "@/lib/repositories";
 import { createFollowUps, rsvpToEvent } from "@/lib/workflows";
 import { createPaymentPlan } from "@/lib/billing";
@@ -81,6 +81,8 @@ export function createDemoRepositories(): DemoRepositories {
   repositories.resumes.save(demoResume);
   demoJobs.forEach((job) => repositories.jobs.save(job));
   repositories.employers.save(demoEmployer);
+  repositories.employers.save(demoEmployerTwo);
+  repositories.employers.save(demoEmployerThree);
   repositories.recruiters.save(demoRecruiter);
   repositories.agencies.save(demoAgency);
   repositories.jobOrders.save(demoJobOrder);

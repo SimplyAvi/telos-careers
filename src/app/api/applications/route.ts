@@ -132,6 +132,7 @@ export async function POST(request: Request) {
       if (!candidate) return notFound("candidate", data.candidateId);
       const job = repositories.jobs.get(data.jobId);
       if (!job) return notFound("job", data.jobId);
+      if (!job.employerId || !repositories.employers.get(job.employerId)) return NextResponse.json({ error: "This job has no unambiguous employer context", code: "employer_context_required" }, { status: 422 });
       const matchingApplications = repositories.applications.list().filter((item) => item.candidateId === candidate.id && item.jobId === job.id);
       let application = matchingApplications.find((item) => !terminalApplication(item));
       if (!application && matchingApplications.some(terminalApplication)) return NextResponse.json({ error: "A packet cannot be created for a terminal application", code: "terminal_application" }, { status: 422 });

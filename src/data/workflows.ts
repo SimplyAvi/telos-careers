@@ -1,6 +1,8 @@
 import type { Application, CareerEvent, Employer, Invoice, Placement, Recruiter } from "@/types/domain";
 
 export const demoEmployer: Employer = { id: "emp-1", name: "Northside Health Group", industry: "Healthcare", location: "Chicago, IL", contactName: "Maya Patel", status: "active" };
+export const demoEmployerTwo: Employer = { id: "emp-2", name: "Loop Logistics", industry: "Logistics", location: "United States", contactName: "Demo hiring team", status: "active" };
+export const demoEmployerThree: Employer = { id: "emp-3", name: "Lakefront Manufacturing", industry: "Manufacturing", location: "Evanston, IL", contactName: "Demo hiring team", status: "active" };
 export const demoRecruiter: Recruiter = { id: "rec-1", name: "Avery Brooks", email: "avery@example.test", agencyId: "agency-1", active: true };
 export const demoApplications: Application[] = [
   { id: "app-1", candidateId: "cand-demo", jobId: "job-1", stage: "placed", appliedAt: "2026-08-20T00:00:00Z", ownerId: "rec-1", notes: ["Hiring manager confirmed transferable support experience"], consentStatus: "granted", consentSource: "signed representation agreement", consentActor: "cand-demo", consentAt: "2026-08-20T14:30:00Z", consentReason: "Candidate approved Northside Health Group submission", authorizedSubmission: { reason: "Candidate approved Northside Health Group submission", actor: "cand-demo", timestamp: "2026-08-20T14:30:00Z", consentSource: "signed representation agreement" } },

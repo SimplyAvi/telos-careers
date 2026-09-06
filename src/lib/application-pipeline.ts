@@ -46,6 +46,7 @@ export function createCoverLetterSuggestion(candidate: CandidateProfile, job: Jo
 
 export function buildApplicationPacket(application: Application, candidate: CandidateProfile, job: JobPosting, resume: Resume | undefined, createdAt = new Date().toISOString()): { packet: ApplicationPacket; coverLetter: CoverLetterVersion } {
   assertValidDateTime(createdAt, "Application packet createdAt");
+  if (!job.employerId) throw new Error("An employer is required for application packet creation");
   const destination = getApplicationDestination(job);
   const match = rankJobs(candidate, [job])[0];
   const rationale = match?.explanation ?? ["This role was selected from the available job matches."];
@@ -121,6 +122,7 @@ export function updatePacketSubmission(packet: ApplicationPacket, status: Applic
 
 export function createApplicationAudit(packet: ApplicationPacket, actorId: string, actorRole: ApplicationAuditRecord["actorRole"], action: ApplicationAuditRecord["action"], timestamp: string, submissionStatus: ApplicationSubmissionStatus, options: { approvalSource?: ApplicationApprovalSource; failureReason?: string; retryable?: boolean } = {}): ApplicationAuditRecord {
   assertValidDateTime(timestamp, "Application audit timestamp");
+  if (!packet.employerId) throw new Error("An employer is required for application audit records");
   return {
     id: `application-audit-${randomUUID().replaceAll("-", "").slice(0, 20)}`,
     applicationId: packet.applicationId,
