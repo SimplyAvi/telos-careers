@@ -43,7 +43,7 @@ export function ProductShell({ initialRole, children }: { initialRole: AuthRole;
     const sync = () => {
       if (switchingToRef.current) return;
       const persistedPersona = window.localStorage.getItem("telos-demo-persona");
-      const nextRole = roleFromPersona(getDemoPersona());
+      const nextRole = persistedPersona ? roleFromPersona(getDemoPersona()) : null;
       if (persistedPersona && (!nextRole || nextRole !== initialRole)) {
         clearDemoPersona();
         setRenderState("recovery");

@@ -26,4 +26,13 @@ describe("ProductShell", () => {
     expect(screen.queryByText("Admin private workspace")).toBeNull();
     expect(screen.queryByRole("button", { name: "Readiness & admin" })).toBeNull();
   });
+
+  it("keeps the server workspace role when client persona storage is absent", () => {
+    localStorage.removeItem("telos-demo-persona");
+    render(<ProductShell initialRole="admin" children={{ home: <p>Admin workspace</p> }} />);
+
+    expect(screen.getByRole("heading", { name: "Admin home" })).toBeTruthy();
+    expect(screen.getByText("Admin workspace", { selector: ".workspaceContent p" })).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Candidate home" })).toBeNull();
+  });
 });
