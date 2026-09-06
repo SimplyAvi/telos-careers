@@ -40,6 +40,10 @@ function recruiterCanUseContext(session: AuthSession, candidateId: string, jobId
   return Boolean(existingApplication && recruiterOwnsApplication(session, existingApplication) && repositories.jobs.get(jobId)?.recruiterId === session.actor.recruiterId);
 }
 
+function terminalApplication(application: Application): boolean {
+  return ["submitted", "placed", "closed"].includes(application.stage);
+}
+
 function packetView(packet: ApplicationPacket, coverLetters: CoverLetterVersion[], repositories: ReturnType<typeof getRepositoryBackend>["repositories"]) {
   const candidate = repositories.candidates.get(packet.candidateId);
   const job = repositories.jobs.get(packet.jobId);
@@ -128,7 +132,9 @@ export async function POST(request: Request) {
       if (!candidate) return notFound("candidate", data.candidateId);
       const job = repositories.jobs.get(data.jobId);
       if (!job) return notFound("job", data.jobId);
-      let application = repositories.applications.list().find((item) => item.candidateId === candidate.id && item.jobId === job.id);
+      const matchingApplications = repositories.applications.list().filter((item) => item.candidateId === candidate.id && item.jobId === job.id);
+      let application = matchingApplications.find((item) => !terminalApplication(item));
+      if (!application && matchingApplications.some(terminalApplication)) return NextResponse.json({ error: "A packet cannot be created for a terminal application", code: "terminal_application" }, { status: 422 });
       if (!application) {
         application = { id: `app-${candidate.id}-${job.id}`, candidateId: candidate.id, jobId: job.id, stage: "review", appliedAt: timestamp, ownerId: actor.actor.id, notes: ["Application packet prepared from a selected job match."] } satisfies Application;
         repositories.applications.save(application);
