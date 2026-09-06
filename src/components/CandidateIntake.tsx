@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import { getDemoAuthHeaders, getDemoPersona, setDemoPersona } from "@/lib/demo-auth-client";
+import { isValidEmail } from "@/lib/validation";
 
 type WorkMode = "remote" | "hybrid" | "onsite";
 type IntakeStep = "profile" | "resume" | "review" | "saved";
@@ -74,6 +75,7 @@ export function CandidateIntake({ dataMode, persistence }: IntakeProps) {
   const [skillToAdd, setSkillToAdd] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [emailError, setEmailError] = useState("");
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -95,6 +97,12 @@ export function CandidateIntake({ dataMode, persistence }: IntakeProps) {
     setNotice("");
     const targetRoles = splitList(form.targetRoles);
     const skills = splitList(form.skills);
+    if (!isValidEmail(form.email)) {
+      setEmailError("Enter a valid email address, such as jordan@example.com.");
+      setError("Check the highlighted email field before continuing.");
+      return;
+    }
+    setEmailError("");
     if (!form.name.trim() || !form.email.trim() || !form.location.trim() || targetRoles.length === 0 || skills.length === 0 || workModes.length === 0) {
       setError("Add your name, email, location or ZIP, at least one target role, one skill, and one work preference.");
       return;
@@ -192,6 +200,7 @@ export function CandidateIntake({ dataMode, persistence }: IntakeProps) {
     setReviewedSkills([]);
     setSkillToAdd("");
     setError("");
+    setEmailError("");
     setNotice("");
   };
 
@@ -220,11 +229,11 @@ export function CandidateIntake({ dataMode, persistence }: IntakeProps) {
       {candidatePersonaActive && notice ? <p className="formAlert success" role="status">{notice}</p> : null}
 
       {candidatePersonaActive && step === "profile" ? (
-        <form className="intakeForm" onSubmit={submitProfile}>
+        <form className="intakeForm" noValidate onSubmit={submitProfile}>
           <div className="formIntro"><span className="stepLabel">01 / Profile basics</span><strong>Start with the details employers need to understand your direction.</strong></div>
           <div className="formGrid two">
             <label>Name<input value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} placeholder="Jordan Candidate" autoComplete="name" /></label>
-            <label>Email<input type="email" value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} placeholder="jordan@example.com" autoComplete="email" /></label>
+            <label htmlFor="candidate-email">Email<input id="candidate-email" aria-label="Email" type="email" value={form.email} onChange={(event) => { setForm({ ...form, email: event.target.value }); if (emailError) setEmailError(isValidEmail(event.target.value) ? "" : "Enter a valid email address, such as jordan@example.com."); }} onBlur={() => { if (form.email && !isValidEmail(form.email)) setEmailError("Enter a valid email address, such as jordan@example.com."); }} placeholder="jordan@example.com" autoComplete="email" aria-invalid={Boolean(emailError)} aria-describedby={emailError ? "candidate-email-error" : undefined} />{emailError ? <span id="candidate-email-error" className="fieldError" role="alert">{emailError}</span> : <span className="fieldHint">We use this to identify your demo account. No email is sent.</span>}</label>
             <label>Location or ZIP<input value={form.location} onChange={(event) => setForm({ ...form, location: event.target.value })} placeholder="Chicago, IL or 60601" /></label>
             <label>Target roles <span className="fieldHint">comma-separated</span><input value={form.targetRoles} onChange={(event) => setForm({ ...form, targetRoles: event.target.value })} placeholder="IT Support Specialist, Help Desk Analyst" /></label>
             <label>Skills <span className="fieldHint">comma-separated</span><input value={form.skills} onChange={(event) => setForm({ ...form, skills: event.target.value })} placeholder="customer support, troubleshooting, Windows" /></label>

@@ -1,0 +1,88 @@
+"use client";
+
+import { useEffect, useState, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
+import type { AuthRole } from "@/types/domain";
+import { getDemoPersona, setDemoPersona } from "@/lib/demo-auth-client";
+
+type SectionId = "home" | "profile" | "jobs" | "network" | "resources" | "crm" | "review" | "documents" | "admin";
+
+const roleDetails: Record<AuthRole, { label: string; name: string; initials: string; description: string }> = {
+  candidate: { label: "Candidate", name: "Jordan Candidate", initials: "JC", description: "Build your profile, discover roles, and keep your next step moving." },
+  recruiter: { label: "Recruiter", name: "Avery Brooks", initials: "AB", description: "Run a consent-aware candidate pipeline with clear follow-ups." },
+  employer: { label: "Employer", name: "Maya Patel", initials: "MP", description: "Review only candidates submitted to your job orders." },
+  admin: { label: "Admin", name: "Telos operations", initials: "TO", description: "Monitor aggregate platform readiness and boundaries." },
+};
+
+const roleNav: Record<AuthRole, Array<{ id: SectionId; label: string; icon: string }>> = {
+  candidate: [{ id: "home", label: "Home", icon: "⌂" }, { id: "profile", label: "Profile & resume", icon: "◎" }, { id: "jobs", label: "Jobs & matches", icon: "▣" }, { id: "network", label: "Network", icon: "◌" }, { id: "resources", label: "Resources & map", icon: "⌖" }, { id: "documents", label: "Documents", icon: "▤" }],
+  recruiter: [{ id: "home", label: "Home", icon: "⌂" }, { id: "crm", label: "Recruiter CRM", icon: "▦" }, { id: "network", label: "Network & events", icon: "◌" }, { id: "resources", label: "Resources", icon: "⌖" }, { id: "documents", label: "Finance & documents", icon: "▤" }],
+  employer: [{ id: "home", label: "Home", icon: "⌂" }, { id: "review", label: "Candidate review", icon: "◉" }, { id: "network", label: "Network & events", icon: "◌" }, { id: "documents", label: "Documents", icon: "▤" }],
+  admin: [{ id: "home", label: "Home", icon: "⌂" }, { id: "admin", label: "Readiness & admin", icon: "◈" }, { id: "documents", label: "Finance & documents", icon: "▤" }],
+};
+
+function roleFromPersona(persona: string): AuthRole {
+  if (persona === "recruiter" || persona === "employer" || persona === "admin") return persona;
+  return "candidate";
+}
+
+export function ProductShell({ initialRole, children }: { initialRole: AuthRole; children: Partial<Record<SectionId, ReactNode>> }) {
+  const router = useRouter();
+  const [role, setRole] = useState<AuthRole>(initialRole);
+  const [section, setSection] = useState<SectionId>("home");
+  const [switcherOpen, setSwitcherOpen] = useState(false);
+  const details = roleDetails[role];
+  const nav = roleNav[role];
+
+  useEffect(() => {
+    const sync = () => setRole(roleFromPersona(getDemoPersona()));
+    sync();
+    window.addEventListener("telos-demo-persona-change", sync);
+    return () => window.removeEventListener("telos-demo-persona-change", sync);
+  }, []);
+
+  useEffect(() => {
+    setSection("home");
+    const syncHash = () => {
+      const candidate = window.location.hash.slice(1) as SectionId;
+      if (roleNav[role].some((item) => item.id === candidate)) setSection(candidate);
+    };
+    window.addEventListener("hashchange", syncHash);
+    syncHash();
+    return () => window.removeEventListener("hashchange", syncHash);
+  }, [role]);
+
+  const switchRole = (nextRole: AuthRole) => {
+    setSwitcherOpen(false);
+    setDemoPersona(nextRole);
+    setRole(nextRole);
+    setSection("home");
+    router.refresh();
+  };
+
+  return (
+    <div className="productFrame">
+      <header className="topBar">
+        <a className="wordmark" href="#home" onClick={(event) => { event.preventDefault(); setSection("home"); }}><span className="brandMark smallMark">T</span><span>telos<span className="wordmarkAccent">careers</span></span></a>
+        <div className="topBarRight">
+          <span className="demoPill"><span className="statusDot" />Demo workspace</span>
+          <div className="accountSwitcher">
+            <button className="accountButton" type="button" aria-expanded={switcherOpen} aria-haspopup="listbox" onClick={() => setSwitcherOpen((open) => !open)}><span className="avatar">{details.initials}</span><span><strong>{details.name}</strong><small>{details.label} account</small></span><span aria-hidden="true">⌄</span></button>
+            {switcherOpen ? <div className="accountMenu" role="listbox" aria-label="Switch demo account">{(Object.keys(roleDetails) as AuthRole[]).map((item) => <button key={item} type="button" role="option" aria-selected={item === role} onClick={() => switchRole(item)}><span className="avatar mini">{roleDetails[item].initials}</span><span><strong>{roleDetails[item].label} demo</strong><small>{roleDetails[item].description}</small></span></button>)}</div> : null}
+          </div>
+        </div>
+      </header>
+      <div className="shellLayout">
+        <aside className="sideNav" aria-label="Workspace navigation">
+          <div className="sideIntro"><span className="eyebrow">Your workspace</span><h1>{details.label} home</h1><p>{details.description}</p></div>
+          <nav><span className="navLabel">Navigate</span>{nav.map((item) => <button key={item.id} className={`navItem ${section === item.id ? "active" : ""}`} type="button" aria-current={section === item.id ? "page" : undefined} onClick={() => setSection(item.id)}><span className="navIcon" aria-hidden="true">{item.icon}</span>{item.label}</button>)}</nav>
+          <div className="sideBoundary"><span className="statusDot" /><div><strong>Demo only</strong><small>Persona switching is visible and safe. No production credentials are used.</small></div></div>
+        </aside>
+        <main className="workspaceMain" id="home">
+          <div className="workspaceTopline"><div><p className="eyebrow">{details.label} workspace</p><h2>{nav.find((item) => item.id === section)?.label ?? "Home"}</h2></div><button className="switchRoleButton" type="button" onClick={() => setSwitcherOpen(true)}>Switch demo account <span aria-hidden="true">↗</span></button></div>
+          <div className="workspaceContent">{children[section] ?? <section className="card"><h3>This area is ready for your next step</h3><p>Choose another workspace section from the navigation.</p></section>}</div>
+        </main>
+      </div>
+    </div>
+  );
+}
