@@ -1,0 +1,48 @@
+# Phase 16 production-shaped authentication and organization accounts
+
+Phase 16 is the identity and tenancy foundation for a future production auth provider. It intentionally keeps the local demo useful and honest while giving future provider and database adapters stable typed seams.
+
+## Transition fix
+
+The end-user reproduction was: create a demo account from the shell, then observe the shell remain on `Switching to your candidate workspace` even though a fresh navigation resolved the new `candidate:<id>` persona.
+
+- Trigger: onboarding calls `setDemoPersona` and `router.refresh()` after creating a new account.
+- Masking condition: the server role remains unchanged for candidate-to-candidate onboarding, so the previous role-change effect never runs.
+- Visible symptom: the client `switchingTo` state remains set until a full navigation, hiding the ready workspace.
+
+The shell now wraps refresh in a React transition and clears the switching state when that refresh completes. The regression test covers the same-role candidate onboarding path and verifies that no manual navigation is needed.
+
+## Domain records
+
+`src/types/domain.ts` defines the following records:
+
+- `AuthUser` is the provider-neutral identity with normalized email, verification status, and a credential mode. No password or raw token field exists.
+- `AuthAccount` links a user to an individual candidate account or an organization account.
+- `AuthSessionRecord` is the durable-session seam for provider-backed sessions and organization role selection.
+- `Organization` supports `employer` and `recruiter` types. `OrganizationMembership` supports `owner`, `admin`, and `member` roles.
+- `OrganizationInvitation` is an expiring, status-tracked invitation with simulated, provider, or not-configured delivery. It stores no invitation secret.
+- `VerificationRequest` is an expiring request record. In demo mode it reports simulated delivery; without a provider it reports not-configured.
+- `AuthEvent` is a safe, aggregate-capable record for sign-up, organization, invitation, session, and verification events.
+
+The in-memory demo repository seeds identity records for its fixed personas. Created candidate accounts link to the candidate profile; created employer and recruiter accounts link to an organization owner membership. The existing `DemoAccount` remains only the browser persona-switcher projection.
+
+## API boundaries
+
+- `POST /api/onboarding` and `POST /api/accounts` create the role-specific candidate, employer, or recruiter path.
+- `POST /api/organizations` requires an employer or recruiter session and creates an owner organization of the matching type.
+- `POST /api/invitations` requires an owner or admin membership and validates organization, email, role, duplicate pending invitations, and active membership conflicts.
+- `GET|POST /api/session` reports demo session state or recovers a valid demo persona. Production recovery returns a clear provider/database readiness response.
+- `GET|POST /api/verification` reports verification readiness and creates a simulated request in demo mode. It never sends email without a configured provider.
+
+All routes use the existing server-side role checks. Organization context is additive: employer access still requires the employer's own job order and authorized candidate submission, recruiter access still requires the existing recruiter workflow boundaries, and candidates remain self-owned.
+
+## Live-mode readiness
+
+The current runtime supports a useful open-source/local demo path only. Production deployment requires all of the following before enabling live sign-in:
+
+1. A reviewed auth provider adapter that validates secure sessions, rotates session material, and returns the existing `AuthSession` contract.
+2. A PostgreSQL repository adapter and migrations for the identity, organization, membership, invitation, verification, and auth-event records.
+3. A verified email provider for verification and invitation delivery, with allowlisted templates and retry/audit behavior.
+4. Provider-backed organization membership checks at every protected route, plus retention and access-review policy for auth events.
+
+Until those are implemented, configured database mode and production auth mode fail closed. Environment values belong in Automic Vault or the deployment secret manager, injected at runtime. No secrets, credentials, connection strings, raw tokens, or private user data belong in this repository.

@@ -33,6 +33,13 @@ export type ProviderCredentialStatus = "ready" | "missing" | "not-required";
 export type AuthRole = "candidate" | "recruiter" | "admin" | "employer";
 export type AuthMode = "demo" | "provider";
 export type DemoAccountSource = "seeded" | "created";
+export type AccountType = "candidate" | "organization";
+export type OrganizationType = "employer" | "recruiter";
+export type OrganizationRole = "owner" | "admin" | "member";
+export type VerificationStatus = "unverified" | "pending" | "verified" | "not-configured";
+export type CredentialMode = "demo-placeholder" | "provider-managed" | "not-configured";
+export type InvitationStatus = "pending" | "accepted" | "revoked" | "expired";
+export type AuthEventType = "sign-up" | "sign-in" | "sign-out" | "session-recovery" | "verification-requested" | "invitation-created" | "organization-created" | "access-denied";
 
 export type ActivityStatus = "started" | "waiting" | "success" | "warning" | "failed" | "blocked";
 export type ActivitySeverity = "info" | "success" | "warning" | "error";
@@ -93,12 +100,101 @@ export interface AuthActor {
   candidateId?: string;
   recruiterId?: string;
   employerId?: string;
+  userId?: string;
+  organizationId?: string;
+  organizationRole?: OrganizationRole;
 }
 
 export interface AuthSession {
   actor: AuthActor;
   mode: AuthMode;
   persona: string;
+}
+
+/** Provider-neutral identity records. Passwords and raw verification tokens are never stored here. */
+export interface AuthUser {
+  id: string;
+  displayName: string;
+  email: string;
+  emailVerificationStatus: VerificationStatus;
+  credentialMode: CredentialMode;
+  candidateId?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AuthAccount {
+  id: string;
+  userId: string;
+  type: AccountType;
+  organizationId?: string;
+  provider: string;
+  providerSubject?: string;
+  createdAt: string;
+}
+
+export interface AuthSessionRecord {
+  id: string;
+  userId: string;
+  organizationId?: string;
+  role: AuthRole;
+  organizationRole?: OrganizationRole;
+  mode: AuthMode;
+  createdAt: string;
+  expiresAt: string;
+}
+
+export interface Organization {
+  id: string;
+  type: OrganizationType;
+  name: string;
+  ownerUserId: string;
+  hiringIntent?: string;
+  recruitingFocus?: string;
+  geography?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface OrganizationMembership {
+  id: string;
+  organizationId: string;
+  userId: string;
+  role: OrganizationRole;
+  status: "active" | "invited" | "removed";
+  createdAt: string;
+}
+
+export interface OrganizationInvitation {
+  id: string;
+  organizationId: string;
+  email: string;
+  role: Exclude<OrganizationRole, "owner">;
+  invitedByUserId: string;
+  status: InvitationStatus;
+  delivery: "simulated" | "provider" | "not-configured";
+  createdAt: string;
+  expiresAt: string;
+}
+
+export interface VerificationRequest {
+  id: string;
+  userId: string;
+  email: string;
+  status: VerificationStatus;
+  delivery: "simulated" | "provider" | "not-configured";
+  requestedAt: string;
+  expiresAt: string;
+}
+
+export interface AuthEvent {
+  id: string;
+  type: AuthEventType;
+  userId?: string;
+  organizationId?: string;
+  outcome: "success" | "failed" | "blocked" | "not-configured";
+  occurredAt: string;
+  metadata: Record<string, string | number | boolean | null>;
 }
 
 export interface DemoAccount {
@@ -113,6 +209,8 @@ export interface DemoAccount {
   candidateId?: string;
   employerId?: string;
   recruiterId?: string;
+  authAccountId?: string;
+  organizationId?: string;
 }
 
 export interface GeoPoint {

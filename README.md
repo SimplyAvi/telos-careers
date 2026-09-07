@@ -144,6 +144,18 @@ Phase 15 adds real process-scoped account records for candidates, employers, and
 
 Behavior coverage lives in `src/app/api/onboarding.test.ts` and `src/components/DemoOnboarding.test.tsx`. Run `npm run check` before sharing the demo or opening a PR.
 
+### Phase 16 production-shaped auth and organization accounts
+
+Phase 16 adds provider-neutral identity records without pretending that a provider or live database exists. `AuthUser`, `AuthAccount`, `AuthSessionRecord`, `Organization`, `OrganizationMembership`, `OrganizationInvitation`, `VerificationRequest`, and `AuthEvent` are typed domain records with repository seams. Candidate accounts are individual accounts linked to a candidate profile. Employer and recruiter sign-up creates an organization, an owner membership, and the existing role-scoped workspace record.
+
+- Candidate accounts keep profile ownership individual and private. Employer and recruiter organizations use explicit `owner`, `admin`, and `member` roles; teammate invitations validate organization access, email, duplicate pending invites, and existing membership.
+- Demo mode uses process-scoped repositories, a provider-neutral demo credential placeholder, and simulated verification delivery. It never stores passwords, raw verification tokens, or job-board credentials. `Create demo account` remains clearly labeled as demo-only, while the account foundation panel explains the production-shaped records being exercised.
+- `POST /api/accounts` is the production-shaped alias for the existing role-specific onboarding contract. `POST /api/organizations` creates an additional employer/recruiter organization for the signed-in owner, `POST /api/invitations` creates a safe simulated or not-configured invitation record, `GET|POST /api/session` handles demo selection/recovery, and `GET|POST /api/verification` reports or requests verification readiness without sending email when no provider is configured.
+- Live mode remains fail-closed. A configured database still returns the existing adapter-not-implemented response, and a configured auth provider is reported as provider-required until the reviewed adapter is wired. The readiness response says exactly which provider boundary is missing; it does not fall back to demo state.
+- Admin activity remains aggregate-only. User email, organization names, invitation targets, candidate details, and persona IDs are not returned in admin activity projections. Employer and recruiter memberships do not widen existing candidate, job-order, consent, or submission authorization.
+
+See [`docs/PHASE_16.md`](docs/PHASE_16.md) for the account model, invitation and verification lifecycle, transition-fix diagnosis, and production deployment checklist.
+
 ## Integration roadmap
 
 - BLS OEWS API, O*NET Web Services, CareerOneStop, and maps/geocoding now have live-capable shells behind the Phase 9 registry; tests mock all external calls.

@@ -487,6 +487,10 @@ button, input, select, textarea { font-family: inherit; }
 .smallMark { width: 34px; height: 34px; border-radius: 10px; font-size: .9rem; }
 .topBarRight, .accountButton, .accountButton > span:nth-child(2), .accountMenu button { display: flex; align-items: center; }
 .topBarRight { gap: 18px; }
+.accountNotice { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 12px auto 0; width: min(980px, calc(100% - 36px)); padding: 11px 14px; border: 1px solid #b9dcd8; border-radius: 12px; color: var(--navy); background: #eff9f7; font-size: .78rem; line-height: 1.4; }
+.accountNotice span { display: grid; gap: 2px; min-width: 0; }
+.accountNotice strong { color: var(--accent-2); }
+.accountNotice button { flex: 0 0 auto; border: 0; color: var(--navy); background: transparent; font-size: 1.2rem; cursor: pointer; }
 .createAccountButton { display: inline-flex; align-items: center; gap: 7px; padding: 9px 12px; border: 1px solid #b9dcd8; border-radius: 999px; color: var(--accent-2); background: #f1fbf8; font-size: .73rem; font-weight: 800; cursor: pointer; }
 .createAccountButton:hover { border-color: var(--accent); color: var(--accent); background: #e8f5f4; }
 .demoPill, .dataBadge, .statusBadge { display: inline-flex; align-items: center; gap: 7px; width: fit-content; padding: 7px 10px; border: 1px solid #b9dcd8; border-radius: 999px; color: var(--accent-2); background: #edf9f5; font-size: .72rem; font-weight: 750; }
@@ -585,6 +589,12 @@ button, input, select, textarea { font-family: inherit; }
 .onboardingRoleSummary { display: grid; gap: 4px; margin: 0 0 20px; padding: 12px 14px; border-left: 3px solid var(--accent); background: #f2f9f8; }
 .onboardingRoleSummary strong { color: var(--navy); font-size: .86rem; }
 .onboardingRoleSummary span, .onboardingRoleSummary small { color: var(--muted); font-size: .78rem; line-height: 1.4; }
+.accountFoundation { display: grid; grid-template-columns: minmax(0, 1fr) minmax(180px, .65fr); gap: 14px; margin: 0 0 20px; padding: 14px; border: 1px solid #d7e7ea; border-radius: 14px; background: linear-gradient(110deg, #f0faf8, #f7fbfc); }
+.accountFoundation > div { min-width: 0; }
+.accountFoundation strong { display: block; margin: 4px 0; color: var(--navy); font-size: .92rem; }
+.accountFoundation p, .accountFoundation small { display: block; margin: 0; color: var(--muted); font-size: .75rem; line-height: 1.45; }
+.accountFoundationStatus { padding-left: 14px; border-left: 1px solid #d7e7ea; }
+.accountFoundationStatus strong { color: var(--accent-2); }
 .onboardingForm { display: grid; gap: 20px; }
 .onboardingForm .formGrid { margin-bottom: 0; }
 .onboardingForm label, .onboardingForm legend { color: var(--navy); font-size: .84rem; font-weight: 750; }
@@ -744,6 +754,8 @@ button, input, select, textarea { font-family: inherit; }
   .onboardingDialog { max-height: calc(100vh - 20px); padding: 20px; border-radius: 18px; }
   .onboardingRoleGrid { grid-template-columns: 1fr; }
   .onboardingRole { grid-template-columns: auto minmax(0, 1fr); align-items: center; }
+  .accountFoundation { grid-template-columns: 1fr; }
+  .accountFoundationStatus { padding: 12px 0 0; border-top: 1px solid #d7e7ea; border-left: 0; }
   .hiringNeedCard { align-items: flex-start; flex-direction: column; }
 }
 

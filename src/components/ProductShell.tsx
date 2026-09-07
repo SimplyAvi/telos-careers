@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import type { AuthRole, DemoAccount } from "@/types/domain";
 import { clearDemoPersona, getDemoAuthHeaders, getDemoPersona, setDemoPersona } from "@/lib/demo-auth-client";
@@ -44,9 +44,11 @@ export function ProductShell({ initialRole, children }: { initialRole: AuthRole;
   const [accounts, setAccounts] = useState<AccountOption[]>(seededAccounts);
   const [switchingTo, setSwitchingTo] = useState<AuthRole | null>(null);
   const switchingToRef = useRef<AuthRole | null>(null);
+  const [isRefreshing, startRefreshTransition] = useTransition();
   const [section, setSection] = useState<SectionId>("home");
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const [onboardingOpen, setOnboardingOpen] = useState(false);
+  const [accountNotice, setAccountNotice] = useState<string | null>(null);
   const [renderState, setRenderState] = useState<"checking" | "ready" | "recovery">("checking");
   const activeAccount = accounts.find((account) => account.persona === activePersona);
   const details = activeAccount ? { ...roleDetails[activeAccount.role], name: activeAccount.displayName, initials: activeAccount.initials } : roleDetails[role];
@@ -54,10 +56,9 @@ export function ProductShell({ initialRole, children }: { initialRole: AuthRole;
 
   useEffect(() => {
     const sync = () => {
-      if (switchingToRef.current) return;
       const persistedPersona = window.localStorage.getItem("telos-demo-persona");
       const nextRole = persistedPersona ? roleFromPersona(getDemoPersona()) : null;
-      if (persistedPersona && (!nextRole || nextRole !== initialRole)) {
+      if (!switchingToRef.current && persistedPersona && (!nextRole || nextRole !== initialRole)) {
         clearDemoPersona();
         setRenderState("recovery");
         return;
@@ -77,12 +78,11 @@ export function ProductShell({ initialRole, children }: { initialRole: AuthRole;
   }, [initialRole]);
 
   useEffect(() => {
-    if (initialRole === switchingToRef.current) {
+    if (switchingToRef.current && !isRefreshing) {
       switchingToRef.current = null;
       setSwitchingTo(null);
-      setRole(initialRole);
     }
-  }, [initialRole]);
+  }, [initialRole, isRefreshing]);
 
   useEffect(() => {
     setSection("home");
@@ -105,11 +105,12 @@ export function ProductShell({ initialRole, children }: { initialRole: AuthRole;
     setActivePersona(persona);
     setDemoPersona(persona);
     setSection("home");
-    router.refresh();
+    startRefreshTransition(() => router.refresh());
   };
 
   const completeOnboarding = (persona: string) => {
     setOnboardingOpen(false);
+    setAccountNotice("Account ready. Demo verification is simulated; production email delivery and durable storage still require configured providers.");
     switchAccount(persona);
   };
 
@@ -129,6 +130,7 @@ export function ProductShell({ initialRole, children }: { initialRole: AuthRole;
           </div>
         </div>
       </header>
+      {accountNotice ? <div className="accountNotice" role="status"><span><strong>Account foundation ready</strong>{accountNotice}</span><button type="button" aria-label="Dismiss account status" onClick={() => setAccountNotice(null)}>×</button></div> : null}
       <div className="shellLayout">
         <aside className="sideNav" aria-label="Workspace navigation">
           <div className="sideIntro"><span className="eyebrow">Your workspace</span><h1>{details.label} home</h1><p>{details.description}</p></div>

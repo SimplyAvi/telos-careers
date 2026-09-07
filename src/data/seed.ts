@@ -6,9 +6,9 @@ import { createPaymentPlan } from "@/lib/billing";
 import type { Agency, Agreement, DemoAccount, EmployerReview, EventAttendee, FeeTerms, FollowUpTask, JobOrder, PaymentPlan, Resume, Submission, TrainingProgram, WorkflowDocument } from "@/types/domain";
 
 const seededDemoAccounts: DemoAccount[] = [
-  { id: "account-candidate-demo", persona: "candidate", role: "candidate", displayName: demoCandidate.name, initials: "JC", source: "seeded", createdAt: "2026-09-04T00:00:00Z", candidateId: demoCandidate.id },
-  { id: "account-employer-demo", persona: "employer", role: "employer", displayName: demoEmployer.contactName, initials: "MP", source: "seeded", createdAt: "2026-09-04T00:00:00Z", employerId: demoEmployer.id },
-  { id: "account-recruiter-demo", persona: "recruiter", role: "recruiter", displayName: demoRecruiter.name, initials: "AB", source: "seeded", createdAt: "2026-09-04T00:00:00Z", recruiterId: demoRecruiter.id },
+  { id: "account-candidate-demo", persona: "candidate", role: "candidate", displayName: demoCandidate.name, initials: "JC", source: "seeded", createdAt: "2026-09-04T00:00:00Z", email: "jordan@example.test", candidateId: demoCandidate.id, authAccountId: "auth-account-candidate-demo" },
+  { id: "account-employer-demo", persona: "employer", role: "employer", displayName: demoEmployer.contactName, initials: "MP", source: "seeded", createdAt: "2026-09-04T00:00:00Z", email: "maya@example.test", employerId: demoEmployer.id, authAccountId: "auth-account-employer-demo", organizationId: "org-employer-demo" },
+  { id: "account-recruiter-demo", persona: "recruiter", role: "recruiter", displayName: demoRecruiter.name, initials: "AB", source: "seeded", createdAt: "2026-09-04T00:00:00Z", email: demoRecruiter.email, recruiterId: demoRecruiter.id, authAccountId: "auth-account-recruiter-demo", organizationId: "org-recruiter-demo" },
   { id: "account-admin-demo", persona: "admin", role: "admin", displayName: "Telos operations", initials: "TO", source: "seeded", createdAt: "2026-09-04T00:00:00Z" },
 ];
 
@@ -85,6 +85,25 @@ export const demoEmployerEventAttendee: EventAttendee = {
 export function createDemoRepositories(): DemoRepositories {
   const repositories = createRepositories();
   seededDemoAccounts.forEach((account) => repositories.demoAccounts.save(account));
+  const seededAt = "2026-09-04T00:00:00.000Z";
+  repositories.authUsers.save({ id: "user-candidate-demo", displayName: demoCandidate.name, email: "jordan@example.test", emailVerificationStatus: "verified", credentialMode: "demo-placeholder", candidateId: demoCandidate.id, createdAt: seededAt, updatedAt: seededAt });
+  repositories.authUsers.save({ id: "user-employer-demo", displayName: demoEmployer.contactName, email: "maya@example.test", emailVerificationStatus: "verified", credentialMode: "demo-placeholder", createdAt: seededAt, updatedAt: seededAt });
+  repositories.authUsers.save({ id: "user-recruiter-demo", displayName: demoRecruiter.name, email: demoRecruiter.email, emailVerificationStatus: "verified", credentialMode: "demo-placeholder", createdAt: seededAt, updatedAt: seededAt });
+  repositories.authUsers.save({ id: "user-admin-demo", displayName: "Telos operations", email: "operations@example.test", emailVerificationStatus: "verified", credentialMode: "demo-placeholder", createdAt: seededAt, updatedAt: seededAt });
+  repositories.authAccounts.save({ id: "auth-account-candidate-demo", userId: "user-candidate-demo", type: "candidate", provider: "demo", createdAt: seededAt });
+  repositories.authAccounts.save({ id: "auth-account-employer-demo", userId: "user-employer-demo", type: "organization", organizationId: "org-employer-demo", provider: "demo", createdAt: seededAt });
+  repositories.authAccounts.save({ id: "auth-account-recruiter-demo", userId: "user-recruiter-demo", type: "organization", organizationId: "org-recruiter-demo", provider: "demo", createdAt: seededAt });
+  repositories.organizations.save({ id: "org-employer-demo", type: "employer", name: demoEmployer.name, ownerUserId: "user-employer-demo", hiringIntent: demoEmployer.hiringNeed, geography: demoEmployer.location, createdAt: seededAt, updatedAt: seededAt });
+  repositories.organizations.save({ id: "org-recruiter-demo", type: "recruiter", name: demoAgency.name, ownerUserId: "user-recruiter-demo", recruitingFocus: demoRecruiter.focus, geography: demoRecruiter.geography, createdAt: seededAt, updatedAt: seededAt });
+  repositories.organizationMemberships.save({ id: "membership-employer-demo-owner", organizationId: "org-employer-demo", userId: "user-employer-demo", role: "owner", status: "active", createdAt: seededAt });
+  repositories.organizationMemberships.save({ id: "membership-recruiter-demo-owner", organizationId: "org-recruiter-demo", userId: "user-recruiter-demo", role: "owner", status: "active", createdAt: seededAt });
+  repositories.authSessions.save({ id: "session-candidate-demo", userId: "user-candidate-demo", role: "candidate", mode: "demo", createdAt: seededAt, expiresAt: "2026-10-04T00:00:00.000Z" });
+  repositories.authSessions.save({ id: "session-employer-demo", userId: "user-employer-demo", organizationId: "org-employer-demo", role: "employer", organizationRole: "owner", mode: "demo", createdAt: seededAt, expiresAt: "2026-10-04T00:00:00.000Z" });
+  repositories.authSessions.save({ id: "session-recruiter-demo", userId: "user-recruiter-demo", organizationId: "org-recruiter-demo", role: "recruiter", organizationRole: "owner", mode: "demo", createdAt: seededAt, expiresAt: "2026-10-04T00:00:00.000Z" });
+  repositories.authSessions.save({ id: "session-admin-demo", userId: "user-admin-demo", role: "admin", mode: "demo", createdAt: seededAt, expiresAt: "2026-10-04T00:00:00.000Z" });
+  repositories.verificationRequests.save({ id: "verification-candidate-demo", userId: "user-candidate-demo", email: "jordan@example.test", status: "verified", delivery: "simulated", requestedAt: seededAt, expiresAt: "2026-10-04T00:00:00.000Z" });
+  repositories.verificationRequests.save({ id: "verification-employer-demo", userId: "user-employer-demo", email: "maya@example.test", status: "verified", delivery: "simulated", requestedAt: seededAt, expiresAt: "2026-10-04T00:00:00.000Z" });
+  repositories.verificationRequests.save({ id: "verification-recruiter-demo", userId: "user-recruiter-demo", email: demoRecruiter.email, status: "verified", delivery: "simulated", requestedAt: seededAt, expiresAt: "2026-10-04T00:00:00.000Z" });
   repositories.candidates.save(demoCandidate);
   repositories.resumes.save(demoResume);
   demoJobs.forEach((job) => repositories.jobs.save(job));

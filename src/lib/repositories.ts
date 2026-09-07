@@ -29,6 +29,14 @@ import type {
   ApplicationPacket,
   CoverLetterVersion,
   DemoAccount,
+  AuthUser,
+  AuthAccount,
+  AuthSessionRecord,
+  Organization,
+  OrganizationMembership,
+  OrganizationInvitation,
+  VerificationRequest,
+  AuthEvent,
 } from "@/types/domain";
 import { assertValidId } from "@/lib/validation";
 
@@ -60,6 +68,14 @@ export class InMemoryRepository<T extends { id: string }> implements Repository<
 
 export interface DemoRepositories {
   demoAccounts: Repository<DemoAccount>;
+  authUsers: Repository<AuthUser>;
+  authAccounts: Repository<AuthAccount>;
+  authSessions: Repository<AuthSessionRecord>;
+  organizations: Repository<Organization>;
+  organizationMemberships: Repository<OrganizationMembership>;
+  organizationInvitations: Repository<OrganizationInvitation>;
+  verificationRequests: Repository<VerificationRequest>;
+  authEvents: Repository<AuthEvent>;
   candidates: Repository<CandidateProfile>;
   resumes: Repository<Resume>;
   jobs: Repository<JobPosting>;
@@ -94,6 +110,14 @@ export interface DemoRepositories {
 export function createRepositories(): DemoRepositories {
   return {
     demoAccounts: new InMemoryRepository(),
+    authUsers: new InMemoryRepository(),
+    authAccounts: new InMemoryRepository(),
+    authSessions: new InMemoryRepository(),
+    organizations: new InMemoryRepository(),
+    organizationMemberships: new InMemoryRepository(),
+    organizationInvitations: new InMemoryRepository(),
+    verificationRequests: new InMemoryRepository(),
+    authEvents: new InMemoryRepository(),
     candidates: new InMemoryRepository(), resumes: new InMemoryRepository(), jobs: new InMemoryRepository(),
     employers: new InMemoryRepository(), recruiters: new InMemoryRepository(), agencies: new InMemoryRepository(),
     jobOrders: new InMemoryRepository(), applications: new InMemoryRepository(), submissions: new InMemoryRepository(),

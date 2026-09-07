@@ -9,8 +9,9 @@ const globalStore = globalThis as typeof globalThis & { [demoRepositoriesKey]?: 
  * by a PostgreSQL-backed repository without changing route contracts.
  */
 export function getDemoRepositories(): DemoRepositories {
-  globalStore[demoRepositoriesKey] ??= createDemoRepositories();
-  return globalStore[demoRepositoriesKey];
+  const existing = globalStore[demoRepositoriesKey] as Partial<DemoRepositories> | undefined;
+  if (!existing?.authUsers || !existing.organizations || !existing.organizationInvitations || !existing.verificationRequests) globalStore[demoRepositoriesKey] = createDemoRepositories();
+  return globalStore[demoRepositoriesKey]!;
 }
 
 export function resetDemoRepositories(): DemoRepositories {

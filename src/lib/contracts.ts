@@ -149,6 +149,28 @@ export const onboardingRequestSchema = z.discriminatedUnion("role", [
   }),
 ]);
 
+export const organizationCreateRequestSchema = z.object({
+  type: z.enum(["employer", "recruiter"]),
+  name: z.string().trim().min(2, "Organization name is required").max(160),
+  hiringIntent: z.string().trim().min(2).max(160).optional(),
+  recruitingFocus: z.string().trim().min(2).max(160).optional(),
+  geography: z.string().trim().min(2).max(120).optional(),
+}).strict();
+
+export const invitationCreateRequestSchema = z.object({
+  organizationId: z.string().trim().min(1),
+  email: z.string().trim().refine(isValidEmail, "Enter a valid invitation email address").max(254),
+  role: z.enum(["admin", "member"]),
+}).strict();
+
+export const sessionSelectionRequestSchema = z.object({
+  persona: z.string().trim().min(1).max(160),
+}).strict();
+
+export const verificationRequestSchema = z.object({
+  action: z.enum(["request", "readiness"]).default("readiness"),
+}).strict();
+
 export const resumeSaveSchema = z.object({
   text: z.string().trim().min(1, "Resume text is required").max(100_000),
   fileName: z.string().trim().min(1).max(120).default("resume.txt"),
