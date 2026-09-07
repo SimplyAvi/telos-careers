@@ -48,29 +48,35 @@ function demoSessionForPersona(persona: string, repositories: DemoRepositories):
     return candidate ? candidateActor(candidate) : null;
   }
 
-  if (persona === "recruiter" || persona === "admin") {
-    const recruiter = safeGet(() => repositories.recruiters.get("rec-1"));
-    if (persona === "recruiter" && !recruiter) return {
+  if (persona === "recruiter" || persona.startsWith("recruiter:")) {
+    const recruiterId = persona.startsWith("recruiter:") ? persona.slice("recruiter:".length) : "rec-1";
+    const recruiter = safeGet(() => repositories.recruiters.get(recruiterId));
+    if (!recruiter && persona === "recruiter") return {
       mode: "demo",
       persona,
       actor: { id: "rec-1", displayName: "Avery Brooks", role: "recruiter", recruiterId: "rec-1" },
     };
+    if (!recruiter) return null;
     return {
       mode: "demo",
       persona,
-      actor: persona === "recruiter"
-        ? { id: recruiter!.id, displayName: recruiter!.name, role: "recruiter", recruiterId: recruiter!.id }
-        : { id: "admin-demo", displayName: "Telos operations", role: "admin" },
+      actor: { id: recruiter.id, displayName: recruiter.name, role: "recruiter", recruiterId: recruiter.id },
     };
   }
 
-  if (persona === "employer") {
-    const employer = safeGet(() => repositories.employers.get("emp-1"));
-    if (!employer) return {
+  if (persona === "admin") {
+    return { mode: "demo", persona, actor: { id: "admin-demo", displayName: "Telos operations", role: "admin" } };
+  }
+
+  if (persona === "employer" || persona.startsWith("employer:")) {
+    const employerId = persona.startsWith("employer:") ? persona.slice("employer:".length) : "emp-1";
+    const employer = safeGet(() => repositories.employers.get(employerId));
+    if (!employer && persona === "employer") return {
       mode: "demo",
       persona,
       actor: { id: "emp-1", displayName: "Maya Patel", role: "employer", employerId: "emp-1" },
     };
+    if (!employer) return null;
     return {
       mode: "demo",
       persona,

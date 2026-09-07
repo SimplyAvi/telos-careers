@@ -29,7 +29,10 @@ export function GET(request: Request) {
     const applications = repositories.applications.list();
     return NextResponse.json({ stages: pipelineStages, summary: summarizePipeline(applications), dataMode: backend.config.mode, auth: { mode: session!.mode, role: session!.actor.role }, message: "Admin oversight exposes aggregate workflow health only; recruiter records remain private." });
   }
-  const applications = repositories.applications.list().map((application) => {
+  const recruiterId = session!.actor.recruiterId;
+  const ownedJobs = repositories.jobs.list().filter((job) => job.recruiterId === recruiterId);
+  const ownedJobIds = new Set(ownedJobs.map((job) => job.id));
+  const applications = repositories.applications.list().filter((application) => application.ownerId === recruiterId || ownedJobIds.has(application.jobId)).map((application) => {
     const candidate = repositories.candidates.get(application.candidateId);
     const job = repositories.jobs.get(application.jobId);
     const employer = job?.employerId ? repositories.employers.get(job.employerId) : undefined;
@@ -37,10 +40,10 @@ export function GET(request: Request) {
     return { ...application, candidate, job, employer, submission };
   });
   return NextResponse.json({
-    stages: pipelineStages, applications, summary: summarizePipeline(repositories.applications.list()),
-    candidates: repositories.candidates.list(), jobs: repositories.jobs.list(),
-    jobOrders: repositories.jobOrders.list(), interviews: repositories.interviews.list(), placements: repositories.placements.list(),
-    invoices: repositories.invoices.list(), paymentPlans: repositories.paymentPlans.list(), followUps: repositories.followUpTasks.list(), employerReviews: repositories.employerReviews.list(),
+    stages: pipelineStages, applications, summary: summarizePipeline(applications),
+    candidates: repositories.candidates.list().filter((candidate) => applications.some((application) => application.candidateId === candidate.id)), jobs: ownedJobs,
+    jobOrders: repositories.jobOrders.list().filter((order) => order.recruiterId === recruiterId && (!order.jobId || ownedJobIds.has(order.jobId))), interviews: repositories.interviews.list().filter((interview) => applications.some((application) => application.id === interview.applicationId)), placements: repositories.placements.list().filter((placement) => applications.some((application) => application.id === placement.applicationId)),
+    invoices: repositories.invoices.list().filter((invoice) => repositories.placements.get(invoice.placementId) && applications.some((application) => application.id === repositories.placements.get(invoice.placementId)?.applicationId)), paymentPlans: repositories.paymentPlans.list().filter((plan) => repositories.invoices.get(plan.invoiceId) && repositories.invoices.list().some((invoice) => invoice.id === plan.invoiceId && applications.some((application) => application.id === repositories.placements.get(invoice.placementId)?.applicationId))), followUps: repositories.followUpTasks.list().filter((task) => applications.some((application) => application.id === task.applicationId)), employerReviews: repositories.employerReviews.list().filter((review) => applications.some((application) => application.id === review.applicationId)),
     recruiter: repositories.recruiters.get(session!.actor.recruiterId ?? "rec-1"), legalReview: legalReviewLabel(true), dataMode: backend.config.mode,
     auth: { mode: session!.mode, role: session!.actor.role },
   });
@@ -91,6 +94,7 @@ export async function POST(request: Request) {
       if (!candidate) return failed(notFound("candidate", data.candidateId));
       const job = repositories.jobs.get(data.jobId);
       if (!job) return failed(notFound("job", data.jobId));
+      if (job.recruiterId !== session!.actor.recruiterId) return failed(NextResponse.json({ error: "job is outside this recruiter workspace", code: "recruiter_job_authorization_required" }, { status: 403 }));
       const existing = repositories.applications.list().find((item) => item.candidateId === data.candidateId && item.jobId === data.jobId);
       if (existing) return failed(NextResponse.json({ error: "application already exists", applicationId: existing.id }, { status: 409 }));
       const application = { id: `app-${data.candidateId}-${data.jobId}`, candidateId: data.candidateId, jobId: data.jobId, stage: "review" as const, appliedAt: actionAt, ownerId: actorId, notes: [data.reason] };
@@ -106,6 +110,7 @@ export async function POST(request: Request) {
     if (!repositories.candidates.get(application.candidateId)) return failed(notFound("candidate", application.candidateId));
     const job = repositories.jobs.get(application.jobId);
     if (!job) return failed(notFound("job", application.jobId));
+    if (application.ownerId !== session!.actor.recruiterId && job.recruiterId !== session!.actor.recruiterId) return failed(NextResponse.json({ error: "application is outside this recruiter workspace", code: "recruiter_job_authorization_required" }, { status: 403 }));
 
     if ("action" in data && data.action === "review") {
       const updated = advanceApplication(application, "review", undefined, actionAt);

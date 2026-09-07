@@ -150,7 +150,12 @@ export async function recordDemoPayment(input: {
 }
 
 export function visibleWorkflowDocuments(session: AuthSession, repositories: DemoRepositories): WorkflowDocument[] {
-  if (session.actor.role === "recruiter") return repositories.documents.list();
+  if (session.actor.role === "recruiter") return repositories.documents.list().filter((document) => {
+    if (!document.applicationId) return false;
+    const application = repositories.applications.get(document.applicationId);
+    const job = application ? repositories.jobs.get(application.jobId) : undefined;
+    return Boolean(application && (application.ownerId === session.actor.recruiterId || job?.recruiterId === session.actor.recruiterId));
+  });
   if (session.actor.role === "candidate") return repositories.documents.list().filter((document) => document.candidateId === session.actor.candidateId && document.kind === "candidate-submission-consent");
   if (session.actor.role !== "employer") return [];
   return repositories.documents.list().filter((document) => {
@@ -161,7 +166,12 @@ export function visibleWorkflowDocuments(session: AuthSession, repositories: Dem
 }
 
 export function visibleInvoices(session: AuthSession, repositories: DemoRepositories) {
-  if (session.actor.role === "recruiter") return repositories.invoices.list();
+  if (session.actor.role === "recruiter") return repositories.invoices.list().filter((invoice) => {
+    const placement = repositories.placements.get(invoice.placementId);
+    const application = placement ? repositories.applications.get(placement.applicationId) : undefined;
+    const job = application ? repositories.jobs.get(application.jobId) : undefined;
+    return Boolean(application && (application.ownerId === session.actor.recruiterId || job?.recruiterId === session.actor.recruiterId));
+  });
   if (session.actor.role !== "employer") return [];
   return repositories.invoices.list().filter((invoice) => {
     const placement = repositories.placements.get(invoice.placementId);

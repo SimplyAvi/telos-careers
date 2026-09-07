@@ -487,6 +487,8 @@ button, input, select, textarea { font-family: inherit; }
 .smallMark { width: 34px; height: 34px; border-radius: 10px; font-size: .9rem; }
 .topBarRight, .accountButton, .accountButton > span:nth-child(2), .accountMenu button { display: flex; align-items: center; }
 .topBarRight { gap: 18px; }
+.createAccountButton { display: inline-flex; align-items: center; gap: 7px; padding: 9px 12px; border: 1px solid #b9dcd8; border-radius: 999px; color: var(--accent-2); background: #f1fbf8; font-size: .73rem; font-weight: 800; cursor: pointer; }
+.createAccountButton:hover { border-color: var(--accent); color: var(--accent); background: #e8f5f4; }
 .demoPill, .dataBadge, .statusBadge { display: inline-flex; align-items: center; gap: 7px; width: fit-content; padding: 7px 10px; border: 1px solid #b9dcd8; border-radius: 999px; color: var(--accent-2); background: #edf9f5; font-size: .72rem; font-weight: 750; }
 .statusDot { width: 7px; height: 7px; border-radius: 50%; background: #2a9d78; box-shadow: 0 0 0 3px rgba(42,157,120,.14); }
 .accountSwitcher { position: relative; }
@@ -501,6 +503,7 @@ button, input, select, textarea { font-family: inherit; }
 .accountMenu button { gap: 10px; width: 100%; padding: 10px; border: 0; border-radius: 9px; color: var(--text); background: transparent; cursor: pointer; text-align: left; }
 .accountMenu button:hover, .accountMenu button[aria-selected="true"] { background: var(--panel-2); }
 .accountMenu button > span:last-child { display: grid; gap: 3px; min-width: 0; }
+.accountMenuCreate { margin-top: 4px; border-top: 1px solid var(--border) !important; border-radius: 0 0 9px 9px !important; color: var(--accent) !important; }
 .shellLayout { display: grid; grid-template-columns: 250px minmax(0, 1fr); max-width: 1440px; margin: 0 auto; }
 .sideNav { position: sticky; top: 72px; align-self: start; display: flex; flex-direction: column; gap: 30px; min-width: 0; min-height: calc(100vh - 72px); padding: 34px 20px 28px clamp(18px, 3vw, 40px); border-right: 1px solid var(--border); background: #f8fafc; }
 .sideIntro h1 { margin: 8px 0 7px; color: var(--navy); font-size: 1.15rem; letter-spacing: -.02em; }
@@ -559,6 +562,40 @@ button, input, select, textarea { font-family: inherit; }
 .statusBadge.success { color: var(--accent-2); background: #eaf7f1; }
 .emptyState { display: grid; gap: 5px; margin-top: 20px; padding: 18px; border: 1px dashed #b9d2dc; border-radius: 12px; color: var(--muted); line-height: 1.5; }
 .emptyState strong { color: var(--navy); }
+.hiringNeedCard { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 20px; padding: 16px; border: 1px solid #c7e2e3; border-radius: 12px; background: #f2f9f8; }
+.hiringNeedCard > div { display: grid; gap: 5px; min-width: 0; }
+.hiringNeedCard strong { color: var(--navy); }
+.hiringNeedCard small { color: var(--muted); }
+.onboardingOverlay { position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; padding: 24px; background: rgba(16,45,73,.34); backdrop-filter: blur(5px); }
+.onboardingDialog { width: min(760px, 100%); max-height: min(850px, calc(100vh - 40px)); overflow: auto; padding: clamp(22px, 4vw, 34px); border: 1px solid #cbdde6; border-radius: 22px; background: #fff; box-shadow: 0 24px 80px rgba(16,45,73,.22); }
+.onboardingDialogHeader { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; }
+.onboardingDialogHeader h2 { margin: 6px 0 8px; color: var(--navy); font-size: clamp(1.45rem, 3vw, 2rem); letter-spacing: -.035em; }
+.onboardingDialogHeader p:not(.eyebrow) { max-width: 620px; margin: 0; color: var(--muted); line-height: 1.55; }
+.dialogClose { flex: 0 0 auto; width: 34px; height: 34px; border: 1px solid var(--border); border-radius: 50%; color: var(--navy); background: #fff; font-size: 1.35rem; line-height: 1; cursor: pointer; }
+.dialogClose:hover { border-color: var(--accent); color: var(--accent); }
+.onboardingRoleGrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; margin: 25px 0 12px; }
+.onboardingRole { display: grid; gap: 10px; min-width: 0; padding: 14px; border: 1px solid var(--border); border-radius: 13px; color: var(--text); background: #f8fafc; text-align: left; cursor: pointer; }
+.onboardingRole:hover, .onboardingRole.selected { border-color: #8dc6c4; background: #eff9f7; box-shadow: 0 0 0 3px rgba(42,157,120,.08); }
+.onboardingRole > span:last-child { display: grid; gap: 4px; min-width: 0; }
+.onboardingRole strong { color: var(--navy); }
+.onboardingRole small { color: var(--muted); font-size: .72rem; line-height: 1.35; }
+.onboardingRoleIcon { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 9px; color: #fff; background: var(--navy); font-weight: 800; }
+.onboardingRoleIcon-employer { background: #b7791f; }
+.onboardingRoleIcon-recruiter { background: var(--accent-2); }
+.onboardingRoleSummary { display: grid; gap: 4px; margin: 0 0 20px; padding: 12px 14px; border-left: 3px solid var(--accent); background: #f2f9f8; }
+.onboardingRoleSummary strong { color: var(--navy); font-size: .86rem; }
+.onboardingRoleSummary span, .onboardingRoleSummary small { color: var(--muted); font-size: .78rem; line-height: 1.4; }
+.onboardingForm { display: grid; gap: 20px; }
+.onboardingForm .formGrid { margin-bottom: 0; }
+.onboardingForm label, .onboardingForm legend { color: var(--navy); font-size: .84rem; font-weight: 750; }
+.onboardingForm input, .onboardingForm textarea { width: 100%; margin-top: 8px; padding: 11px 12px; border: 1px solid var(--border); border-radius: 9px; color: var(--text); background: #fff; font: inherit; }
+.onboardingForm input:focus, .onboardingForm textarea:focus { border-color: var(--accent); outline: none; box-shadow: 0 0 0 3px rgba(8,127,140,.12); }
+.onboardingForm fieldset { border: 0; padding: 0; margin: 0; }
+.onboardingPreferenceGrid { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 9px; }
+.onboardingPreferenceGrid .preference { align-items: center; padding: 10px 12px; }
+.onboardingPreferenceGrid .preference span { color: var(--navy); font-size: .79rem; }
+.onboardingActions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 9px; padding-top: 2px; }
+.onboardingFootnote { margin: 20px 0 0; color: var(--muted); font-size: .72rem; line-height: 1.45; }
 .fieldError { display: block; margin-top: 6px; color: #b42318; font-size: .75rem; font-weight: 650; line-height: 1.35; }
 .intakeForm input, .intakeForm textarea, .intakeForm select { color: var(--text); background: #fff; border-color: var(--border); }
 .intakeForm label, .intakeForm legend { color: var(--navy); }
@@ -688,6 +725,7 @@ button, input, select, textarea { font-family: inherit; }
 @media (max-width: 620px) {
   .topBar { padding-inline: 14px; }
   .demoPill { display: none; }
+  .createAccountButton { padding: 8px 9px; font-size: .68rem; }
   .accountButton > span:nth-child(2) { display: none; }
   .workspaceTopline { align-items: flex-start; flex-direction: column; }
   .switchRoleButton { width: 100%; justify-content: center; }
@@ -702,6 +740,11 @@ button, input, select, textarea { font-family: inherit; }
   .approvalPanel { align-items: stretch; flex-direction: column; }
   .approvalPanel button { width: 100%; }
   .workspaceMain { padding-inline: 14px; }
+  .onboardingOverlay { padding: 10px; align-items: start; }
+  .onboardingDialog { max-height: calc(100vh - 20px); padding: 20px; border-radius: 18px; }
+  .onboardingRoleGrid { grid-template-columns: 1fr; }
+  .onboardingRole { grid-template-columns: auto minmax(0, 1fr); align-items: center; }
+  .hiringNeedCard { align-items: flex-start; flex-direction: column; }
 }
 
 @media (max-width: 900px) {

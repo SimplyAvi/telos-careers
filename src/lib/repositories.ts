@@ -28,6 +28,7 @@ import type {
   ApplicationAuditRecord,
   ApplicationPacket,
   CoverLetterVersion,
+  DemoAccount,
 } from "@/types/domain";
 import { assertValidId } from "@/lib/validation";
 
@@ -58,6 +59,7 @@ export class InMemoryRepository<T extends { id: string }> implements Repository<
 }
 
 export interface DemoRepositories {
+  demoAccounts: Repository<DemoAccount>;
   candidates: Repository<CandidateProfile>;
   resumes: Repository<Resume>;
   jobs: Repository<JobPosting>;
@@ -91,6 +93,7 @@ export interface DemoRepositories {
 
 export function createRepositories(): DemoRepositories {
   return {
+    demoAccounts: new InMemoryRepository(),
     candidates: new InMemoryRepository(), resumes: new InMemoryRepository(), jobs: new InMemoryRepository(),
     employers: new InMemoryRepository(), recruiters: new InMemoryRepository(), agencies: new InMemoryRepository(),
     jobOrders: new InMemoryRepository(), applications: new InMemoryRepository(), submissions: new InMemoryRepository(),

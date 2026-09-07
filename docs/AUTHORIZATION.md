@@ -7,9 +7,12 @@ Phase 6 adds a deliberately narrow boundary for role-aware demo behavior. It is 
 Protected route handlers resolve a typed `AuthSession` through `src/lib/auth.ts`. The default local persona is the seeded candidate. A request may select one of the named demo personas with the `x-telos-demo-persona` header:
 
 - `candidate` or `candidate:<candidate-id>` - self-owned candidate profile and resume access.
+- `candidate:<candidate-id>` can also identify a process-scoped account created through `POST /api/onboarding`.
 - `recruiter` - recruiter CRM and candidate workflow access.
+- `recruiter:<recruiter-id>` identifies a created recruiter workspace and remains limited to the recruiter-owned workflow boundary.
 - `admin` - operational oversight with aggregate workflow health only; recruiter-private records and actions require the recruiter role.
 - `employer` - the seeded employer review surface.
+- `employer:<employer-id>` identifies a created employer workspace and remains limited to that employer's own job orders and authorized submissions.
 
 The browser role cockpit stores the active demo persona in local storage and labels every switch as **Demo only**. Persona selection is not a credential, session token, or proof of identity. No passwords are accepted, stored, hashed, or implied to be production-ready.
 
@@ -21,6 +24,7 @@ The browser role cockpit stores the active demo persona in local storage and lab
 - Employer review actions are limited to interest or rejection for an authorized submitted application. Each action is stored with the employer actor, application and employer context, reason, and canonical UTC timestamp.
 - Unknown candidate, job, and application IDs return clear 404 responses. An invalid persona or wrong role returns a 401/403 response without falling back to another persona.
 - Configured database mode remains fail-closed. The auth layer does not turn the unimplemented PostgreSQL adapter into demo persistence or expose seeded data as live data.
+- Demo account onboarding stores only process-scoped records when the repository backend is in demo mode. The account list endpoint returns display name, role, source, initials, and persona for safe demo switching; it does not return email, notes, resume data, recruiter data, or employer candidate projections.
 
 ## Production provider seam
 

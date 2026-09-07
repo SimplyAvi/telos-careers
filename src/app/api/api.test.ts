@@ -334,6 +334,19 @@ describe("MVP API contracts", () => {
     expect((await transitionResponse.json()).error).toContain("Explicit candidate consent");
   });
 
+  it("returns only explicitly recruiter-authorized job orders", async () => {
+    resetDemoRepositories();
+    const repositories = getDemoRepositories();
+    repositories.jobOrders.save({ id: "order-authorized", employerId: "emp-1", recruiterId: "rec-1", jobId: "job-1", title: "Authorized order", openings: 1, status: "active" });
+    repositories.jobOrders.save({ id: "order-unassociated", employerId: "emp-1", title: "Unassociated order", openings: 1, status: "active" });
+    repositories.jobOrders.save({ id: "order-other-recruiter", employerId: "emp-1", recruiterId: "rec-other", title: "Other recruiter order", openings: 1, status: "active" });
+    const response = crmGET(demoRequest("http://localhost/api/crm-pipeline", "recruiter"));
+    const body = await response.json();
+    expect(response.status).toBe(200);
+    expect(body.jobOrders.map((order: { id: string }) => order.id)).toEqual(expect.arrayContaining(["order-1", "order-authorized"]));
+    expect(body.jobOrders.map((order: { id: string }) => order.id)).not.toEqual(expect.arrayContaining(["order-unassociated", "order-other-recruiter"]));
+  });
+
   it("materializes consent-backed submission state for employer review", async () => {
     resetDemoRepositories();
     const repositories = getDemoRepositories();
