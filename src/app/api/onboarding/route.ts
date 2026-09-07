@@ -20,6 +20,15 @@ function initialsFor(value: string): string {
   return (parts.length > 1 ? `${parts[0]![0]}${parts.at(-1)![0]}` : value.slice(0, 2)).toUpperCase();
 }
 
+function reservedIdentityEmails(repositories: Parameters<typeof recordActivityEvent>[0]): Set<string> {
+  return new Set([
+    ...repositories.demoAccounts.list().flatMap((account) => account.email ? [account.email] : []),
+    ...repositories.candidates.list().flatMap((candidate) => candidate.email ? [candidate.email] : []),
+    ...repositories.employers.list().flatMap((employer) => employer.workEmail ? [employer.workEmail] : []),
+    ...repositories.recruiters.list().map((recruiter) => recruiter.email),
+  ].map((value) => value.trim().toLowerCase()));
+}
+
 function onboardingFailure(repositories: Parameters<typeof recordActivityEvent>[0], session: ReturnType<typeof getAuthSession>, message = "Check the highlighted account details and try again.", nextAction = "Review the account details and submit again.") {
   const scope = session?.actor.role === "candidate" && session.actor.candidateId
     ? { candidateId: session.actor.candidateId }
@@ -85,7 +94,7 @@ export async function POST(request: Request) {
   }
 
   const email = parsed.data.email.toLowerCase();
-  if (backend.repositories.demoAccounts.list().some((account) => account.email?.toLowerCase() === email)) {
+  if (reservedIdentityEmails(backend.repositories).has(email)) {
     onboardingFailure(backend.repositories, session, "That demo email is already in use. Choose a different email or select an existing demo account.", "Use a different email or select an existing demo account.");
     return NextResponse.json({ error: "That demo email is already in use. Choose another email to create a new demo account." }, { status: 409 });
   }

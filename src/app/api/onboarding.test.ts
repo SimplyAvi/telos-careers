@@ -83,6 +83,13 @@ describe("demo account onboarding", () => {
     expect(JSON.stringify(await adminActivity.json())).not.toContain("duplicate@example.test");
   });
 
+  it("reserves seeded identity emails across onboarding roles", async () => {
+    const response = await POST(request({ role: "recruiter", name: "Another Recruiter", email: "AVERY@EXAMPLE.TEST", focus: "Operations", geography: "Chicago", connectionNeeds: "Connect candidates" }, "candidate"));
+    expect(response.status).toBe(409);
+    expect(getDemoRepositories().demoAccounts.list().filter((account) => account.source === "created")).toHaveLength(0);
+    expect(getDemoRepositories().recruiters.list()).toHaveLength(1);
+  });
+
   it("lists safe seeded and created accounts, and resolves a created session after refresh", async () => {
     const created = await POST(request({ role: "employer", companyName: "Refreshable Demo", contactName: "Morgan Hiring", email: "morgan@demo.example", location: "Evanston, IL", hiringNeed: "Operations Lead" }));
     const createdBody = await created.json();
