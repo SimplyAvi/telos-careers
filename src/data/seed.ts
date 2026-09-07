@@ -25,7 +25,7 @@ export const demoResume: Resume = {
 
 export const demoAgency: Agency = { id: "agency-1", name: "Telos Careers Recruiting", recruiters: [demoRecruiter.id], placementFeePercent: 15 };
 export const demoJobOrder: JobOrder = {
-  id: "order-1", employerId: demoEmployer.id, title: "IT Support Specialist", openings: 1, status: "active",
+  id: "order-1", employerId: demoEmployer.id, recruiterId: demoRecruiter.id, jobId: demoJobs[0]?.id, title: "IT Support Specialist", openings: 1, status: "active",
   feeTermsId: "fee-1", requiredSkills: demoJobs[0]?.requiredSkills, salaryMin: 52000, salaryMax: 68000, workMode: "hybrid",
 };
 export const demoSubmission: Submission = {

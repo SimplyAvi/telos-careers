@@ -181,7 +181,7 @@ export interface Resume {
 export interface Employer { id: string; name: string; industry: string; location: string; contactName: string; status: RecordStatus; workEmail?: string; hiringNeed?: string; notes?: string; }
 export interface Recruiter { id: string; name: string; email: string; agencyId: string; active: boolean; focus?: string; geography?: string; connectionNeeds?: string; notes?: string; }
 export interface Agency { id: string; name: string; recruiters: string[]; placementFeePercent: number; }
-export interface JobOrder { id: string; employerId: string; title: string; openings: number; status: RecordStatus; feeTermsId?: string; requiredSkills?: string[]; salaryMin?: number; salaryMax?: number; workMode?: WorkMode; }
+export interface JobOrder { id: string; employerId: string; title: string; openings: number; status: RecordStatus; recruiterId?: string; jobId?: string; feeTermsId?: string; requiredSkills?: string[]; salaryMin?: number; salaryMax?: number; workMode?: WorkMode; }
 export interface Application { id: string; candidateId: string; jobId: string; stage: PipelineStage; appliedAt: string; ownerId: string; notes: string[]; consentStatus?: "requested" | "granted" | "declined" | "expired"; consentSource?: string; consentActor?: string; consentAt?: string; consentReason?: string; authorizedSubmission?: AuthorizedSubmission; }
 export interface Submission { id: string; applicationId: string; employerId: string; consentAt?: string; submittedAt?: string; status: "pending-consent" | "submitted" | "rejected"; reason?: string; }
 export type ApplicationPacketStatus = "draft" | "ready_for_review" | "approved_by_candidate" | "submitted" | "failed" | "cancelled";
