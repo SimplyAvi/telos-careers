@@ -20,7 +20,30 @@ function initialsFor(value: string): string {
   return (parts.length > 1 ? `${parts[0]![0]}${parts.at(-1)![0]}` : value.slice(0, 2)).toUpperCase();
 }
 
-function onboardingFailure(repositories: Parameters<typeof recordActivityEvent>[0], message = "Account setup needs a quick fix") {
+function onboardingFailure(repositories: Parameters<typeof recordActivityEvent>[0], session: ReturnType<typeof getAuthSession>, message = "Check the highlighted account details and try again.", nextAction = "Review the account details and submit again.") {
+  const scope = session?.actor.role === "candidate" && session.actor.candidateId
+    ? { candidateId: session.actor.candidateId }
+    : session?.actor.role === "employer" && session.actor.employerId
+      ? { employerId: session.actor.employerId }
+      : session?.actor.role === "recruiter" && session.actor.recruiterId
+        ? { recruiterId: session.actor.recruiterId }
+        : undefined;
+  if (session && scope) {
+    recordActivityEvent(repositories, {
+      operationId: newActivityOperationId("account-onboarding"),
+      actor: { id: session.actor.id, role: session.actor.role },
+      audience: [session.actor.role],
+      visibility: "workspace",
+      scope,
+      operation: "account-onboarding",
+      status: "failed",
+      title: "Account setup needs a quick fix",
+      message,
+      technicalCode: "account_onboarding_validation",
+      retryable: true,
+      nextAction,
+    });
+  }
   recordActivityEvent(repositories, {
     operationId: newActivityOperationId("account-onboarding"),
     audience: ["admin"],
@@ -28,10 +51,10 @@ function onboardingFailure(repositories: Parameters<typeof recordActivityEvent>[
     operation: "account-onboarding",
     status: "failed",
     title: "Account setup needs a quick fix",
-    message,
+    message: "An onboarding attempt needs review.",
     technicalCode: "account_onboarding_validation",
     retryable: true,
-    nextAction: "Review the account details and submit again.",
+    nextAction: "Review aggregate onboarding activity.",
   });
 }
 
@@ -52,17 +75,18 @@ export async function POST(request: Request) {
   const backend = getRepositoryBackend();
   const unavailable = repositoryUnavailableResponse(backend);
   if (unavailable) return unavailable;
+  const session = getAuthSession(request, backend.repositories);
 
   const payload: unknown = await request.json().catch(() => null);
   const parsed = onboardingRequestSchema.safeParse(payload);
   if (!parsed.success) {
-    onboardingFailure(backend.repositories);
+    onboardingFailure(backend.repositories, session);
     return NextResponse.json({ error: "Account details are invalid", details: parsed.error.flatten() }, { status: 400 });
   }
 
   const email = parsed.data.email.toLowerCase();
   if (backend.repositories.demoAccounts.list().some((account) => account.email?.toLowerCase() === email)) {
-    onboardingFailure(backend.repositories, "That demo email is already in use. Choose another email to create a new demo account.");
+    onboardingFailure(backend.repositories, session, "That demo email is already in use. Choose a different email or select an existing demo account.", "Use a different email or select an existing demo account.");
     return NextResponse.json({ error: "That demo email is already in use. Choose another email to create a new demo account." }, { status: 409 });
   }
 

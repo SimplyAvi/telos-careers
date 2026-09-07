@@ -4,6 +4,7 @@ import { getDemoRepositories, resetDemoRepositories } from "@/lib/demo-store";
 import { DEMO_PERSONA_HEADER } from "@/lib/auth";
 import { getAuthSession } from "@/lib/auth";
 import { GET as crmGET, POST as crmPOST } from "@/app/api/crm-pipeline/route";
+import { GET as activityGET } from "@/app/api/activity/route";
 
 const request = (body: unknown, persona?: string) => new Request("http://localhost/api/onboarding", {
   method: "POST",
@@ -40,12 +41,31 @@ describe("demo account onboarding", () => {
     ["employer", { role: "employer", companyName: "Demo Health Group", contactName: "Taylor Hiring", email: "bad", location: "Chicago", hiringNeed: "Support Specialist" }],
     ["recruiter", { role: "recruiter", name: "Demo Recruiting", email: "missing-at", focus: "IT support", geography: "Chicago", connectionNeeds: "Connect candidates" }],
   ] as const)("rejects invalid email for %s with safe error and failure activity", async (_role, payload) => {
-    const response = await POST(request(payload));
+    const response = await POST(request(payload, "candidate"));
     const body = await response.json();
     expect(response.status).toBe(400);
     expect(body.error).toBe("Account details are invalid");
     expect(JSON.stringify(body)).not.toContain("not-an-email");
-    expect(getDemoRepositories().activityEvents.list().at(-1)).toMatchObject({ operation: "account-onboarding", status: "failed", visibility: "aggregate" });
+    expect(getDemoRepositories().activityEvents.list()).toEqual(expect.arrayContaining([expect.objectContaining({ operation: "account-onboarding", status: "failed", visibility: "workspace", audience: ["candidate"], scope: { candidateId: "cand-demo" } }), expect.objectContaining({ operation: "account-onboarding", status: "failed", visibility: "aggregate", audience: ["admin"] })]));
+    const candidateActivity = await activityGET(new Request("http://localhost/api/activity", { headers: { [DEMO_PERSONA_HEADER]: "candidate" } }));
+    expect((await candidateActivity.json()).events).toEqual(expect.arrayContaining([expect.objectContaining({ technicalCode: "account_onboarding_validation", visibility: "workspace" })]));
+    const otherCandidateActivity = await activityGET(new Request("http://localhost/api/activity", { headers: { [DEMO_PERSONA_HEADER]: "employer" } }));
+    expect((await otherCandidateActivity.json()).events).toHaveLength(0);
+    const adminActivity = await activityGET(new Request("http://localhost/api/activity", { headers: { [DEMO_PERSONA_HEADER]: "admin" } }));
+    const adminBody = await adminActivity.json();
+    expect(adminBody.events).toEqual(expect.arrayContaining([expect.objectContaining({ visibility: "aggregate", message: "An onboarding attempt needs review." })]));
+    expect(JSON.stringify(adminBody)).not.toContain("not-an-email");
+  });
+
+  it("shows duplicate-email guidance only in the submitting workspace", async () => {
+    const first = await POST(request({ role: "candidate", name: "First Candidate", email: "duplicate@example.test", location: "60601", targetRoles: ["Support Specialist"], workModes: ["hybrid"] }, "candidate"));
+    expect(first.status).toBe(201);
+    const duplicate = await POST(request({ role: "candidate", name: "Second Candidate", email: "duplicate@example.test", location: "60601", targetRoles: ["Support Specialist"], workModes: ["hybrid"] }, "candidate"));
+    expect(duplicate.status).toBe(409);
+    const candidateActivity = await activityGET(new Request("http://localhost/api/activity", { headers: { [DEMO_PERSONA_HEADER]: "candidate" } }));
+    expect(JSON.stringify(await candidateActivity.json())).toContain("Use a different email or select an existing demo account.");
+    const adminActivity = await activityGET(new Request("http://localhost/api/activity", { headers: { [DEMO_PERSONA_HEADER]: "admin" } }));
+    expect(JSON.stringify(await adminActivity.json())).not.toContain("duplicate@example.test");
   });
 
   it("lists safe seeded and created accounts, and resolves a created session after refresh", async () => {

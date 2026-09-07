@@ -45,6 +45,7 @@ const SAFE_NOTIFICATION_COPY = new Set([
   "Saving your profile", "Your profile details are being checked and saved in the current demo workspace.", "Keep this tab open while the profile is saved.",
   "Profile saved", "Your profile is ready for resume review and job matching.", "Continue to resume review when you are ready.",
   "Account setup needs a quick fix", "Check the highlighted account details and try again.", "Review the account details and submit again.",
+  "That demo email is already in use. Choose a different email or select an existing demo account.", "Use a different email or select an existing demo account.",
   "Creating your demo account", "Telos is creating a role-scoped demo workspace from the details you provided.", "Keep this tab open while the account is created.",
   "Demo account created", "Your role-scoped demo workspace is ready.", "Continue to your workspace and choose your next step.",
   "Reviewed resume needs a quick fix", "Resume text or reviewed skills are missing or invalid.", "Review the resume fields and try again.",
@@ -258,7 +259,7 @@ function matchesScope(session: AuthSession, event: ApplicationEvent): boolean {
 export function visibleActivityEvents(session: AuthSession, repositories: DemoRepositories, limit = 50): ApplicationEvent[] {
   const events = repositories.activityEvents.list()
     .filter((event) => event.audience.includes(session.actor.role))
-    .filter((event) => session.actor.role !== "admin" || event.visibility === "aggregate" || event.audience.includes("admin"))
+    .filter((event) => session.actor.role !== "admin" || event.visibility === "aggregate")
     .filter((event) => matchesScope(session, event))
     .sort((left, right) => right.occurredAt.localeCompare(left.occurredAt))
     .slice(0, Math.max(1, Math.min(100, limit)));
