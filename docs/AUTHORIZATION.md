@@ -28,6 +28,10 @@ The browser role cockpit stores the active demo persona in local storage and lab
 
 ## Production provider seam
 
-`AuthProvider` is the provider interface. A future provider should validate an external session and return the same typed `AuthSession`; route-level authorization checks can remain unchanged. The demo provider can then be replaced through dependency wiring without adding password storage to this application.
+`AuthProvider` is the provider interface. A future provider should validate an external session and return the same typed `AuthSession`; route-level authorization checks can remain unchanged. Phase 16 adds provider-neutral `AuthUser`, `AuthAccount`, `AuthSessionRecord`, `Organization`, `OrganizationMembership`, `OrganizationInvitation`, `VerificationRequest`, and `AuthEvent` records plus repository seams. The demo provider can then be replaced through dependency wiring without adding password storage to this application.
+
+Candidates use individual accounts. Employer and recruiter sign-up creates an organization owner membership, and additional teammates use expiring invitation records with explicit `owner`, `admin`, or `member` roles. Membership checks are server-side and additive to existing employer job-order and recruiter workflow checks; an organization does not grant broad candidate visibility. Admin oversight remains aggregate-first and excludes identity email, invitation targets, organization names, and private workflow scope.
+
+The demo path uses a simulated verification state and in-memory records. `GET|POST /api/verification` exposes readiness without sending email. `POST /api/invitations` exposes simulated or not-configured delivery without storing an invitation token. `GET|POST /api/session` is a demo recovery seam. A live auth provider, secure session transport, email delivery provider, and PostgreSQL adapter are still required before production sign-in or durable organization state can be enabled.
 
 Before production launch, replace the demo provider with a reviewed authentication provider, add secure session transport and rotation, enforce provider-backed tenant and employer membership, audit access decisions, and review the candidate/employer data minimization policy with counsel.

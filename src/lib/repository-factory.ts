@@ -15,6 +15,14 @@ class UnimplementedPostgresRepository<T extends { id: string }> implements Repos
 function createUnimplementedPostgresRepositories(): DemoRepositories {
   return {
     demoAccounts: new UnimplementedPostgresRepository("demo accounts"),
+    authUsers: new UnimplementedPostgresRepository("auth users"),
+    authAccounts: new UnimplementedPostgresRepository("auth accounts"),
+    authSessions: new UnimplementedPostgresRepository("auth sessions"),
+    organizations: new UnimplementedPostgresRepository("organizations"),
+    organizationMemberships: new UnimplementedPostgresRepository("organization memberships"),
+    organizationInvitations: new UnimplementedPostgresRepository("organization invitations"),
+    verificationRequests: new UnimplementedPostgresRepository("verification requests"),
+    authEvents: new UnimplementedPostgresRepository("auth events"),
     candidates: new UnimplementedPostgresRepository("candidates"), resumes: new UnimplementedPostgresRepository("resumes"), jobs: new UnimplementedPostgresRepository("jobs"),
     employers: new UnimplementedPostgresRepository("employers"), recruiters: new UnimplementedPostgresRepository("recruiters"), agencies: new UnimplementedPostgresRepository("agencies"),
     jobOrders: new UnimplementedPostgresRepository("job orders"), applications: new UnimplementedPostgresRepository("applications"), submissions: new UnimplementedPostgresRepository("submissions"),

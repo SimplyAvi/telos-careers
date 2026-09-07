@@ -29,23 +29,34 @@ function safeGet<T>(read: () => T | undefined): T | undefined {
   }
 }
 
-function candidateActor(candidate: CandidateProfile): AuthSession {
+function contextForPersona(persona: string, repositories: DemoRepositories) {
+  const account = safeGet(() => repositories.demoAccounts.list().find((item) => item.persona === persona));
+  const authAccountId = account?.authAccountId;
+  const authAccount = authAccountId ? safeGet(() => repositories.authAccounts.get(authAccountId)) : undefined;
+  const organizationId = authAccount?.organizationId;
+  const userId = authAccount?.userId;
+  const membership = organizationId && userId ? safeGet(() => repositories.organizationMemberships.list().find((item) => item.organizationId === organizationId && item.userId === userId && item.status === "active")) : undefined;
+  return { userId: authAccount?.userId, organizationId: authAccount?.organizationId, organizationRole: membership?.role };
+}
+
+function candidateActor(candidate: CandidateProfile, repositories: DemoRepositories, persona: string): AuthSession {
+  const context = contextForPersona(persona, repositories);
   return {
     mode: "demo",
-    persona: `candidate:${candidate.id}`,
-    actor: { id: candidate.id, displayName: candidate.name, role: "candidate", candidateId: candidate.id },
+    persona,
+    actor: { id: candidate.id, displayName: candidate.name, role: "candidate", candidateId: candidate.id, ...context },
   };
 }
 
 function demoSessionForPersona(persona: string, repositories: DemoRepositories): AuthSession | null {
   if (persona === "candidate") {
     const candidate = safeGet(() => repositories.candidates.get("cand-demo"));
-    return candidate ? candidateActor(candidate) : null;
+    return candidate ? candidateActor(candidate, repositories, persona) : null;
   }
 
   if (persona.startsWith("candidate:")) {
     const candidate = safeGet(() => repositories.candidates.get(persona.slice("candidate:".length)));
-    return candidate ? candidateActor(candidate) : null;
+    return candidate ? candidateActor(candidate, repositories, persona) : null;
   }
 
   if (persona === "recruiter" || persona.startsWith("recruiter:")) {
@@ -54,18 +65,19 @@ function demoSessionForPersona(persona: string, repositories: DemoRepositories):
     if (!recruiter && persona === "recruiter") return {
       mode: "demo",
       persona,
-      actor: { id: "rec-1", displayName: "Avery Brooks", role: "recruiter", recruiterId: "rec-1" },
+      actor: { id: "rec-1", displayName: "Avery Brooks", role: "recruiter", recruiterId: "rec-1", ...contextForPersona(persona, repositories) },
     };
     if (!recruiter) return null;
+    const context = contextForPersona(persona, repositories);
     return {
       mode: "demo",
       persona,
-      actor: { id: recruiter.id, displayName: recruiter.name, role: "recruiter", recruiterId: recruiter.id },
+      actor: { id: recruiter.id, displayName: recruiter.name, role: "recruiter", recruiterId: recruiter.id, ...context },
     };
   }
 
   if (persona === "admin") {
-    return { mode: "demo", persona, actor: { id: "admin-demo", displayName: "Telos operations", role: "admin" } };
+    return { mode: "demo", persona, actor: { id: "admin-demo", displayName: "Telos operations", role: "admin", userId: contextForPersona(persona, repositories).userId } };
   }
 
   if (persona === "employer" || persona.startsWith("employer:")) {
@@ -74,13 +86,14 @@ function demoSessionForPersona(persona: string, repositories: DemoRepositories):
     if (!employer && persona === "employer") return {
       mode: "demo",
       persona,
-      actor: { id: "emp-1", displayName: "Maya Patel", role: "employer", employerId: "emp-1" },
+      actor: { id: "emp-1", displayName: "Maya Patel", role: "employer", employerId: "emp-1", ...contextForPersona(persona, repositories) },
     };
     if (!employer) return null;
+    const context = contextForPersona(persona, repositories);
     return {
       mode: "demo",
       persona,
-      actor: { id: employer.id, displayName: employer.contactName, role: "employer", employerId: employer.id },
+      actor: { id: employer.id, displayName: employer.contactName, role: "employer", employerId: employer.id, ...context },
     };
   }
 

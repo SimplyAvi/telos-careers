@@ -4,6 +4,7 @@ import { onboardingRequestSchema } from "@/lib/contracts";
 import { getRepositoryBackend, repositoryUnavailableResponse } from "@/lib/repository-factory";
 import { getAuthSession, authErrorResponse, requireSession } from "@/lib/auth";
 import { newActivityOperationId, recordActivityEvent } from "@/lib/observability";
+import { isAccountServiceError, provisionIdentity } from "@/lib/account-service";
 import type { DemoAccount, Employer, Recruiter } from "@/types/domain";
 
 const safeAccount = (account: DemoAccount) => ({
@@ -23,6 +24,7 @@ function initialsFor(value: string): string {
 function reservedIdentityEmails(repositories: Parameters<typeof recordActivityEvent>[0]): Set<string> {
   return new Set([
     ...repositories.demoAccounts.list().flatMap((account) => account.email ? [account.email] : []),
+    ...repositories.authUsers.list().map((user) => user.email),
     ...repositories.candidates.list().flatMap((candidate) => candidate.email ? [candidate.email] : []),
     ...repositories.employers.list().flatMap((employer) => employer.workEmail ? [employer.workEmail] : []),
     ...repositories.recruiters.list().map((recruiter) => recruiter.email),
@@ -103,6 +105,7 @@ export async function POST(request: Request) {
   const suffix = randomUUID().replaceAll("-", "").slice(0, 12);
   let account: DemoAccount;
   let workspaceLabel: string;
+  let identity: ReturnType<typeof provisionIdentity>;
 
   if (parsed.data.role === "candidate") {
     const candidateId = `candidate-${suffix}`;
@@ -119,6 +122,7 @@ export async function POST(request: Request) {
       salaryTarget: 0,
       notes: "",
     });
+    identity = provisionIdentity(backend.repositories, { displayName: parsed.data.name, email, type: "candidate", role: "candidate", candidateId, mode: "demo" });
     account = { id: `account-${suffix}`, persona: `candidate:${candidateId}`, role: "candidate", displayName: parsed.data.name, initials: initialsFor(parsed.data.name), source: "created", createdAt, email, candidateId };
     workspaceLabel = "candidate home";
   } else if (parsed.data.role === "employer") {
@@ -126,6 +130,7 @@ export async function POST(request: Request) {
     const employer: Employer = { id: employerId, name: parsed.data.companyName, industry: "Not specified", location: parsed.data.location, contactName: parsed.data.contactName, status: "active", workEmail: email, hiringNeed: parsed.data.hiringNeed, notes: parsed.data.notes };
     backend.repositories.employers.save(employer);
     backend.repositories.jobOrders.save({ id: `order-${suffix}`, employerId, title: parsed.data.hiringNeed, openings: 1, status: "draft" });
+    identity = provisionIdentity(backend.repositories, { displayName: parsed.data.contactName, email, type: "organization", role: "employer", organization: { type: "employer", name: parsed.data.companyName, hiringIntent: parsed.data.hiringNeed, geography: parsed.data.location }, mode: "demo" });
     account = { id: `account-${suffix}`, persona: `employer:${employerId}`, role: "employer", displayName: parsed.data.contactName, initials: initialsFor(parsed.data.contactName), source: "created", createdAt, email, employerId };
     workspaceLabel = "employer home";
   } else {
@@ -134,9 +139,17 @@ export async function POST(request: Request) {
     const recruiter: Recruiter = { id: recruiterId, name: parsed.data.name, email, agencyId, active: true, focus: parsed.data.focus, geography: parsed.data.geography, connectionNeeds: parsed.data.connectionNeeds, notes: parsed.data.notes };
     backend.repositories.recruiters.save(recruiter);
     backend.repositories.agencies.save({ id: agencyId, name: parsed.data.name, recruiters: [recruiterId], placementFeePercent: 15 });
+    identity = provisionIdentity(backend.repositories, { displayName: parsed.data.name, email, type: "organization", role: "recruiter", organization: { type: "recruiter", name: parsed.data.name, recruitingFocus: parsed.data.focus, geography: parsed.data.geography }, mode: "demo" });
     account = { id: `account-${suffix}`, persona: `recruiter:${recruiterId}`, role: "recruiter", displayName: parsed.data.name, initials: initialsFor(parsed.data.name), source: "created", createdAt, email, recruiterId };
     workspaceLabel = "recruiter command center";
   }
+
+  if (isAccountServiceError(identity)) {
+    onboardingFailure(backend.repositories, session, identity.message, "Use another email and try again.");
+    return NextResponse.json({ error: identity.message, code: identity.code }, { status: identity.status });
+  }
+  account.authAccountId = identity.authAccount.id;
+  account.organizationId = identity.organization?.id;
 
   backend.repositories.demoAccounts.save(account);
   const scope = account.role === "candidate" ? { candidateId: account.candidateId } : account.role === "employer" ? { employerId: account.employerId } : { recruiterId: account.recruiterId };
@@ -167,5 +180,5 @@ export async function POST(request: Request) {
     metadata: { accountType: account.role, createdCount: 1, result: "created" },
   });
 
-  return NextResponse.json({ account: safeAccount(account), demoPersona: account.persona, workspace: workspaceLabel, dataMode: backend.config.mode, persistence: backend.persistence, auth: { mode: "demo", role: account.role } }, { status: 201 });
+  return NextResponse.json({ account: safeAccount(account), demoPersona: account.persona, workspace: workspaceLabel, dataMode: backend.config.mode, persistence: backend.persistence, auth: { mode: "demo", role: account.role, credentialMode: identity.user.credentialMode, emailVerificationStatus: identity.user.emailVerificationStatus, verificationDelivery: identity.verification.delivery, organizationId: identity.organization?.id, organizationRole: identity.membership?.role }, readiness: { mode: "demo", message: "Demo account created with a simulated verification state. Production sign-in, email delivery, and durable storage require configured providers." } }, { status: 201 });
 }
