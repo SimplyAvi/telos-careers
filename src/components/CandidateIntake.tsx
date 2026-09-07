@@ -273,7 +273,7 @@ export function CandidateIntake({ dataMode, persistence, initialCandidate }: Int
           <label>Upload a text résumé <span className="fieldHint">optional</span><input type="file" accept=".txt,.md,text/plain,text/markdown" onChange={(event) => { void loadResumeFile(event.target.files?.[0]); }} /></label>
           <label>Paste resume text<textarea className="resumeInput" value={resumeText} onChange={(event) => setResumeText(event.target.value)} rows={13} placeholder="Paste the text from your resume here..." /></label>
           <div className="privacyNote"><strong>Review before anything is saved</strong><span>This demo accepts text uploads or pasted text. PDF and DOCX parsing is not enabled yet. The response never echoes your resume text.</span></div>
-          <div className="buttonRow"><button className="secondaryButton" type="button" onClick={() => setStep("profile")}>Back</button><button className="primaryButton" type="submit" disabled={busy}>{busy ? "Analyzing..." : "Analyze my resume"}<span aria-hidden="true">→</span></button></div>
+          <div className="buttonRow">{!initialCandidate ? <button className="secondaryButton" type="button" onClick={() => setStep("profile")}>Back</button> : null}<button className="primaryButton" type="submit" disabled={busy}>{busy ? "Analyzing..." : "Analyze my resume"}<span aria-hidden="true">→</span></button></div>
         </form>
       ) : null}
 

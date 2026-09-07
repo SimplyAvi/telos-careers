@@ -4,6 +4,12 @@ import { CandidateIntake } from "@/components/CandidateIntake";
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 
 describe("CandidateIntake", () => {
+  it("does not offer a profile-create Back path for an existing candidate", () => {
+    render(<CandidateIntake dataMode="demo" persistence="in-memory" initialCandidate={{ id: "candidate-1", name: "Casey Candidate", email: "casey@example.com", location: "Chicago", targetRoles: ["Support"] }} />);
+    expect(screen.getByLabelText("Paste resume text")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Back" })).toBeNull();
+  });
+
   it("renders ranked resume matches returned after submission", async () => {
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(new Response(JSON.stringify({ candidate: { id: "candidate-1", name: "Casey Candidate", location: "Chicago", targetRoles: ["Support"] } }), { status: 201 }))
