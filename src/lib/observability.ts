@@ -48,6 +48,7 @@ const SAFE_NOTIFICATION_COPY = new Set([
   "That demo email is already in use. Choose a different email or select an existing demo account.", "Use a different email or select an existing demo account.",
   "Creating your demo account", "Telos is creating a role-scoped demo workspace from the details you provided.", "Keep this tab open while the account is created.",
   "Demo account created", "Your role-scoped demo workspace is ready.", "Continue to your workspace and choose your next step.",
+  "Demo account onboarding completed", "A role-scoped demo account was created.", "Review aggregate onboarding activity.",
   "Reviewed resume needs a quick fix", "Resume text or reviewed skills are missing or invalid.", "Review the resume fields and try again.",
   "Saving your reviewed resume profile", "Your reviewed skills are being saved before matching is refreshed.",
   "Reviewed resume profile saved", "Your reviewed skills are saved and your role matches have been refreshed.", "Review the refreshed matches and choose your next step.",

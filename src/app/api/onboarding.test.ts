@@ -36,6 +36,21 @@ describe("demo account onboarding", () => {
     expect(getDemoRepositories().activityEvents.list().some((event) => event.operation === "account-onboarding" && event.status === "success")).toBe(true);
   });
 
+  it("shows created-account success in the workspace and only safe aggregate data to admins", async () => {
+    const payload = { role: "candidate", name: "Private Candidate", email: "private@example.test", location: "60601", targetRoles: ["Support Specialist"], workModes: ["hybrid"] } as const;
+    const response = await POST(request(payload));
+    const body = await response.json();
+    const workspaceActivity = await activityGET(new Request("http://localhost/api/activity", { headers: { [DEMO_PERSONA_HEADER]: body.demoPersona } }));
+    const workspaceBody = await workspaceActivity.json();
+    expect(workspaceBody.events).toEqual(expect.arrayContaining([expect.objectContaining({ status: "success", visibility: "workspace", technicalCode: "account_onboarding_saved" })]));
+    const adminActivity = await activityGET(new Request("http://localhost/api/activity", { headers: { [DEMO_PERSONA_HEADER]: "admin" } }));
+    const adminBody = await adminActivity.json();
+    expect(adminBody.events).toEqual(expect.arrayContaining([expect.objectContaining({ status: "success", visibility: "aggregate", title: "Demo account onboarding completed", metadata: { accountType: "candidate", createdCount: 1, result: "created" } })]));
+    expect(JSON.stringify(adminBody)).not.toContain(payload.name);
+    expect(JSON.stringify(adminBody)).not.toContain(payload.email);
+    expect(JSON.stringify(adminBody)).not.toContain(body.demoPersona);
+  });
+
   it.each([
     ["candidate", { role: "candidate", name: "Casey Candidate", email: "not-an-email", location: "60601", targetRoles: ["Support Specialist"], workModes: ["hybrid"] }],
     ["employer", { role: "employer", companyName: "Demo Health Group", contactName: "Taylor Hiring", email: "bad", location: "Chicago", hiringNeed: "Support Specialist" }],

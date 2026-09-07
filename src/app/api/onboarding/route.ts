@@ -134,7 +134,7 @@ export async function POST(request: Request) {
   recordActivityEvent(backend.repositories, {
     operationId: newActivityOperationId("account-onboarding"),
     actor: { id: account.id, role: account.role },
-    audience: [account.role, "admin"],
+    audience: [account.role],
     visibility: "workspace",
     scope,
     operation: "account-onboarding",
@@ -143,7 +143,19 @@ export async function POST(request: Request) {
     message: "Your role-scoped demo workspace is ready.",
     technicalCode: "account_onboarding_saved",
     nextAction: "Continue to your workspace and choose your next step.",
-    metadata: { role: account.role, source: account.source, workspace: workspaceLabel },
+    metadata: { accountType: account.role, source: account.source, workspace: workspaceLabel },
+  });
+  recordActivityEvent(backend.repositories, {
+    operationId: newActivityOperationId("account-onboarding"),
+    audience: ["admin"],
+    visibility: "aggregate",
+    operation: "account-onboarding",
+    status: "success",
+    title: "Demo account onboarding completed",
+    message: "A role-scoped demo account was created.",
+    technicalCode: "account_onboarding_saved",
+    nextAction: "Review aggregate onboarding activity.",
+    metadata: { accountType: account.role, createdCount: 1, result: "created" },
   });
 
   return NextResponse.json({ account: safeAccount(account), demoPersona: account.persona, workspace: workspaceLabel, dataMode: backend.config.mode, persistence: backend.persistence, auth: { mode: "demo", role: account.role } }, { status: 201 });
