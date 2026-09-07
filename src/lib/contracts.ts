@@ -68,7 +68,7 @@ export const eventActionSchema = z.discriminatedUnion("action", [
 
 export const activityStatusSchema = z.enum(["started", "waiting", "success", "warning", "failed", "blocked"] satisfies [ActivityStatus, ...ActivityStatus[]]);
 export const activitySeveritySchema = z.enum(["info", "success", "warning", "error"] satisfies [ActivitySeverity, ...ActivitySeverity[]]);
-export const activityOperationSchema = z.enum(["resume-analysis", "job-matching", "resource-search", "provider-call", "consent-submission", "payment", "document-generation", "readiness-check", "candidate-intake", "crm-workflow", "employer-review", "application-pipeline", "system"] satisfies [ActivityOperation, ...ActivityOperation[]]);
+export const activityOperationSchema = z.enum(["resume-analysis", "job-matching", "resource-search", "provider-call", "consent-submission", "payment", "document-generation", "readiness-check", "candidate-intake", "account-onboarding", "crm-workflow", "employer-review", "application-pipeline", "system"] satisfies [ActivityOperation, ...ActivityOperation[]]);
 export const activityEventRequestSchema = z.object({
   operation: activityOperationSchema,
   status: activityStatusSchema,
@@ -117,6 +117,37 @@ export const candidateIntakeSchema = z.object({
   workModes: z.array(z.enum(["remote", "hybrid", "onsite"])).min(1, "Choose at least one work preference"),
   notes: z.string().trim().max(2_000).optional().default(""),
 });
+
+const onboardingBaseSchema = z.object({
+  role: z.enum(["candidate", "employer", "recruiter"]),
+  email: z.string().trim().refine(isValidEmail, "Enter a valid work email address").max(254),
+}).strict();
+
+export const onboardingRequestSchema = z.discriminatedUnion("role", [
+  onboardingBaseSchema.extend({
+    role: z.literal("candidate"),
+    name: z.string().trim().min(2, "Name must be at least 2 characters").max(120),
+    location: z.string().trim().min(2, "Location or ZIP is required").max(120),
+    targetRoles: z.array(z.string().trim().min(1).max(100)).min(1, "Add at least one target role").max(8),
+    workModes: z.array(z.enum(["remote", "hybrid", "onsite"])).min(1, "Choose at least one work preference"),
+  }),
+  onboardingBaseSchema.extend({
+    role: z.literal("employer"),
+    companyName: z.string().trim().min(2, "Company name is required").max(160),
+    contactName: z.string().trim().min(2, "Contact name is required").max(120),
+    location: z.string().trim().min(2, "Hiring location is required").max(120),
+    hiringNeed: z.string().trim().min(2, "Add a role or hiring need").max(160),
+    notes: z.string().trim().max(2_000).optional().default(""),
+  }),
+  onboardingBaseSchema.extend({
+    role: z.literal("recruiter"),
+    name: z.string().trim().min(2, "Recruiter or agency name is required").max(160),
+    focus: z.string().trim().min(2, "Add a recruiting focus").max(160),
+    geography: z.string().trim().min(2, "Add a target geography").max(120),
+    connectionNeeds: z.string().trim().min(2, "Describe the connection need").max(240),
+    notes: z.string().trim().max(2_000).optional().default(""),
+  }),
+]);
 
 export const resumeSaveSchema = z.object({
   text: z.string().trim().min(1, "Resume text is required").max(100_000),

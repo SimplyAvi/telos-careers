@@ -14,6 +14,7 @@ interface Candidate {
   email?: string;
   location: string;
   targetRoles?: string[];
+  resumeId?: string;
 }
 
 interface ResumeAnalysis {
@@ -36,6 +37,7 @@ interface ResumeMatch {
 interface IntakeProps {
   dataMode: string;
   persistence: string;
+  initialCandidate?: Candidate;
 }
 
 const workModeOptions: Array<{ value: WorkMode; label: string; detail: string }> = [
@@ -63,13 +65,13 @@ function responseMessage(body: { error?: string; details?: { fieldErrors?: Recor
   return firstFieldError ?? body.error ?? "Something went wrong. Please try again.";
 }
 
-export function CandidateIntake({ dataMode, persistence }: IntakeProps) {
+export function CandidateIntake({ dataMode, persistence, initialCandidate }: IntakeProps) {
   const router = useRouter();
   const [persona, setPersona] = useState("candidate");
-  const [step, setStep] = useState<IntakeStep>("profile");
+  const [step, setStep] = useState<IntakeStep>(initialCandidate ? "resume" : "profile");
   const [form, setForm] = useState(emptyForm);
   const [workModes, setWorkModes] = useState<WorkMode[]>([]);
-  const [candidate, setCandidate] = useState<Candidate | null>(null);
+  const [candidate, setCandidate] = useState<Candidate | null>(initialCandidate ?? null);
   const [resumeText, setResumeText] = useState("");
   const [analysis, setAnalysis] = useState<ResumeAnalysis | null>(null);
   const [matches, setMatches] = useState<ResumeMatch[]>([]);
@@ -194,6 +196,17 @@ export function CandidateIntake({ dataMode, persistence }: IntakeProps) {
     setNotice("Your profile and reviewed resume skills are saved in the demo repository.");
   };
 
+  const loadResumeFile = async (file: File | undefined) => {
+    if (!file) return;
+    if (file.size > 100_000) {
+      setError("Choose a text resume smaller than 100 KB for this demo.");
+      return;
+    }
+    setError("");
+    setResumeText(await file.text());
+    setNotice(`${file.name} is ready for review. Check the text before analyzing it.`);
+  };
+
   const reset = () => {
     setStep("profile");
     setForm(emptyForm);
@@ -256,9 +269,10 @@ export function CandidateIntake({ dataMode, persistence }: IntakeProps) {
 
       {candidatePersonaActive && step === "resume" ? (
         <form className="intakeForm" onSubmit={analyzeSubmittedResume}>
-          <div className="formIntro"><span className="stepLabel">02 / Resume text</span><strong>Hi {candidate?.name.split(" ")[0]}, give the matching engine evidence to work with.</strong></div>
+          <div className="formIntro"><span className="stepLabel">02 / Resume text</span><strong>{initialCandidate ? "Your account is ready. Add résumé evidence when you are ready." : `Hi ${candidate?.name.split(" ")[0]}, give the matching engine evidence to work with.`}</strong></div>
+          <label>Upload a text résumé <span className="fieldHint">optional</span><input type="file" accept=".txt,.md,text/plain,text/markdown" onChange={(event) => { void loadResumeFile(event.target.files?.[0]); }} /></label>
           <label>Paste resume text<textarea className="resumeInput" value={resumeText} onChange={(event) => setResumeText(event.target.value)} rows={13} placeholder="Paste the text from your resume here..." /></label>
-          <div className="privacyNote"><strong>Text-only intake for now</strong><span>PDF and DOCX parsing is not enabled yet. Nothing is logged outside the intended demo repository, and the response never echoes your resume text.</span></div>
+          <div className="privacyNote"><strong>Review before anything is saved</strong><span>This demo accepts text uploads or pasted text. PDF and DOCX parsing is not enabled yet. The response never echoes your resume text.</span></div>
           <div className="buttonRow"><button className="secondaryButton" type="button" onClick={() => setStep("profile")}>Back</button><button className="primaryButton" type="submit" disabled={busy}>{busy ? "Analyzing..." : "Analyze my resume"}<span aria-hidden="true">→</span></button></div>
         </form>
       ) : null}

@@ -22,6 +22,19 @@ Telos Careers is a career-navigation, resume-intelligence, local workforce-resou
 - Production readiness, safe public health, protected detailed readiness, environment validation, CI gates, and deployment runbooks are documented in [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) and [`docs/OPERATIONS.md`](docs/OPERATIONS.md).
 - Activity and notification hub for safe user-visible operation events, in-progress states, provider fallbacks, validation errors, and actionable next steps.
 
+### Demo account onboarding
+
+New visitors can select `Create demo account` from the account-first shell. Candidate, employer, and recruiter account creation is intentionally separate from resume work:
+
+- Candidates provide name, email, location or ZIP, target roles, and work preferences. After the account is created, the candidate workspace guides them to add and review resume text, inspect matches, build application packets, and review activity.
+- Employers provide company name, contact name, work email, hiring location, and a hiring need or job title. Their workspace starts with a job-intake brief and consent-backed candidate review. Employer views do not expose unrelated candidate or recruiter data.
+- Recruiters provide an agency or recruiter name, work email, recruiting focus, target geography, and connection needs. Their command center is scoped to recruiter workflows such as shortlist, consent, packets, interviews, and follow-up.
+- The account switcher lists seeded personas and newly created demo accounts. Admin is available as a seeded aggregate-oversight persona only; it is not a self-service account type.
+
+`POST /api/onboarding` creates role-scoped records through the existing demo repository seam, and `GET /api/onboarding` returns only safe account-switcher fields. Email validation is shared between UI and API. Successful and failed onboarding emits allowlisted activity notifications. Demo accounts use `candidate:<id>`, `employer:<id>`, or `recruiter:<id>` personas, survive refresh while the process is running, and recover safely when a process reset removes them. Configured database mode returns an unavailable response and never presents demo records as live persistence.
+
+For the follow-up demo video, exercise the three creation paths in order: create a candidate and show account creation before resume upload, create an employer and show the hiring-need workspace plus consent-backed review boundary, then create a recruiter and show the scoped command center. Use the account switcher to return to seeded personas and show the visible Demo only label. Do not present demo personas as production authentication, real submissions, or durable storage. See [`docs/PHASE_15.md`](docs/PHASE_15.md) for the walkthrough and boundary notes.
+
 ### Candidate and resume intake
 
 In demo mode, a candidate can use the dashboard intake flow or its API boundary to:
@@ -32,7 +45,7 @@ In demo mode, a candidate can use the dashboard intake flow or its API boundary 
 
 The relevant routes are `POST /api/candidates`, `POST /api/resume-analysis`, and `POST /api/candidates/:candidateId/resume`. Resume text is stored only in the intended process-scoped demo repository and is not returned by the analysis response. Unknown candidate and job IDs return errors instead of falling back to demo records.
 
-The first extraction boundary accepts text only. PDF and DOCX parsing is intentionally not enabled yet. `src/lib/resume-extraction.ts` defines the extractor interface for a future Apache Tika or equivalent adapter, with binary upload limits and private-content handling to be designed before enabling document uploads. When `DATABASE_URL` is configured, the existing repository boundary returns a clear unavailable response; it never presents demo persistence as live storage.
+The first extraction boundary accepts text only. The UI supports pasted text and small `.txt` or `.md` uploads; PDF and DOCX parsing is intentionally not enabled yet. `src/lib/resume-extraction.ts` defines the extractor interface for a future Apache Tika or equivalent adapter, with binary upload limits and private-content handling to be designed before enabling document uploads. When `DATABASE_URL` is configured, the existing repository boundary returns a clear unavailable response; it never presents demo persistence as live storage.
 
 The Phase 6 role boundary, consent evidence rules, employer data projection, and future production auth provider seam are documented in [`docs/AUTHORIZATION.md`](docs/AUTHORIZATION.md). Demo personas are not production authentication and do not accept passwords.
 
@@ -124,6 +137,12 @@ Candidate approval is required before any packet can become submitted. Batch pre
 Destination readiness distinguishes the internal demo board, an unconfigured official external API, assisted company-site form-fill, login-required user-controlled flows, and unsupported destinations. External destinations remain ready-to-submit unless an official supported path succeeds. Telos never stores job-board passwords, bypasses CAPTCHA or anti-bot controls, scrapes behind login walls, violates site terms, or makes an uncontrolled browser submission. Assisted form-fill returns a reviewable field map and checklist so the user owns the browser and final submit.
 
 Cover-letter generation is deterministic demo guidance grounded in reviewed skills, resume evidence, job requirements, and match rationale. It does not invent experience, credentials, employment history, references, legal status, salary, or availability. Live provider generation is disabled until an approved provider and credentials are configured. See [`docs/PHASE_14.md`](docs/PHASE_14.md) for the support model and production follow-ups.
+
+### Phase 15 real demo account onboarding
+
+Phase 15 adds real process-scoped account records for candidates, employers, and recruiters. The onboarding route creates the role entity, the account-switcher record, and any safe role workspace preparation needed for the selected path. Candidate resume intake remains a later step, and employer/recruiter account creation never grants cross-role access. The auth boundary accepts created personas only when their backing record exists, so stale or unknown IDs recover through the session-recovery screen.
+
+Behavior coverage lives in `src/app/api/onboarding.test.ts` and `src/components/DemoOnboarding.test.tsx`. Run `npm run check` before sharing the demo or opening a PR.
 
 ## Integration roadmap
 

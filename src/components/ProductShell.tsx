@@ -2,9 +2,10 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import type { AuthRole } from "@/types/domain";
-import { clearDemoPersona, getDemoPersona, setDemoPersona } from "@/lib/demo-auth-client";
+import type { AuthRole, DemoAccount } from "@/types/domain";
+import { clearDemoPersona, getDemoAuthHeaders, getDemoPersona, setDemoPersona } from "@/lib/demo-auth-client";
 import { SessionRecovery } from "@/components/SessionRecovery";
+import { DemoOnboarding } from "@/components/DemoOnboarding";
 
 type SectionId = "home" | "profile" | "jobs" | "applications" | "network" | "resources" | "crm" | "review" | "documents" | "admin";
 
@@ -18,25 +19,37 @@ const roleDetails: Record<AuthRole, { label: string; name: string; initials: str
 const roleNav: Record<AuthRole, Array<{ id: SectionId; label: string; icon: string }>> = {
   candidate: [{ id: "home", label: "Home", icon: "⌂" }, { id: "profile", label: "Profile & resume", icon: "◎" }, { id: "jobs", label: "Jobs & matches", icon: "▣" }, { id: "applications", label: "Apply Hub", icon: "↗" }, { id: "network", label: "Network", icon: "◌" }, { id: "resources", label: "Resources & map", icon: "⌖" }, { id: "documents", label: "Documents", icon: "▤" }],
   recruiter: [{ id: "home", label: "Home", icon: "⌂" }, { id: "crm", label: "Recruiter CRM", icon: "▦" }, { id: "applications", label: "Apply Hub", icon: "↗" }, { id: "network", label: "Network & events", icon: "◌" }, { id: "resources", label: "Resources", icon: "⌖" }, { id: "documents", label: "Finance & documents", icon: "▤" }],
-  employer: [{ id: "home", label: "Home", icon: "⌂" }, { id: "review", label: "Candidate review", icon: "◉" }, { id: "network", label: "Network & events", icon: "◌" }, { id: "documents", label: "Documents", icon: "▤" }],
+  employer: [{ id: "home", label: "Home", icon: "⌂" }, { id: "jobs", label: "Hiring needs", icon: "▣" }, { id: "review", label: "Candidate review", icon: "◉" }, { id: "network", label: "Network & events", icon: "◌" }, { id: "documents", label: "Documents", icon: "▤" }],
   admin: [{ id: "home", label: "Home", icon: "⌂" }, { id: "admin", label: "Readiness & admin", icon: "◈" }, { id: "documents", label: "Finance & documents", icon: "▤" }],
 };
 
 function roleFromPersona(persona: string): AuthRole | null {
-  if (persona === "recruiter" || persona === "employer" || persona === "admin") return persona;
-  if (persona === "candidate") return persona;
+  if (persona === "recruiter" || persona.startsWith("recruiter:")) return "recruiter";
+  if (persona === "employer" || persona.startsWith("employer:")) return "employer";
+  if (persona === "admin") return "admin";
+  if (persona === "candidate" || persona.startsWith("candidate:")) return "candidate";
   return null;
+}
+
+type AccountOption = Pick<DemoAccount, "persona" | "role" | "displayName" | "initials" | "source">;
+
+function seededAccounts(): AccountOption[] {
+  return (Object.keys(roleDetails) as AuthRole[]).map((role) => ({ persona: role, role, displayName: roleDetails[role].name, initials: roleDetails[role].initials, source: "seeded" }));
 }
 
 export function ProductShell({ initialRole, children }: { initialRole: AuthRole; children: Partial<Record<SectionId, ReactNode>> }) {
   const router = useRouter();
   const [role, setRole] = useState<AuthRole>(initialRole);
+  const [activePersona, setActivePersona] = useState<string>(initialRole);
+  const [accounts, setAccounts] = useState<AccountOption[]>(seededAccounts);
   const [switchingTo, setSwitchingTo] = useState<AuthRole | null>(null);
   const switchingToRef = useRef<AuthRole | null>(null);
   const [section, setSection] = useState<SectionId>("home");
   const [switcherOpen, setSwitcherOpen] = useState(false);
+  const [onboardingOpen, setOnboardingOpen] = useState(false);
   const [renderState, setRenderState] = useState<"checking" | "ready" | "recovery">("checking");
-  const details = roleDetails[role];
+  const activeAccount = accounts.find((account) => account.persona === activePersona);
+  const details = activeAccount ? { ...roleDetails[activeAccount.role], name: activeAccount.displayName, initials: activeAccount.initials } : roleDetails[role];
   const nav = roleNav[role];
 
   useEffect(() => {
@@ -50,7 +63,13 @@ export function ProductShell({ initialRole, children }: { initialRole: AuthRole;
         return;
       }
       setRole(nextRole ?? initialRole);
+      setActivePersona(persistedPersona && nextRole ? persistedPersona : initialRole);
       setRenderState("ready");
+      void fetch("/api/onboarding", { headers: { ...getDemoAuthHeaders(), accept: "application/json" }, cache: "no-store" }).then(async (response) => {
+        if (!response.ok) return;
+        const body = await response.json() as { accounts?: AccountOption[] };
+        if (body.accounts?.length) setAccounts(body.accounts);
+      }).catch(() => undefined);
     };
     sync();
     window.addEventListener("telos-demo-persona-change", sync);
@@ -76,14 +95,22 @@ export function ProductShell({ initialRole, children }: { initialRole: AuthRole;
     return () => window.removeEventListener("hashchange", syncHash);
   }, [role]);
 
-  const switchRole = (nextRole: AuthRole) => {
+  const switchAccount = (persona: string) => {
+    const nextRole = roleFromPersona(persona);
+    if (!nextRole) return;
     setSwitcherOpen(false);
-    if (nextRole === role) return;
+    if (persona === activePersona) return;
     switchingToRef.current = nextRole;
     setSwitchingTo(nextRole);
-    setDemoPersona(nextRole);
+    setActivePersona(persona);
+    setDemoPersona(persona);
     setSection("home");
     router.refresh();
+  };
+
+  const completeOnboarding = (persona: string) => {
+    setOnboardingOpen(false);
+    switchAccount(persona);
   };
 
   if (renderState === "recovery") return <SessionRecovery />;
@@ -95,9 +122,10 @@ export function ProductShell({ initialRole, children }: { initialRole: AuthRole;
         <a className="wordmark" href="#home" onClick={(event) => { event.preventDefault(); setSection("home"); }}><span className="brandMark smallMark">T</span><span>telos<span className="wordmarkAccent">careers</span></span></a>
         <div className="topBarRight">
           <span className="demoPill"><span className="statusDot" />Demo workspace</span>
+          <button className="createAccountButton" type="button" onClick={() => setOnboardingOpen(true)}>Create demo account <span aria-hidden="true">+</span></button>
           <div className="accountSwitcher">
             <button className="accountButton" type="button" aria-label={`Switch demo account - ${details.name}`} aria-expanded={switcherOpen} aria-haspopup="listbox" onClick={() => setSwitcherOpen((open) => !open)}><span className="avatar">{details.initials}</span><span><strong>{details.name}</strong><small>{details.label} demo account</small></span><span aria-hidden="true">⌄</span></button>
-            {switcherOpen ? <div className="accountMenu" role="listbox" aria-label="Switch demo account">{(Object.keys(roleDetails) as AuthRole[]).map((item) => <button key={item} type="button" role="option" aria-selected={item === role} onClick={() => switchRole(item)}><span className="avatar mini">{roleDetails[item].initials}</span><span><strong>{roleDetails[item].label} demo</strong><small>{roleDetails[item].description}</small></span></button>)}</div> : null}
+            {switcherOpen ? <div className="accountMenu" role="listbox" aria-label="Switch demo account">{accounts.map((account) => <button key={account.persona} type="button" role="option" aria-selected={account.persona === activePersona} onClick={() => switchAccount(account.persona)}><span className="avatar mini">{account.initials}</span><span><strong>{account.source === "seeded" ? `${roleDetails[account.role].label} demo` : account.displayName}</strong><small>{account.source === "created" ? "New demo account" : roleDetails[account.role].description}</small></span></button>)}<button className="accountMenuCreate" type="button" onClick={() => { setSwitcherOpen(false); setOnboardingOpen(true); }}><span className="avatar mini">+</span><span><strong>Create another demo account</strong><small>Choose a role and start a fresh workspace</small></span></button></div> : null}
           </div>
         </div>
       </header>
@@ -112,6 +140,7 @@ export function ProductShell({ initialRole, children }: { initialRole: AuthRole;
           <div className="workspaceContent">{switchingTo ? <section className="card" role="status"><h3>Switching to your {roleDetails[switchingTo].label.toLowerCase()} workspace</h3><p>Refreshing the demo account so this workspace stays scoped to the selected role.</p></section> : children[section] ?? <section className="card"><h3>This area is ready for your next step</h3><p>Choose another workspace section from the navigation.</p></section>}</div>
         </main>
       </div>
+      <DemoOnboarding open={onboardingOpen} onClose={() => setOnboardingOpen(false)} onComplete={completeOnboarding} />
     </div>
   );
 }

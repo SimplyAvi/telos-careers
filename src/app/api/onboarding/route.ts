@@ -1,0 +1,126 @@
+import { randomUUID } from "node:crypto";
+import { NextResponse } from "next/server";
+import { onboardingRequestSchema } from "@/lib/contracts";
+import { getRepositoryBackend, repositoryUnavailableResponse } from "@/lib/repository-factory";
+import { getAuthSession, authErrorResponse, requireSession } from "@/lib/auth";
+import { newActivityOperationId, recordActivityEvent } from "@/lib/observability";
+import type { DemoAccount, Employer, Recruiter } from "@/types/domain";
+
+const safeAccount = (account: DemoAccount) => ({
+  id: account.id,
+  persona: account.persona,
+  role: account.role,
+  displayName: account.displayName,
+  initials: account.initials,
+  source: account.source,
+});
+
+function initialsFor(value: string): string {
+  const parts = value.trim().split(/\s+/).filter(Boolean);
+  return (parts.length > 1 ? `${parts[0]![0]}${parts.at(-1)![0]}` : value.slice(0, 2)).toUpperCase();
+}
+
+function onboardingFailure(repositories: Parameters<typeof recordActivityEvent>[0], message = "Account setup needs a quick fix") {
+  recordActivityEvent(repositories, {
+    operationId: newActivityOperationId("account-onboarding"),
+    audience: ["admin"],
+    visibility: "aggregate",
+    operation: "account-onboarding",
+    status: "failed",
+    title: "Account setup needs a quick fix",
+    message,
+    technicalCode: "account_onboarding_validation",
+    retryable: true,
+    nextAction: "Review the account details and submit again.",
+  });
+}
+
+export async function GET(request: Request) {
+  const backend = getRepositoryBackend();
+  const unavailable = repositoryUnavailableResponse(backend);
+  if (unavailable) return unavailable;
+  const session = getAuthSession(request, backend.repositories);
+  const access = requireSession(session);
+  if (!access.allowed) {
+    const denied = authErrorResponse(access);
+    return NextResponse.json(denied.body, { status: denied.status });
+  }
+  return NextResponse.json({ accounts: backend.repositories.demoAccounts.list().map(safeAccount), dataMode: backend.config.mode, persistence: backend.persistence });
+}
+
+export async function POST(request: Request) {
+  const backend = getRepositoryBackend();
+  const unavailable = repositoryUnavailableResponse(backend);
+  if (unavailable) return unavailable;
+
+  const payload: unknown = await request.json().catch(() => null);
+  const parsed = onboardingRequestSchema.safeParse(payload);
+  if (!parsed.success) {
+    onboardingFailure(backend.repositories);
+    return NextResponse.json({ error: "Account details are invalid", details: parsed.error.flatten() }, { status: 400 });
+  }
+
+  const email = parsed.data.email.toLowerCase();
+  if (backend.repositories.demoAccounts.list().some((account) => account.email?.toLowerCase() === email)) {
+    onboardingFailure(backend.repositories, "That demo email is already in use. Choose another email to create a new demo account.");
+    return NextResponse.json({ error: "That demo email is already in use. Choose another email to create a new demo account." }, { status: 409 });
+  }
+
+  const createdAt = new Date().toISOString();
+  const suffix = randomUUID().replaceAll("-", "").slice(0, 12);
+  let account: DemoAccount;
+  let workspaceLabel: string;
+
+  if (parsed.data.role === "candidate") {
+    const candidateId = `candidate-${suffix}`;
+    backend.repositories.candidates.save({
+      id: candidateId,
+      name: parsed.data.name,
+      email,
+      location: parsed.data.location,
+      targetTitle: parsed.data.targetRoles[0]!,
+      targetRoles: parsed.data.targetRoles,
+      careerStage: "career-switcher",
+      workModes: parsed.data.workModes,
+      skills: [],
+      salaryTarget: 0,
+      notes: "",
+    });
+    account = { id: `account-${suffix}`, persona: `candidate:${candidateId}`, role: "candidate", displayName: parsed.data.name, initials: initialsFor(parsed.data.name), source: "created", createdAt, email, candidateId };
+    workspaceLabel = "candidate home";
+  } else if (parsed.data.role === "employer") {
+    const employerId = `employer-${suffix}`;
+    const employer: Employer = { id: employerId, name: parsed.data.companyName, industry: "Not specified", location: parsed.data.location, contactName: parsed.data.contactName, status: "active", workEmail: email, hiringNeed: parsed.data.hiringNeed, notes: parsed.data.notes };
+    backend.repositories.employers.save(employer);
+    backend.repositories.jobOrders.save({ id: `order-${suffix}`, employerId, title: parsed.data.hiringNeed, openings: 1, status: "draft" });
+    account = { id: `account-${suffix}`, persona: `employer:${employerId}`, role: "employer", displayName: parsed.data.contactName, initials: initialsFor(parsed.data.contactName), source: "created", createdAt, email, employerId };
+    workspaceLabel = "employer home";
+  } else {
+    const recruiterId = `recruiter-${suffix}`;
+    const agencyId = `agency-${suffix}`;
+    const recruiter: Recruiter = { id: recruiterId, name: parsed.data.name, email, agencyId, active: true, focus: parsed.data.focus, geography: parsed.data.geography, connectionNeeds: parsed.data.connectionNeeds, notes: parsed.data.notes };
+    backend.repositories.recruiters.save(recruiter);
+    backend.repositories.agencies.save({ id: agencyId, name: parsed.data.name, recruiters: [recruiterId], placementFeePercent: 15 });
+    account = { id: `account-${suffix}`, persona: `recruiter:${recruiterId}`, role: "recruiter", displayName: parsed.data.name, initials: initialsFor(parsed.data.name), source: "created", createdAt, email, recruiterId };
+    workspaceLabel = "recruiter command center";
+  }
+
+  backend.repositories.demoAccounts.save(account);
+  const scope = account.role === "candidate" ? { candidateId: account.candidateId } : account.role === "employer" ? { employerId: account.employerId } : { recruiterId: account.recruiterId };
+  recordActivityEvent(backend.repositories, {
+    operationId: newActivityOperationId("account-onboarding"),
+    actor: { id: account.id, role: account.role },
+    audience: [account.role, "admin"],
+    visibility: "workspace",
+    scope,
+    operation: "account-onboarding",
+    status: "success",
+    title: "Demo account created",
+    message: "Your role-scoped demo workspace is ready.",
+    technicalCode: "account_onboarding_saved",
+    nextAction: "Continue to your workspace and choose your next step.",
+    metadata: { role: account.role, source: account.source, workspace: workspaceLabel },
+  });
+
+  return NextResponse.json({ account: safeAccount(account), demoPersona: account.persona, workspace: workspaceLabel, dataMode: backend.config.mode, persistence: backend.persistence, auth: { mode: "demo", role: account.role } }, { status: 201 });
+}

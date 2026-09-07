@@ -24,7 +24,7 @@ const SAFE_TECHNICAL_CODES = new Set([
   "crm_workflow_started", "crm_shortlist_completed", "crm_review_completed", "crm_interview_scheduled", "consent_request_pending", "consent_evidence_recorded", "crm_follow_up_created", "consent_submission_completed", "crm_transition_completed", "crm_workflow_failed",
   "finance_workflow_started", "payment_demo_ready", "payment_demo_recorded", "document_workflow_generated", "document_review_recorded", "finance_workflow_failed",
   "employer_interest_recorded", "employer_review_recorded", "readiness_check_passed", "readiness_check_review",
-  "application_packet_prepared", "application_approval_requested", "application_packet_approved", "application_batch_approved", "application_submission_ready", "application_submission_completed", "application_submission_failed", "application_packet_cancelled", "application_cover_letter_saved",
+  "application_packet_prepared", "application_approval_requested", "application_packet_approved", "application_batch_approved", "application_submission_ready", "application_submission_completed", "application_submission_failed", "application_packet_cancelled", "application_cover_letter_saved", "account_onboarding_started", "account_onboarding_saved", "account_onboarding_validation",
 ]);
 const SAFE_NOTIFICATION_COPY = new Set([
   "Resume review needs a quick fix", "Resume text is required before Telos can start the review.", "Add resume text and try again.",
@@ -44,6 +44,9 @@ const SAFE_NOTIFICATION_COPY = new Set([
   "Profile needs a quick fix", "Some profile details are missing or need a different format.", "Review the highlighted fields and submit again.",
   "Saving your profile", "Your profile details are being checked and saved in the current demo workspace.", "Keep this tab open while the profile is saved.",
   "Profile saved", "Your profile is ready for resume review and job matching.", "Continue to resume review when you are ready.",
+  "Account setup needs a quick fix", "Check the highlighted account details and try again.", "Review the account details and submit again.",
+  "Creating your demo account", "Telos is creating a role-scoped demo workspace from the details you provided.", "Keep this tab open while the account is created.",
+  "Demo account created", "Your role-scoped demo workspace is ready.", "Continue to your workspace and choose your next step.",
   "Reviewed resume needs a quick fix", "Resume text or reviewed skills are missing or invalid.", "Review the resume fields and try again.",
   "Saving your reviewed resume profile", "Your reviewed skills are being saved before matching is refreshed.",
   "Reviewed resume profile saved", "Your reviewed skills are saved and your role matches have been refreshed.", "Review the refreshed matches and choose your next step.",
@@ -132,6 +135,7 @@ function safeNotificationText(value: string, operation: ActivityOperation, statu
     "document-generation": "document workflow",
     "readiness-check": "readiness check",
     "candidate-intake": "candidate intake",
+    "account-onboarding": "account onboarding",
     "crm-workflow": "recruiter workflow",
     "employer-review": "employer review",
     "application-pipeline": "application pipeline",

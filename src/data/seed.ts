@@ -3,7 +3,14 @@ import { demoApplications, demoEvents, demoInvoice, demoPlacement, demoEmployer,
 import { createRepositories, type DemoRepositories } from "@/lib/repositories";
 import { createFollowUps, rsvpToEvent } from "@/lib/workflows";
 import { createPaymentPlan } from "@/lib/billing";
-import type { Agency, Agreement, EmployerReview, EventAttendee, FeeTerms, FollowUpTask, JobOrder, PaymentPlan, Resume, Submission, TrainingProgram, WorkflowDocument } from "@/types/domain";
+import type { Agency, Agreement, DemoAccount, EmployerReview, EventAttendee, FeeTerms, FollowUpTask, JobOrder, PaymentPlan, Resume, Submission, TrainingProgram, WorkflowDocument } from "@/types/domain";
+
+const seededDemoAccounts: DemoAccount[] = [
+  { id: "account-candidate-demo", persona: "candidate", role: "candidate", displayName: demoCandidate.name, initials: "JC", source: "seeded", createdAt: "2026-09-04T00:00:00Z", candidateId: demoCandidate.id },
+  { id: "account-employer-demo", persona: "employer", role: "employer", displayName: demoEmployer.contactName, initials: "MP", source: "seeded", createdAt: "2026-09-04T00:00:00Z", employerId: demoEmployer.id },
+  { id: "account-recruiter-demo", persona: "recruiter", role: "recruiter", displayName: demoRecruiter.name, initials: "AB", source: "seeded", createdAt: "2026-09-04T00:00:00Z", recruiterId: demoRecruiter.id },
+  { id: "account-admin-demo", persona: "admin", role: "admin", displayName: "Telos operations", initials: "TO", source: "seeded", createdAt: "2026-09-04T00:00:00Z" },
+];
 
 export const demoResume: Resume = {
   id: "resume-demo",
@@ -77,6 +84,7 @@ export const demoEmployerEventAttendee: EventAttendee = {
 
 export function createDemoRepositories(): DemoRepositories {
   const repositories = createRepositories();
+  seededDemoAccounts.forEach((account) => repositories.demoAccounts.save(account));
   repositories.candidates.save(demoCandidate);
   repositories.resumes.save(demoResume);
   demoJobs.forEach((job) => repositories.jobs.save(job));

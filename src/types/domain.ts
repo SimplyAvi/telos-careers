@@ -32,6 +32,7 @@ export type ProviderReadiness = "ready" | "missing" | "disabled";
 export type ProviderCredentialStatus = "ready" | "missing" | "not-required";
 export type AuthRole = "candidate" | "recruiter" | "admin" | "employer";
 export type AuthMode = "demo" | "provider";
+export type DemoAccountSource = "seeded" | "created";
 
 export type ActivityStatus = "started" | "waiting" | "success" | "warning" | "failed" | "blocked";
 export type ActivitySeverity = "info" | "success" | "warning" | "error";
@@ -46,6 +47,7 @@ export type ActivityOperation =
   | "document-generation"
   | "readiness-check"
   | "candidate-intake"
+  | "account-onboarding"
   | "crm-workflow"
   | "employer-review"
   | "application-pipeline"
@@ -97,6 +99,20 @@ export interface AuthSession {
   actor: AuthActor;
   mode: AuthMode;
   persona: string;
+}
+
+export interface DemoAccount {
+  id: string;
+  persona: string;
+  role: AuthRole;
+  displayName: string;
+  initials: string;
+  source: DemoAccountSource;
+  createdAt: string;
+  email?: string;
+  candidateId?: string;
+  employerId?: string;
+  recruiterId?: string;
 }
 
 export interface GeoPoint {
@@ -162,8 +178,8 @@ export interface Resume {
   source: "upload" | "profile-import" | "demo";
 }
 
-export interface Employer { id: string; name: string; industry: string; location: string; contactName: string; status: RecordStatus; }
-export interface Recruiter { id: string; name: string; email: string; agencyId: string; active: boolean; }
+export interface Employer { id: string; name: string; industry: string; location: string; contactName: string; status: RecordStatus; workEmail?: string; hiringNeed?: string; notes?: string; }
+export interface Recruiter { id: string; name: string; email: string; agencyId: string; active: boolean; focus?: string; geography?: string; connectionNeeds?: string; notes?: string; }
 export interface Agency { id: string; name: string; recruiters: string[]; placementFeePercent: number; }
 export interface JobOrder { id: string; employerId: string; title: string; openings: number; status: RecordStatus; feeTermsId?: string; requiredSkills?: string[]; salaryMin?: number; salaryMax?: number; workMode?: WorkMode; }
 export interface Application { id: string; candidateId: string; jobId: string; stage: PipelineStage; appliedAt: string; ownerId: string; notes: string[]; consentStatus?: "requested" | "granted" | "declined" | "expired"; consentSource?: string; consentActor?: string; consentAt?: string; consentReason?: string; authorizedSubmission?: AuthorizedSubmission; }
