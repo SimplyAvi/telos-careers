@@ -68,7 +68,7 @@ describe("demo account onboarding", () => {
     expect((await otherCandidateActivity.json()).events).toHaveLength(0);
     const adminActivity = await activityGET(new Request("http://localhost/api/activity", { headers: { [DEMO_PERSONA_HEADER]: "admin" } }));
     const adminBody = await adminActivity.json();
-    expect(adminBody.events).toEqual(expect.arrayContaining([expect.objectContaining({ visibility: "aggregate", message: "An onboarding attempt needs review." })]));
+    expect(adminBody.events).toEqual(expect.arrayContaining([expect.objectContaining({ visibility: "aggregate", message: "Telos recorded a safe workflow update without exposing private details." })]));
     expect(JSON.stringify(adminBody)).not.toContain("not-an-email");
   });
 
