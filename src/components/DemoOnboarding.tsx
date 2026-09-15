@@ -46,6 +46,7 @@ export function DemoOnboarding({ open, onClose, onComplete }: { open: boolean; o
   const toggleWorkMode = (mode: WorkMode) => setWorkModes((current) => current.includes(mode) ? current.filter((item) => item !== mode) : [...current, mode]);
   const update = (key: keyof typeof emptyForm, value: string) => setForm((current) => ({ ...current, [key]: value }));
   const selectRole = (nextRole: CreateRole) => {
+    if (nextRole === role) return;
     setRole(nextRole);
     setForm(emptyForm);
     setWorkModes([]);

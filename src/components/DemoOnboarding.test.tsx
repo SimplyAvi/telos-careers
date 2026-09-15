@@ -40,6 +40,11 @@ describe("DemoOnboarding", () => {
     fireEvent.change(screen.getByLabelText("Email"), { target: { value: "taylor@example.test" } });
     fireEvent.change(screen.getByLabelText("Location or ZIP"), { target: { value: "Austin, TX" } });
 
+    fireEvent.click(screen.getByRole("button", { name: /Candidate.*Find a role that fits/ }));
+    expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe("Taylor Candidate");
+    expect((screen.getByLabelText("Email") as HTMLInputElement).value).toBe("taylor@example.test");
+    expect((screen.getByLabelText("Location or ZIP") as HTMLInputElement).value).toBe("Austin, TX");
+
     fireEvent.click(screen.getByRole("button", { name: /Employer.*Build a hiring workspace/ }));
 
     expect((screen.getByLabelText("Company name") as HTMLInputElement).value).toBe("");
