@@ -32,7 +32,7 @@ The in-memory demo repository seeds identity records for its fixed personas. Cre
 
 - `POST /api/onboarding` and `POST /api/accounts` create the role-specific candidate, employer, or recruiter path.
 - `POST /api/organizations` requires an employer or recruiter session and creates an owner organization of the matching type.
-- `POST /api/invitations` requires an owner or admin membership and validates organization, email, role, duplicate pending invitations, active membership conflicts, and cross-organization access. Failed membership attempts write safe auth events without retaining submitted email addresses.
+- `POST /api/invitations` requires an owner or admin membership and validates organization, email, role, duplicate pending invitations, active membership conflicts, and cross-organization access. Failed identity, invitation, and membership attempts write safe auth events without retaining submitted email addresses or other raw invalid input.
 - `GET|POST /api/session` reports demo session state or recovers a valid demo persona. Production recovery returns a clear provider/database readiness response.
 - `GET|POST /api/verification` reports verification readiness and creates a simulated request in demo mode. It never sends email without a configured provider.
 

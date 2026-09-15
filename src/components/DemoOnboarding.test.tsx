@@ -87,8 +87,8 @@ describe("DemoOnboarding", () => {
     fireEvent.click(screen.getByLabelText("Remote"));
     fireEvent.click(screen.getByRole("button", { name: /Create candidate demo account/ }));
 
-    await waitFor(() => expect(screen.getByRole("button", { name: /Employer.*Build a hiring workspace/ })).toBeDisabled());
+    await waitFor(() => expect((screen.getByRole("button", { name: /Employer.*Build a hiring workspace/ }) as HTMLButtonElement).disabled).toBe(true));
     resolveRequest(new Response(JSON.stringify({ demoPersona: "candidate:candidate-created" }), { status: 201 }));
-    await waitFor(() => expect(screen.getByRole("button", { name: /Employer.*Build a hiring workspace/ })).not.toBeDisabled());
+    await waitFor(() => expect((screen.getByRole("button", { name: /Employer.*Build a hiring workspace/ }) as HTMLButtonElement).disabled).toBe(false));
   });
 });
