@@ -12,6 +12,8 @@ The end-user reproduction was: create a demo account from the shell, then observ
 
 The shell now wraps refresh in a React transition and clears the switching state when that refresh completes. The regression test covers the same-role candidate onboarding path and verifies that no manual navigation is needed.
 
+The immediate sprint hardening extends that regression to same-role candidate, employer, and recruiter account creation. The initiating trigger remains account creation setting a new demo persona and refreshing the App Router payload. The masking condition is same-role onboarding where the server role does not change, so route-level role changes cannot clear the transition for the client. The visible symptom was the stale workspace-switching panel hiding a ready workspace until a manual navigation. The touched onboarding dialog also resets role-specific form values when the account type changes and reports accessible loading and retryable failure copy when the demo server cannot be reached.
+
 ## Domain records
 
 `src/types/domain.ts` defines the following records:
@@ -30,7 +32,7 @@ The in-memory demo repository seeds identity records for its fixed personas. Cre
 
 - `POST /api/onboarding` and `POST /api/accounts` create the role-specific candidate, employer, or recruiter path.
 - `POST /api/organizations` requires an employer or recruiter session and creates an owner organization of the matching type.
-- `POST /api/invitations` requires an owner or admin membership and validates organization, email, role, duplicate pending invitations, and active membership conflicts.
+- `POST /api/invitations` requires an owner or admin membership and validates organization, email, role, duplicate pending invitations, active membership conflicts, and cross-organization access. Failed membership attempts write safe auth events without retaining submitted email addresses.
 - `GET|POST /api/session` reports demo session state or recovers a valid demo persona. Production recovery returns a clear provider/database readiness response.
 - `GET|POST /api/verification` reports verification readiness and creates a simulated request in demo mode. It never sends email without a configured provider.
 
@@ -46,3 +48,5 @@ The current runtime supports a useful open-source/local demo path only. Producti
 4. Provider-backed organization membership checks at every protected route, plus retention and access-review policy for auth events.
 
 Until those are implemented, configured database mode and production auth mode fail closed. Environment values belong in Automic Vault or the deployment secret manager, injected at runtime. No secrets, credentials, connection strings, raw tokens, or private user data belong in this repository.
+
+Configured database mode must also fail closed for identity repositories specifically: auth users, accounts, sessions, organizations, memberships, invitations, verification requests, and auth events cannot read from or write to the demo store when a database URL is present. The current tests assert this boundary until a reviewed live adapter and identity migrations exist.

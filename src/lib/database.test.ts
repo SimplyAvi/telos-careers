@@ -130,4 +130,25 @@ describe("repository backend selection", () => {
       salaryMin: 1, salaryMax: 2, level: "entry", requiredSkills: [], preferredSkills: [], source: "test",
     })).toThrow("no write was persisted");
   });
+
+  it("keeps configured identity repositories fail-closed until live persistence is implemented", () => {
+    const backend = createRepositoryBackend({ DATABASE_URL: "postgresql://REDACTED:REDACTED@example.invalid/telos" });
+    expect(() => backend.repositories.authUsers.list()).toThrow("Postgres repository for auth users is not implemented; no data was read.");
+    expect(() => backend.repositories.organizations.get("org-employer-demo")).toThrow("Postgres repository for organizations is not implemented; no data was read.");
+    expect(() => backend.repositories.organizationMemberships.save({
+      id: "membership-live-test",
+      organizationId: "org-live-test",
+      userId: "user-live-test",
+      role: "member",
+      status: "active",
+      createdAt: "2026-09-15T00:00:00.000Z",
+    })).toThrow("Postgres repository for organization memberships is not implemented; no write was persisted.");
+    expect(() => backend.repositories.authEvents.save({
+      id: "auth-event-live-test",
+      type: "access-denied",
+      outcome: "failed",
+      occurredAt: "2026-09-15T00:00:00.000Z",
+      metadata: { reason: "live_adapter_missing" },
+    })).toThrow("Postgres repository for auth events is not implemented; no write was persisted.");
+  });
 });

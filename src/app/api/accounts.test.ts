@@ -36,6 +36,12 @@ describe("account and organization API seams", () => {
     expect((await response.json()).invitation).toMatchObject({ status: "pending", role: "admin", delivery: "simulated" });
     const denied = await invitationPOST(jsonRequest("http://localhost/api/invitations", { organizationId: "org-employer-demo", email: "other-api@example.test", role: "member" }, "candidate"));
     expect(denied.status).toBe(403);
+    const crossOrganization = await invitationPOST(jsonRequest("http://localhost/api/invitations", { organizationId: "org-recruiter-demo", email: "cross-api@example.test", role: "member" }, "employer"));
+    expect(crossOrganization.status).toBe(403);
+    expect(getDemoRepositories().organizationInvitations.list().map((invitation) => invitation.email)).not.toContain("cross-api@example.test");
+    expect(getDemoRepositories().authEvents.list()).toEqual(expect.arrayContaining([
+      expect.objectContaining({ type: "access-denied", userId: "user-employer-demo", organizationId: "org-recruiter-demo", outcome: "failed", metadata: expect.objectContaining({ reason: "membership_required" }) }),
+    ]));
   });
 
   it("recovers a selected demo session and reports simulated verification readiness", async () => {
