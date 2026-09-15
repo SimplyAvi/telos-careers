@@ -42,8 +42,9 @@ Use `curl -fsS "$APP_BASE_URL/api/health"` as a load-balancer liveness probe. Us
 2. Validate the migration set and checksums in an isolated environment using `TELOS_TEST_DATABASE_URL` before any production change window.
 3. Capture the migration plan and review pending migrations. The current application reports a no-network dry-run only; it does not claim live migration evidence.
 4. Implement and test the PostgreSQL repository and transactional migration adapter before enabling production persistence.
-5. Take a provider-supported backup and record its restore point before applying migrations.
-6. After deployment, verify the detailed readiness response reports live adapter and migration evidence. Until then, configured database mode must remain fail-closed.
+5. Include identity tables and repository coverage for auth users, auth accounts, sessions, organizations, memberships, invitations, verification requests, and auth events before enabling live account creation.
+6. Take a provider-supported backup and record its restore point before applying migrations.
+7. After deployment, verify the detailed readiness response reports live adapter and migration evidence. Until then, configured database mode must remain fail-closed.
 
 Never use a production URL in CI or a shared developer shell. Never log the URL, connection string, SQL credentials, or candidate records.
 

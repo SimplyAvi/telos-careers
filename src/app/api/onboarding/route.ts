@@ -4,7 +4,7 @@ import { onboardingRequestSchema } from "@/lib/contracts";
 import { getRepositoryBackend, repositoryUnavailableResponse } from "@/lib/repository-factory";
 import { getAuthSession, authErrorResponse, requireSession } from "@/lib/auth";
 import { newActivityOperationId, recordActivityEvent } from "@/lib/observability";
-import { isAccountServiceError, provisionIdentity } from "@/lib/account-service";
+import { isAccountServiceError, provisionIdentity, recordAuthEvent } from "@/lib/account-service";
 import type { DemoAccount, Employer, Recruiter } from "@/types/domain";
 
 const safeAccount = (account: DemoAccount) => ({
@@ -97,6 +97,15 @@ export async function POST(request: Request) {
 
   const email = parsed.data.email.toLowerCase();
   if (reservedIdentityEmails(backend.repositories).has(email)) {
+    recordAuthEvent(backend.repositories, {
+      type: parsed.data.role === "candidate" ? "sign-up" : "organization-created",
+      outcome: "failed",
+      metadata: {
+        reason: "duplicate_email",
+        accountType: parsed.data.role === "candidate" ? "candidate" : "organization",
+        organizationType: parsed.data.role === "candidate" ? "candidate" : parsed.data.role,
+      },
+    });
     onboardingFailure(backend.repositories, session, "That demo email is already in use. Choose a different email or select an existing demo account.", "Use a different email or select an existing demo account.");
     return NextResponse.json({ error: "That demo email is already in use. Choose another email to create a new demo account." }, { status: 409 });
   }

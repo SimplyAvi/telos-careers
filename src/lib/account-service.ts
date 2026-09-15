@@ -64,7 +64,7 @@ export function identityEmailTaken(repositories: DemoRepositories, email: string
   return repositories.authUsers.list().some((user) => normalizeIdentityEmail(user.email) === normalized);
 }
 
-function event(repositories: DemoRepositories, input: Omit<AuthEvent, "id" | "occurredAt">): AuthEvent {
+export function recordAuthEvent(repositories: DemoRepositories, input: Omit<AuthEvent, "id" | "occurredAt">): AuthEvent {
   const record: AuthEvent = { ...input, id: `auth-event-${suffix()}`, occurredAt: now() };
   repositories.authEvents.save(record);
   return record;
@@ -72,8 +72,22 @@ function event(repositories: DemoRepositories, input: Omit<AuthEvent, "id" | "oc
 
 export function provisionIdentity(repositories: DemoRepositories, input: IdentityInput): IdentityResult | AccountServiceError {
   const email = normalizeIdentityEmail(input.email);
-  if (!isValidEmail(email)) return { code: "invalid_email", message: "Enter a valid email address.", status: 400 };
-  if (identityEmailTaken(repositories, email)) return { code: "duplicate_email", message: "That email is already linked to a Telos account.", status: 409 };
+  if (!isValidEmail(email)) {
+    recordAuthEvent(repositories, {
+      type: input.organization ? "organization-created" : "sign-up",
+      outcome: "failed",
+      metadata: { reason: "invalid_email", validation: "email", accountType: input.type, organizationType: input.organization?.type ?? "candidate" },
+    });
+    return { code: "invalid_email", message: "Enter a valid email address.", status: 400 };
+  }
+  if (identityEmailTaken(repositories, email)) {
+    recordAuthEvent(repositories, {
+      type: input.organization ? "organization-created" : "sign-up",
+      outcome: "failed",
+      metadata: { reason: "duplicate_email", accountType: input.type, organizationType: input.organization?.type ?? "candidate" },
+    });
+    return { code: "duplicate_email", message: "That email is already linked to a Telos account.", status: 409 };
+  }
   const createdAt = now();
   const userId = `user-${suffix()}`;
   const user: AuthUser = {
@@ -129,24 +143,39 @@ export function provisionIdentity(repositories: DemoRepositories, input: Identit
     expiresAt: new Date(Date.parse(createdAt) + 24 * 60 * 60 * 1000).toISOString(),
   };
   repositories.verificationRequests.save(verification);
-  event(repositories, { type: input.organization ? "organization-created" : "sign-up", userId, ...(organizationId ? { organizationId } : {}), outcome: "success", metadata: { accountType: input.type, organizationType: input.organization?.type ?? "candidate", verification: verification.status } });
-  event(repositories, { type: "verification-requested", userId, outcome: verification.status === "not-configured" ? "not-configured" : "success", metadata: { delivery: verification.delivery, status: verification.status } });
+  recordAuthEvent(repositories, { type: input.organization ? "organization-created" : "sign-up", userId, ...(organizationId ? { organizationId } : {}), outcome: "success", metadata: { accountType: input.type, organizationType: input.organization?.type ?? "candidate", verification: verification.status } });
+  recordAuthEvent(repositories, { type: "verification-requested", userId, outcome: verification.status === "not-configured" ? "not-configured" : "success", metadata: { delivery: verification.delivery, status: verification.status } });
   return { user, authAccount, verification, ...(organization ? { organization } : {}), ...(membership ? { membership } : {}) };
 }
 
 export function createOrganizationInvitation(repositories: DemoRepositories, input: { organizationId: string; email: string; role: Exclude<OrganizationRole, "owner">; invitedByUserId: string; mode: "demo" | "provider" }): OrganizationInvitation | AccountServiceError {
   const email = normalizeIdentityEmail(input.email);
-  if (!isValidEmail(email)) return { code: "invalid_email", message: "Enter a valid invitation email address.", status: 400 };
-  if (!repositories.organizations.get(input.organizationId)) return { code: "organization_not_found", message: "That organization could not be found.", status: 404 };
+  if (!isValidEmail(email)) {
+    recordAuthEvent(repositories, { type: "invitation-created", userId: input.invitedByUserId, organizationId: input.organizationId, outcome: "failed", metadata: { reason: "invalid_email", validation: "email", action: "invitation-created", role: input.role } });
+    return { code: "invalid_email", message: "Enter a valid invitation email address.", status: 400 };
+  }
+  if (!repositories.organizations.get(input.organizationId)) {
+    recordAuthEvent(repositories, { type: "access-denied", userId: input.invitedByUserId, organizationId: input.organizationId, outcome: "failed", metadata: { reason: "organization_not_found", action: "invitation-created", role: input.role } });
+    return { code: "organization_not_found", message: "That organization could not be found.", status: 404 };
+  }
   const inviterMembership = repositories.organizationMemberships.list().find((membership) => membership.organizationId === input.organizationId && membership.userId === input.invitedByUserId && membership.status === "active");
-  if (!inviterMembership || !["owner", "admin"].includes(inviterMembership.role)) return { code: "organization_access_denied", message: "Only organization owners and admins can invite teammates.", status: 403 };
-  if (repositories.organizationInvitations.list().some((invitation) => invitation.organizationId === input.organizationId && invitation.email === email && invitation.status === "pending")) return { code: "duplicate_invitation", message: "A pending invitation already exists for that email.", status: 409 };
+  if (!inviterMembership || !["owner", "admin"].includes(inviterMembership.role)) {
+    recordAuthEvent(repositories, { type: "access-denied", userId: input.invitedByUserId, organizationId: input.organizationId, outcome: "failed", metadata: { reason: "membership_required", action: "invitation-created", role: input.role } });
+    return { code: "organization_access_denied", message: "Only organization owners and admins can invite teammates.", status: 403 };
+  }
+  if (repositories.organizationInvitations.list().some((invitation) => invitation.organizationId === input.organizationId && invitation.email === email && invitation.status === "pending")) {
+    recordAuthEvent(repositories, { type: "invitation-created", userId: input.invitedByUserId, organizationId: input.organizationId, outcome: "failed", metadata: { reason: "duplicate_invitation", role: input.role } });
+    return { code: "duplicate_invitation", message: "A pending invitation already exists for that email.", status: 409 };
+  }
   const invitedUser = repositories.authUsers.list().find((user) => normalizeIdentityEmail(user.email) === email);
-  if (invitedUser && repositories.organizationMemberships.list().some((membership) => membership.organizationId === input.organizationId && membership.userId === invitedUser.id && membership.status === "active")) return { code: "member_exists", message: "That user is already an active organization member.", status: 409 };
+  if (invitedUser && repositories.organizationMemberships.list().some((membership) => membership.organizationId === input.organizationId && membership.userId === invitedUser.id && membership.status === "active")) {
+    recordAuthEvent(repositories, { type: "invitation-created", userId: input.invitedByUserId, organizationId: input.organizationId, outcome: "failed", metadata: { reason: "member_exists", role: input.role } });
+    return { code: "member_exists", message: "That user is already an active organization member.", status: 409 };
+  }
   const createdAt = now();
   const invitation: OrganizationInvitation = { id: `invitation-${suffix()}`, organizationId: input.organizationId, email, role: input.role, invitedByUserId: input.invitedByUserId, status: "pending", delivery: input.mode === "demo" ? "simulated" : "not-configured", createdAt, expiresAt: new Date(Date.parse(createdAt) + 7 * 24 * 60 * 60 * 1000).toISOString() };
   repositories.organizationInvitations.save(invitation);
-  event(repositories, { type: "invitation-created", userId: input.invitedByUserId, organizationId: input.organizationId, outcome: invitation.delivery === "not-configured" ? "not-configured" : "success", metadata: { role: invitation.role, delivery: invitation.delivery } });
+  recordAuthEvent(repositories, { type: "invitation-created", userId: input.invitedByUserId, organizationId: input.organizationId, outcome: invitation.delivery === "not-configured" ? "not-configured" : "success", metadata: { role: invitation.role, delivery: invitation.delivery } });
   return invitation;
 }
 
@@ -160,7 +189,7 @@ export function createOrganizationForUser(repositories: DemoRepositories, input:
   repositories.organizations.save(organization);
   repositories.organizationMemberships.save(membership);
   repositories.authAccounts.save(authAccount);
-  event(repositories, { type: "organization-created", userId: input.userId, organizationId: organization.id, outcome: input.mode === "demo" ? "success" : "not-configured", metadata: { organizationType: input.type, role: membership.role } });
+  recordAuthEvent(repositories, { type: "organization-created", userId: input.userId, organizationId: organization.id, outcome: input.mode === "demo" ? "success" : "not-configured", metadata: { organizationType: input.type, role: membership.role } });
   return { organization, membership, authAccount };
 }
 
@@ -171,7 +200,7 @@ export function requestVerification(repositories: DemoRepositories, userId: stri
   const verification: VerificationRequest = { id: `verification-${suffix()}`, userId, email: user.email, status: mode === "demo" ? "pending" : "not-configured", delivery: mode === "demo" ? "simulated" : "not-configured", requestedAt, expiresAt: new Date(Date.parse(requestedAt) + 24 * 60 * 60 * 1000).toISOString() };
   repositories.verificationRequests.save(verification);
   repositories.authUsers.save({ ...user, emailVerificationStatus: verification.status, updatedAt: requestedAt });
-  event(repositories, { type: "verification-requested", userId, outcome: verification.status === "not-configured" ? "not-configured" : "success", metadata: { delivery: verification.delivery, status: verification.status } });
+  recordAuthEvent(repositories, { type: "verification-requested", userId, outcome: verification.status === "not-configured" ? "not-configured" : "success", metadata: { delivery: verification.delivery, status: verification.status } });
   return verification;
 }
 
