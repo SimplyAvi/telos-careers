@@ -77,6 +77,10 @@ describe("demo account onboarding", () => {
     expect(first.status).toBe(201);
     const duplicate = await POST(request({ role: "candidate", name: "Second Candidate", email: "duplicate@example.test", location: "60601", targetRoles: ["Support Specialist"], workModes: ["hybrid"] }, "candidate"));
     expect(duplicate.status).toBe(409);
+    expect(getDemoRepositories().authEvents.list()).toEqual(expect.arrayContaining([
+      expect.objectContaining({ type: "sign-up", outcome: "failed", metadata: { reason: "duplicate_email", accountType: "candidate", organizationType: "candidate" } }),
+    ]));
+    expect(JSON.stringify(getDemoRepositories().authEvents.list())).not.toContain("duplicate@example.test");
     const candidateActivity = await activityGET(new Request("http://localhost/api/activity", { headers: { [DEMO_PERSONA_HEADER]: "candidate" } }));
     expect(JSON.stringify(await candidateActivity.json())).toContain("Use a different email or select an existing demo account.");
     const adminActivity = await activityGET(new Request("http://localhost/api/activity", { headers: { [DEMO_PERSONA_HEADER]: "admin" } }));
