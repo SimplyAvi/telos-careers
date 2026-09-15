@@ -72,7 +72,14 @@ export function recordAuthEvent(repositories: DemoRepositories, input: Omit<Auth
 
 export function provisionIdentity(repositories: DemoRepositories, input: IdentityInput): IdentityResult | AccountServiceError {
   const email = normalizeIdentityEmail(input.email);
-  if (!isValidEmail(email)) return { code: "invalid_email", message: "Enter a valid email address.", status: 400 };
+  if (!isValidEmail(email)) {
+    recordAuthEvent(repositories, {
+      type: input.organization ? "organization-created" : "sign-up",
+      outcome: "failed",
+      metadata: { reason: "invalid_email", validation: "email", accountType: input.type, organizationType: input.organization?.type ?? "candidate" },
+    });
+    return { code: "invalid_email", message: "Enter a valid email address.", status: 400 };
+  }
   if (identityEmailTaken(repositories, email)) {
     recordAuthEvent(repositories, {
       type: input.organization ? "organization-created" : "sign-up",
@@ -143,7 +150,10 @@ export function provisionIdentity(repositories: DemoRepositories, input: Identit
 
 export function createOrganizationInvitation(repositories: DemoRepositories, input: { organizationId: string; email: string; role: Exclude<OrganizationRole, "owner">; invitedByUserId: string; mode: "demo" | "provider" }): OrganizationInvitation | AccountServiceError {
   const email = normalizeIdentityEmail(input.email);
-  if (!isValidEmail(email)) return { code: "invalid_email", message: "Enter a valid invitation email address.", status: 400 };
+  if (!isValidEmail(email)) {
+    recordAuthEvent(repositories, { type: "invitation-created", userId: input.invitedByUserId, organizationId: input.organizationId, outcome: "failed", metadata: { reason: "invalid_email", validation: "email", action: "invitation-created", role: input.role } });
+    return { code: "invalid_email", message: "Enter a valid invitation email address.", status: 400 };
+  }
   if (!repositories.organizations.get(input.organizationId)) {
     recordAuthEvent(repositories, { type: "access-denied", userId: input.invitedByUserId, organizationId: input.organizationId, outcome: "failed", metadata: { reason: "organization_not_found", action: "invitation-created", role: input.role } });
     return { code: "organization_not_found", message: "That organization could not be found.", status: 404 };

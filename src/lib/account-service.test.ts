@@ -41,6 +41,7 @@ describe("production-shaped account service", () => {
     expect(createOrganizationInvitation(repositories, { organizationId: "org-employer-demo", invitedByUserId: candidateSession.actor.userId!, email: "member-service@example.test", role: "member", mode: "demo" })).toMatchObject({ code: "organization_access_denied", status: 403 });
     expect(createOrganizationInvitation(repositories, { organizationId: "org-missing", invitedByUserId: candidateSession.actor.userId!, email: "member-service@example.test", role: "member", mode: "demo" })).toMatchObject({ code: "organization_not_found", status: 404 });
     expect(repositories.authEvents.list()).toEqual(expect.arrayContaining([
+      expect.objectContaining({ type: "invitation-created", userId: candidateSession.actor.userId, organizationId: "org-employer-demo", outcome: "failed", metadata: expect.objectContaining({ reason: "invalid_email", validation: "email", action: "invitation-created", role: "member" }) }),
       expect.objectContaining({ type: "access-denied", userId: candidateSession.actor.userId, organizationId: "org-employer-demo", outcome: "failed", metadata: expect.objectContaining({ reason: "membership_required", action: "invitation-created" }) }),
       expect.objectContaining({ type: "access-denied", userId: candidateSession.actor.userId, organizationId: "org-missing", outcome: "failed", metadata: expect.objectContaining({ reason: "organization_not_found", action: "invitation-created" }) }),
     ]));
@@ -55,5 +56,15 @@ describe("production-shaped account service", () => {
       expect.objectContaining({ type: "sign-up", outcome: "failed", metadata: expect.objectContaining({ reason: "duplicate_email", accountType: "candidate" }) }),
     ]));
     expect(JSON.stringify(repositories.authEvents.list())).not.toContain("JORDAN@example.test");
+  });
+
+  it("audits invalid identity attempts without retaining the submitted email", () => {
+    const repositories = getDemoRepositories();
+    const result = provisionIdentity(repositories, { displayName: "Invalid Candidate", email: "not-an-email", type: "candidate", role: "candidate", candidateId: "cand-demo", mode: "demo" });
+    expect(result).toMatchObject({ code: "invalid_email", status: 400 });
+    expect(repositories.authEvents.list()).toEqual(expect.arrayContaining([
+      expect.objectContaining({ type: "sign-up", outcome: "failed", metadata: expect.objectContaining({ reason: "invalid_email", validation: "email", accountType: "candidate", organizationType: "candidate" }) }),
+    ]));
+    expect(JSON.stringify(repositories.authEvents.list())).not.toContain("not-an-email");
   });
 });

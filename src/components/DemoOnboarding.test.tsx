@@ -70,4 +70,20 @@ describe("DemoOnboarding", () => {
     expect((screen.getByRole("button", { name: /Create candidate demo account/ }) as HTMLButtonElement).disabled).toBe(false);
     vi.unstubAllGlobals();
   });
+
+  it("locks role selection while account creation is in flight", async () => {
+    let resolveRequest!: (response: Response) => void;
+    vi.stubGlobal("fetch", vi.fn().mockReturnValue(new Promise<Response>((resolve) => { resolveRequest = resolve; })));
+    render(<DemoOnboarding open onClose={vi.fn()} onComplete={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Taylor Demo" } });
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "taylor-lock@example.test" } });
+    fireEvent.change(screen.getByLabelText("Location or ZIP"), { target: { value: "Austin, TX" } });
+    fireEvent.change(screen.getByLabelText(/Target roles/), { target: { value: "Support Engineer" } });
+    fireEvent.click(screen.getByLabelText("Remote"));
+    fireEvent.click(screen.getByRole("button", { name: /Create candidate demo account/ }));
+
+    await waitFor(() => expect(screen.getByRole("button", { name: /Employer.*Build a hiring workspace/ })).toBeDisabled());
+    resolveRequest(new Response(JSON.stringify({ demoPersona: "candidate:candidate-created" }), { status: 201 }));
+    await waitFor(() => expect(screen.getByRole("button", { name: /Employer.*Build a hiring workspace/ })).not.toBeDisabled());
+  });
 });

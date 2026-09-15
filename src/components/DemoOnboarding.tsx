@@ -92,7 +92,7 @@ export function DemoOnboarding({ open, onClose, onComplete }: { open: boolean; o
           <button className="dialogClose" type="button" aria-label="Close account creation" onClick={onClose}>×</button>
         </div>
         <div className="onboardingRoleGrid" role="list" aria-label="Choose an account type">
-          {roleOptions.map((option) => <button key={option.role} className={`onboardingRole ${role === option.role ? "selected" : ""}`} type="button" aria-pressed={role === option.role} onClick={() => selectRole(option.role)}><span className={`onboardingRoleIcon onboardingRoleIcon-${option.role}`}>{option.label.slice(0, 1)}</span><span><strong>{option.label}</strong><small>{option.description}</small></span></button>)}
+          {roleOptions.map((option) => <button key={option.role} className={`onboardingRole ${role === option.role ? "selected" : ""}`} type="button" aria-pressed={role === option.role} onClick={() => selectRole(option.role)} disabled={busy}><span className={`onboardingRoleIcon onboardingRoleIcon-${option.role}`}>{option.label.slice(0, 1)}</span><span><strong>{option.label}</strong><small>{option.description}</small></span></button>)}
         </div>
         <section className="accountFoundation" aria-label="Account foundation">
           <div><span className="panelKicker">Account foundation</span><strong>{role === "candidate" ? "Private individual account" : `${role === "employer" ? "Employer" : "Recruiter"} organization account`}</strong><p>{role === "candidate" ? "Your candidate profile stays separate from employer and recruiter workspaces." : "Your user account becomes the organization owner. Teammate invitations are available as a provider-backed next step."}</p></div>
