@@ -30,7 +30,7 @@ function getCrmPipeline(request: Request) {
     const applications = repositories.applications.list();
     return NextResponse.json({ stages: pipelineStages, summary: summarizePipeline(applications), dataMode: backend.config.mode, auth: { mode: session!.mode, role: session!.actor.role }, message: "Admin oversight exposes aggregate workflow health only; recruiter records remain private." });
   }
-  const ownedJobs = repositories.jobs.list().filter((job) => canRecruiterAccessJob(session, job));
+  const ownedJobs = repositories.jobs.list().filter((job) => canRecruiterAccessJob(session, job, repositories));
   const ownedJobIds = new Set(ownedJobs.map((job) => job.id));
   const applications = repositories.applications.list().filter((application) => canRecruiterAccessApplication(session, application, repositories)).map((application) => {
     const candidate = repositories.candidates.get(application.candidateId);
@@ -44,7 +44,7 @@ function getCrmPipeline(request: Request) {
   return NextResponse.json({
     stages: pipelineStages, applications, summary: summarizePipeline(applications),
     candidates: repositories.candidates.list().filter((candidate) => applications.some((application) => application.candidateId === candidate.id)), jobs: ownedJobs,
-    jobOrders: repositories.jobOrders.list().filter((order) => canRecruiterAccessJobOrder(session, order) && (!order.jobId || ownedJobIds.has(order.jobId))), interviews: repositories.interviews.list().filter((interview) => applications.some((application) => application.id === interview.applicationId)), placements,
+    jobOrders: repositories.jobOrders.list().filter((order) => canRecruiterAccessJobOrder(session, order, repositories) && (!order.jobId || ownedJobIds.has(order.jobId))), interviews: repositories.interviews.list().filter((interview) => applications.some((application) => application.id === interview.applicationId)), placements,
     invoices, paymentPlans: repositories.paymentPlans.list().filter((plan) => invoices.some((invoice) => invoice.id === plan.invoiceId)), followUps: repositories.followUpTasks.list().filter((task) => applications.some((application) => application.id === task.applicationId)), employerReviews: repositories.employerReviews.list().filter((review) => applications.some((application) => application.id === review.applicationId)),
     recruiter: repositories.recruiters.get(session!.actor.recruiterId ?? "rec-1"), legalReview: legalReviewLabel(true), dataMode: backend.config.mode,
     auth: { mode: session!.mode, role: session!.actor.role },
@@ -100,7 +100,7 @@ async function postCrmPipeline(request: Request) {
       if (!candidate) return failed(notFound("candidate", data.candidateId));
       const job = repositories.jobs.get(data.jobId);
       if (!job) return failed(notFound("job", data.jobId));
-      if (!canRecruiterAccessJob(session, job)) return failed(NextResponse.json({ error: "job is outside this recruiter workspace", code: "recruiter_job_authorization_required" }, { status: 403 }));
+      if (!canRecruiterAccessJob(session, job, repositories)) return failed(NextResponse.json({ error: "job is outside this recruiter workspace", code: "recruiter_job_authorization_required" }, { status: 403 }));
       const existing = repositories.applications.list().find((item) => item.candidateId === data.candidateId && item.jobId === data.jobId);
       if (existing) return failed(NextResponse.json({ error: "application already exists", applicationId: existing.id }, { status: 409 }));
       const application = { id: `app-${data.candidateId}-${data.jobId}`, organizationId: job.organizationId ?? session!.actor.organizationId, candidateId: data.candidateId, jobId: data.jobId, stage: "review" as const, appliedAt: actionAt, ownerId: actorId, notes: [data.reason] };

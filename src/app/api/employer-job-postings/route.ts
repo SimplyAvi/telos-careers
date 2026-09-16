@@ -28,9 +28,9 @@ function pairedOrder(repositories: ReturnType<typeof getRepositoryBackend>["repo
 }
 
 function employerJobs(session: AuthSession, repositories: ReturnType<typeof getRepositoryBackend>["repositories"]) {
-  const jobs = repositories.jobs.list().filter((job) => canEmployerAccessJob(session, job));
+  const jobs = repositories.jobs.list().filter((job) => canEmployerAccessJob(session, job, repositories));
   const jobIds = new Set(jobs.map((job) => job.id));
-  const orders = repositories.jobOrders.list().filter((order) => canEmployerAccessJobOrder(session, order) && (!order.jobId || jobIds.has(order.jobId)));
+  const orders = repositories.jobOrders.list().filter((order) => canEmployerAccessJobOrder(session, order, repositories) && (!order.jobId || jobIds.has(order.jobId)));
   return { jobs, orders };
 }
 
@@ -141,7 +141,7 @@ async function patchEmployerJobPosting(request: Request) {
   if (!parsed.success) return NextResponse.json({ error: "Job posting update is invalid", details: parsed.error.flatten() }, { status: 400 });
   const existing = backend.repositories.jobs.get(parsed.data.id);
   if (!existing) return NextResponse.json({ error: "job not found", jobId: parsed.data.id }, { status: 404 });
-  if (!canEmployerAccessJob(session, existing)) return NextResponse.json({ error: "This employer can only update its own organization job postings.", code: "organization_access_denied" }, { status: 403 });
+  if (!canEmployerAccessJob(session, existing, backend.repositories)) return NextResponse.json({ error: "This employer can only update its own organization job postings.", code: "organization_access_denied" }, { status: 403 });
   const employer = backend.repositories.employers.get(session.actor.employerId!);
   const employerOrganizationInvalid = backend.kind === "demo"
     ? Boolean(employer?.organizationId && employer.organizationId !== session.actor.organizationId)
@@ -162,7 +162,7 @@ async function patchEmployerJobPosting(request: Request) {
     updatedAt,
   };
   const order = pairedOrder(backend.repositories, existing);
-  const updatedOrder = order && canEmployerAccessJobOrder(session, order) ? {
+  const updatedOrder = order && canEmployerAccessJobOrder(session, order, backend.repositories) ? {
     ...order,
     title: updated.title,
     openings: parsed.data.openings ?? order.openings,
