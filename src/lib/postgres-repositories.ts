@@ -148,7 +148,13 @@ export class PsqlPostgresStore implements PostgresStore {
 
   insertResumeVersion(row: DbRow): number {
     const resumeId = sqlLiteral(row.resume_id);
-    const output = this.run(`WITH locked AS (SELECT pg_advisory_xact_lock(hashtextextended(${resumeId}, 0))), next_version AS (SELECT COALESCE(MAX(version), 0) + 1 AS version FROM resume_versions, locked WHERE resume_id = ${resumeId}) INSERT INTO resume_versions (id, resume_id, candidate_id, version, file_name, text_content, skills, titles, source, created_at, updated_at) SELECT 'resume-version-' || resume_id || '-' || version, resume_id, ${sqlLiteral(row.candidate_id)}, version, ${sqlLiteral(row.file_name)}, ${sqlLiteral(row.text_content)}, ${sqlLiteral(row.skills)}, ${sqlLiteral(row.titles)}, ${sqlLiteral(row.source)}, ${sqlLiteral(row.created_at)}, ${sqlLiteral(row.updated_at)} FROM next_version CROSS JOIN (SELECT ${resumeId} AS resume_id) input RETURNING version`);
+    const command = `WITH locked AS (SELECT pg_advisory_xact_lock(hashtextextended(${resumeId}, 0))), next_version AS (SELECT COALESCE(MAX(version), 0) + 1 AS version FROM resume_versions, locked WHERE resume_id = ${resumeId}) INSERT INTO resume_versions (id, resume_id, candidate_id, version, file_name, text_content, skills, titles, source, created_at, updated_at) SELECT 'resume-version-' || resume_id || '-' || version, resume_id, ${sqlLiteral(row.candidate_id)}, version, ${sqlLiteral(row.file_name)}, ${sqlLiteral(row.text_content)}, ${sqlLiteral(row.skills)}, ${sqlLiteral(row.titles)}, ${sqlLiteral(row.source)}, ${sqlLiteral(row.created_at)}, ${sqlLiteral(row.updated_at)} FROM next_version CROSS JOIN (SELECT ${resumeId} AS resume_id) input RETURNING version`;
+    if (this.transactionCommands) {
+      const version = this.nextResumeVersion(String(row.resume_id));
+      this.transactionCommands.push(command);
+      return version;
+    }
+    const output = this.run(command);
     const parsed = Number(output.trim());
     if (!Number.isInteger(parsed) || parsed < 1) throw new LiveRepositoryUnavailableError("PostgreSQL adapter returned an invalid resume version number.");
     return parsed;

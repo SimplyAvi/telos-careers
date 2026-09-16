@@ -71,7 +71,8 @@ async function postResumeAnalysis(request: Request) {
     nextAction: "Review the suggested skills and remove anything that does not look right.",
     metadata: { matchCount: matches.length, dataMode: backend.config.mode },
   });
-  return NextResponse.json({ analysis, matches, candidateId: candidate.id, jobId: job.id, source: "rules-based-demo", dataMode: backend.config.mode, persistence: backend.persistence, disclaimer: "Guidance is a transparent heuristic, not a guarantee of job fit or AI accuracy." });
+  const live = backend.kind !== "demo";
+  return NextResponse.json({ analysis, matches, candidateId: candidate.id, jobId: job.id, source: live ? "rules-based-live" : "rules-based-demo", dataMode: live ? "live" : "demo", persistence: backend.persistence, disclaimer: "Guidance is a transparent heuristic, not a guarantee of job fit or AI accuracy." });
 }
 
 export const POST = withRepositoryErrorBoundary(postResumeAnalysis);

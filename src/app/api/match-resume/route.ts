@@ -62,7 +62,8 @@ async function postMatchResume(request: Request) {
     operation: "job-matching", status: "success", title: "Job matches are ready", message: "Explainable role matches are ready to review.", technicalCode: "job_matching_completed", nextAction: "Review the matched skills and development gaps.", metadata: { matchCount: matches.length, dataMode: backend.config.mode },
   });
 
-  return NextResponse.json({ matches, source: "rules-based-demo", dataMode: "demo", disclaimer: "Scores are explainable heuristics, not a guarantee of job fit or hiring outcome." });
+  const live = backend.kind !== "demo";
+  return NextResponse.json({ matches, source: live ? "rules-based-live" : "rules-based-demo", dataMode: live ? "live" : "demo", disclaimer: "Scores are explainable heuristics, not a guarantee of job fit or hiring outcome." });
 }
 
 export const POST = withRepositoryErrorBoundary(postMatchResume);
