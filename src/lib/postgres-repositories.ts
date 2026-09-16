@@ -814,6 +814,12 @@ export function createPostgresRepositories(databaseUrl: string): DemoRepositorie
   return createPostgresRepositoriesFromStore(new PsqlPostgresStore(databaseUrl));
 }
 
+const requiredLiveTables = [
+  "candidates", "resumes", "employers", "recruiters", "agencies", "job_orders", "job_postings",
+  "auth_users", "auth_accounts", "auth_sessions", "organizations", "organization_memberships",
+  "organization_invitations", "verification_requests", "auth_events", "resume_versions", "resume_skill_evidence",
+] as const;
+
 export function getPostgresAdapterReadiness(databaseUrl: string | undefined): { ready: true } | { ready: false; reason: string } {
   if (!databaseUrl?.trim()) return { ready: false, reason: "DATABASE_URL is not configured." };
   try {
@@ -824,7 +830,8 @@ export function getPostgresAdapterReadiness(databaseUrl: string | undefined): { 
   }
   try {
     execFileSync("psql", ["--version"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
-    const readinessOutput = execFileSync("psql", ["--dbname", databaseUrl, "--set", "ON_ERROR_STOP=1", "--quiet", "--tuples-only", "--no-align", "--command", "SELECT (to_regclass('public.auth_users') IS NOT NULL AND to_regclass('public.organizations') IS NOT NULL AND to_regclass('public.resume_versions') IS NOT NULL AND to_regclass('public.resume_skill_evidence') IS NOT NULL)"], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+    const requiredTablesSql = requiredLiveTables.map((table) => `to_regclass('public.${table}') IS NOT NULL`).join(" AND ");
+    const readinessOutput = execFileSync("psql", ["--dbname", databaseUrl, "--set", "ON_ERROR_STOP=1", "--quiet", "--tuples-only", "--no-align", "--command", `SELECT (${requiredTablesSql})`], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
     if (readinessOutput.trim() !== "t") return { ready: false, reason: "The configured PostgreSQL database is reachable but required migrations are not ready." };
     return { ready: true };
   } catch {

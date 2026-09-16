@@ -1,12 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { candidateIntakeSchema } from "@/lib/contracts";
-import { getRepositoryBackend, repositoryUnavailableResponse } from "@/lib/repository-factory";
+import { getRepositoryBackend, repositoryUnavailableResponse, withRepositoryErrorBoundary } from "@/lib/repository-factory";
 import { authErrorResponse, getAuthSession, requireRole } from "@/lib/auth";
 import type { CandidateProfile } from "@/types/domain";
 import { newActivityOperationId, recordActivityEvent } from "@/lib/observability";
 
-export async function POST(request: Request) {
+async function postCandidate(request: Request) {
   const payload: unknown = await request.json().catch(() => null);
   const parsed = candidateIntakeSchema.safeParse(payload);
 
@@ -86,3 +86,5 @@ export async function POST(request: Request) {
     auth: { mode: session!.mode, role: session!.actor.role, ownership: "candidate-owned" },
   }, { status: 201 });
 }
+
+export const POST = withRepositoryErrorBoundary(postCandidate);

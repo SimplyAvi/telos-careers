@@ -43,13 +43,24 @@ export type RepositoryBackend =
   | { kind: "postgres"; config: DatabaseConfig; repositories: DemoRepositories; persistence: "postgres-live-partial" }
   | { kind: "postgres"; config: DatabaseConfig; repositories: DemoRepositories; persistence: "adapter-unavailable"; unavailableReason: string };
 
+const readinessCacheTtlMs = 30_000;
+let readinessCache: { databaseUrl: string; checkedAt: number; result: ReturnType<typeof getPostgresAdapterReadiness> } | undefined;
+
+function cachedPostgresReadiness(databaseUrl: string | undefined): ReturnType<typeof getPostgresAdapterReadiness> {
+  const now = Date.now();
+  if (readinessCache && readinessCache.databaseUrl === databaseUrl && now - readinessCache.checkedAt < readinessCacheTtlMs) return readinessCache.result;
+  const result = getPostgresAdapterReadiness(databaseUrl);
+  if (databaseUrl) readinessCache = { databaseUrl, checkedAt: now, result };
+  return result;
+}
+
 export function createRepositoryBackend(environment: Readonly<Record<string, string | undefined>> = process.env): RepositoryBackend {
   const config = readDatabaseConfig(environment);
   if (config.mode === "demo") return { kind: "demo", config, repositories: getDemoRepositories(), persistence: "in-memory" };
   if (config.mode === "production-missing") return { kind: "postgres", config, repositories: createUnimplementedPostgresRepositories(), persistence: "adapter-unavailable", unavailableReason: "Production database is not configured." };
   if (config.mode === "test-postgres") return { kind: "postgres", config, repositories: createUnimplementedPostgresRepositories(), persistence: "adapter-unavailable", unavailableReason: "TELOS_TEST_DATABASE_URL is reserved for migration validation and is not used for application persistence." };
   const databaseUrl = environment.DATABASE_URL;
-  const readiness = getPostgresAdapterReadiness(databaseUrl);
+  const readiness = cachedPostgresReadiness(databaseUrl);
   if (!readiness.ready) return { kind: "postgres", config, repositories: createUnimplementedPostgresRepositories(), persistence: "adapter-unavailable", unavailableReason: readiness.reason };
   return { kind: "postgres", config, repositories: createPostgresRepositories(databaseUrl!), persistence: "postgres-live-partial" };
 }
@@ -71,4 +82,16 @@ export function repositoryUnavailableResponse(backend: RepositoryBackend): NextR
 export function repositoryErrorResponse(error: unknown): NextResponse | undefined {
   if (!(error instanceof LiveRepositoryUnavailableError)) return undefined;
   return NextResponse.json({ error: error.message, code: error.code, persistence: "adapter-unavailable" }, { status: 503 });
+}
+
+export function withRepositoryErrorBoundary<Args extends unknown[]>(handler: (...args: Args) => Response | Promise<Response>) {
+  return async (...args: Args): Promise<Response> => {
+    try {
+      return await handler(...args);
+    } catch (error) {
+      const response = repositoryErrorResponse(error);
+      if (response) return response;
+      throw error;
+    }
+  };
 }
