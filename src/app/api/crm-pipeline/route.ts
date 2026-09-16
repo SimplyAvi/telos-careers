@@ -13,14 +13,6 @@ function notFound(resource: string, id: string) {
   return NextResponse.json({ error: `${resource} not found`, [resource === "application" ? "applicationId" : `${resource}Id`]: id }, { status: 404 });
 }
 
-function optionalRecords<T>(read: () => T[]): T[] {
-  try {
-    return read();
-  } catch {
-    return [];
-  }
-}
-
 function getCrmPipeline(request: Request) {
   const backend = getRepositoryBackend();
   const unavailable = repositoryUnavailableResponse(backend);
@@ -47,12 +39,12 @@ function getCrmPipeline(request: Request) {
     return { ...application, candidate, job, employer, submission };
   });
   const placements = repositories.placements.list().filter((placement) => applications.some((application) => application.id === placement.applicationId));
-  const invoices = optionalRecords(() => repositories.invoices.list()).filter((invoice) => placements.some((placement) => placement.id === invoice.placementId));
+  const invoices = repositories.invoices.list().filter((invoice) => placements.some((placement) => placement.id === invoice.placementId));
   return NextResponse.json({
     stages: pipelineStages, applications, summary: summarizePipeline(applications),
     candidates: repositories.candidates.list().filter((candidate) => applications.some((application) => application.candidateId === candidate.id)), jobs: ownedJobs,
     jobOrders: repositories.jobOrders.list().filter((order) => canRecruiterAccessJobOrder(session, order) && (!order.jobId || ownedJobIds.has(order.jobId))), interviews: repositories.interviews.list().filter((interview) => applications.some((application) => application.id === interview.applicationId)), placements,
-    invoices, paymentPlans: optionalRecords(() => repositories.paymentPlans.list()).filter((plan) => invoices.some((invoice) => invoice.id === plan.invoiceId)), followUps: repositories.followUpTasks.list().filter((task) => applications.some((application) => application.id === task.applicationId)), employerReviews: repositories.employerReviews.list().filter((review) => applications.some((application) => application.id === review.applicationId)),
+    invoices, paymentPlans: repositories.paymentPlans.list().filter((plan) => invoices.some((invoice) => invoice.id === plan.invoiceId)), followUps: repositories.followUpTasks.list().filter((task) => applications.some((application) => application.id === task.applicationId)), employerReviews: repositories.employerReviews.list().filter((review) => applications.some((application) => application.id === review.applicationId)),
     recruiter: repositories.recruiters.get(session!.actor.recruiterId ?? "rec-1"), legalReview: legalReviewLabel(true), dataMode: backend.config.mode,
     auth: { mode: session!.mode, role: session!.actor.role },
   });
@@ -156,9 +148,13 @@ async function postCrmPipeline(request: Request) {
     if ("action" in data && data.action === "schedule-interview") {
       if (!["submitted", "interview"].includes(application.stage)) throw new Error("Interviews can be scheduled only after employer submission");
       const interview = { id: `interview-${application.id}-${repositories.interviews.list().length + 1}`, applicationId: application.id, scheduledAt: data.scheduledAt, format: data.format, status: "scheduled" as const };
-      repositories.interviews.save(interview);
       const updated = application.stage === "submitted" ? advanceApplication(application, "interview", undefined, actionAt) : application;
-      repositories.applications.save(updated);
+      const persistInterview = () => {
+        repositories.interviews.save(interview);
+        repositories.applications.save(updated);
+      };
+      if (repositories.withTransaction) repositories.withTransaction(persistInterview);
+      else persistInterview();
       notify("success", "Interview scheduling recorded", "The interview is now recorded in the recruiter workflow.", "crm_interview_scheduled", "Review the scheduled time and keep the candidate informed.");
       return NextResponse.json({ interview, application: updated, dataMode: backend.config.mode, message: "Interview scheduling recorded." }, { status: 201 });
     }
@@ -172,8 +168,12 @@ async function postCrmPipeline(request: Request) {
       if (consentErrors.length > 0) throw new Error("Explicit candidate consent is required before submission");
       submission = { id: `submission-${updated.id}-${job.employerId}`, applicationId: updated.id, employerId: job.employerId, consentAt: updated.consentAt, submittedAt: actionAt, status: "submitted" as const, reason: updated.authorizedSubmission.reason };
     }
-    repositories.applications.save(updated);
-    if (submission) repositories.submissions.save(submission);
+    const persistTransition = () => {
+      repositories.applications.save(updated);
+      if (submission) repositories.submissions.save(submission);
+    };
+    if (repositories.withTransaction) repositories.withTransaction(persistTransition);
+    else persistTransition();
     notify("success", updated.stage === "submitted" ? "Consent-backed submission recorded" : "Pipeline transition recorded", updated.stage === "submitted" ? "The candidate submission was recorded only after explicit consent evidence was checked." : "The recruiter workflow transition is recorded.", updated.stage === "submitted" ? "consent_submission_completed" : "crm_transition_completed", updated.stage === "submitted" ? "Review the submission audit evidence and wait for employer activity." : "Continue with the next workflow action.", updated.stage === "submitted" ? "consent-submission" : "crm-workflow");
     return NextResponse.json({ application: updated, submission, summary: summarizePipeline(repositories.applications.list()), dataMode: backend.config.mode, message: "Pipeline transition evaluated by the CRM workflow rules." });
   } catch (error) {
