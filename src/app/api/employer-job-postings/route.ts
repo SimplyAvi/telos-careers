@@ -173,6 +173,7 @@ async function patchEmployerJobPosting(request: Request) {
     workMode: updated.workMode,
     updatedAt,
   } satisfies JobOrder : undefined;
+  if (order && !updatedOrder) return NextResponse.json({ error: "The paired job order is outside this employer organization.", code: "organization_access_denied" }, { status: 403 });
   if (updated.salaryMin !== undefined && updated.salaryMax !== undefined && updated.salaryMax < updated.salaryMin) {
     return NextResponse.json({ error: "Job posting salary range is invalid" }, { status: 400 });
   }

@@ -244,10 +244,11 @@ function employerMatchesOrganization(session: AuthSession, employerId: string, r
 }
 
 function recruiterAgencyMatches(session: AuthSession, recruiterId: string | undefined, repositories?: DemoRepositories): boolean {
+  const actor = session.actor.recruiterId ? repositories?.recruiters.get(session.actor.recruiterId) : undefined;
+  if (session.mode === "provider" && (!session.actor.organizationId || !actor?.organizationId || actor.organizationId !== session.actor.organizationId)) return false;
   if (!recruiterId) return true;
   if (!session.actor.recruiterId) return false;
   if (recruiterId === session.actor.recruiterId) return true;
-  const actor = repositories?.recruiters.get(session.actor.recruiterId);
   const owner = repositories?.recruiters.get(recruiterId);
   return Boolean(actor?.agencyId && owner?.agencyId && actor.agencyId === owner.agencyId && actor.organizationId && owner.organizationId === actor.organizationId);
 }
