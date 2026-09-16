@@ -225,7 +225,7 @@ export function canEmployerAccessApplication(session: AuthSession | null, applic
     code: "authorized_submission_required",
     message: "This employer can only review applications for its own job orders.",
   };
-  if (session!.mode === "provider" && (!employerMatchesOrganization(session, job.employerId, repositories) || !session!.actor.organizationId || !application.organizationId || !job.organizationId || application.organizationId !== session!.actor.organizationId || job.organizationId !== session!.actor.organizationId || application.organizationId !== job.organizationId)) return {
+  if (session!.mode === "provider" && (!employerMatchesOrganization(session, job.employerId, repositories) || !session!.actor.organizationId || !application.organizationId || !job.organizationId || application.organizationId !== job.organizationId)) return {
     allowed: false,
     code: "authorized_submission_required",
     message: "This application is outside the employer organization.",
