@@ -25,12 +25,17 @@ import { assertValidId } from "@/lib/validation";
 export type DbValue = string | number | boolean | null | string[] | Record<string, unknown>;
 export type DbRow = Record<string, DbValue>;
 
+function jsonLiteral(value: unknown): string {
+  return `${escapeSqlString(JSON.stringify(value))}::jsonb`;
+}
+
 export interface PostgresStore {
   list(table: string, orderBy?: string): DbRow[];
   get(table: string, id: string): DbRow | undefined;
   upsert(table: string, row: DbRow): void;
   nextResumeVersion(resumeId: string): number;
   insertResumeVersion?(row: DbRow): number;
+  saveResumeWithHistory?(resume: DbRow, evidence: DbRow[]): number;
   withTransaction?<T>(callback: () => T): T;
 }
 
@@ -155,6 +160,15 @@ export class PsqlPostgresStore implements PostgresStore {
       return version;
     }
     const output = this.run(command);
+    const parsed = Number(output.trim());
+    if (!Number.isInteger(parsed) || parsed < 1) throw new LiveRepositoryUnavailableError("PostgreSQL adapter returned an invalid resume version number.");
+    return parsed;
+  }
+
+  saveResumeWithHistory(resume: DbRow, evidence: DbRow[]): number {
+    const resumeId = sqlLiteral(resume.id);
+    const evidenceJson = jsonLiteral(evidence);
+    const output = this.run(`WITH locked AS (SELECT pg_advisory_xact_lock(hashtextextended(${resumeId}, 0))), saved_resume AS (INSERT INTO resumes (id, candidate_id, file_name, text_content, skills, titles, source, updated_at) VALUES (${resumeId}, ${sqlLiteral(resume.candidate_id)}, ${sqlLiteral(resume.file_name)}, ${sqlLiteral(resume.text_content)}, ${sqlLiteral(resume.skills)}, ${sqlLiteral(resume.titles)}, ${sqlLiteral(resume.source)}, ${sqlLiteral(resume.updated_at)}) ON CONFLICT (id) DO UPDATE SET candidate_id = EXCLUDED.candidate_id, file_name = EXCLUDED.file_name, text_content = EXCLUDED.text_content, skills = EXCLUDED.skills, titles = EXCLUDED.titles, source = EXCLUDED.source, updated_at = EXCLUDED.updated_at RETURNING id), next_version AS (SELECT COALESCE(MAX(version), 0) + 1 AS version FROM resume_versions, locked WHERE resume_id = ${resumeId}), inserted_version AS (INSERT INTO resume_versions (id, resume_id, candidate_id, version, file_name, text_content, skills, titles, source, created_at, updated_at) SELECT 'resume-version-' || saved_resume.id || '-' || next_version.version, saved_resume.id, ${sqlLiteral(resume.candidate_id)}, next_version.version, ${sqlLiteral(resume.file_name)}, ${sqlLiteral(resume.text_content)}, ${sqlLiteral(resume.skills)}, ${sqlLiteral(resume.titles)}, ${sqlLiteral(resume.source)}, ${sqlLiteral(resume.updated_at)}, ${sqlLiteral(resume.updated_at)} FROM saved_resume CROSS JOIN next_version RETURNING id, resume_id, candidate_id, version), evidence_data AS (SELECT * FROM jsonb_to_recordset(${evidenceJson}) AS e(skill text, evidence_text text, source text, created_at text, updated_at text)), inserted_evidence AS (INSERT INTO resume_skill_evidence (id, resume_id, resume_version_id, candidate_id, skill, evidence_text, status, source, created_at, updated_at) SELECT 'resume-evidence-' || iv.id || '-' || regexp_replace(lower(e.skill), '[^a-z0-9]+', '-', 'g'), iv.resume_id, iv.id, iv.candidate_id, e.skill, e.evidence_text, 'candidate-reviewed', e.source, e.created_at::timestamptz, e.updated_at::timestamptz FROM inserted_version iv CROSS JOIN evidence_data e) SELECT version FROM inserted_version`);
     const parsed = Number(output.trim());
     if (!Number.isInteger(parsed) || parsed < 1) throw new LiveRepositoryUnavailableError("PostgreSQL adapter returned an invalid resume version number.");
     return parsed;
@@ -392,7 +406,7 @@ class PostgresResumeRepository extends PostgresTableRepository<Resume> {
   }
 
   save(record: Resume): Resume {
-    super.save(record);
+    if (!this.store.saveResumeWithHistory) super.save(record);
     const createdAt = record.updatedAt;
     const versionSeed: ResumeVersion = {
       id: `resume-version-${record.id}-pending`,
@@ -407,7 +421,13 @@ class PostgresResumeRepository extends PostgresTableRepository<Resume> {
       createdAt,
       updatedAt: record.updatedAt,
     };
-    const versionNumber = this.store.insertResumeVersion
+    const evidenceRows = record.skills.map((skill) => {
+      const evidence = evidenceText(record.text, skill);
+      return { skill, evidence_text: evidence.text, source: evidence.source, created_at: createdAt, updated_at: record.updatedAt };
+    });
+    const versionNumber = this.store.saveResumeWithHistory
+      ? this.store.saveResumeWithHistory({ id: record.id, candidate_id: record.candidateId, file_name: record.fileName, text_content: record.text, skills: record.skills, titles: record.titles, source: record.source, updated_at: record.updatedAt }, evidenceRows)
+      : this.store.insertResumeVersion
       ? this.store.insertResumeVersion({
         resume_id: versionSeed.resumeId,
         candidate_id: versionSeed.candidateId,
@@ -421,8 +441,8 @@ class PostgresResumeRepository extends PostgresTableRepository<Resume> {
       })
       : this.store.nextResumeVersion(record.id);
     const version: ResumeVersion = { ...versionSeed, id: `resume-version-${record.id}-${versionNumber}`, version: versionNumber };
-    if (!this.store.insertResumeVersion) this.versions.save(version);
-    for (const skill of record.skills) {
+    if (!this.store.saveResumeWithHistory && !this.store.insertResumeVersion) this.versions.save(version);
+    if (!this.store.saveResumeWithHistory) for (const skill of record.skills) {
       const evidence = evidenceText(record.text, skill);
       this.evidence.save({
         id: evidenceId(version.id, skill),
@@ -833,7 +853,7 @@ const requiredLiveColumns: Record<string, readonly string[]> = {
   employers: ["id", "name", "industry", "location", "contact_name", "status", "work_email", "hiring_need", "notes", "updated_at"],
   recruiters: ["id", "name", "email", "agency_id", "active", "focus", "geography", "connection_needs", "notes", "updated_at"],
   agencies: ["id", "name", "recruiters", "placement_fee_percent", "updated_at"],
-  job_orders: ["id", "employer_id", "recruiter_id", "title", "openings", "status", "updated_at"],
+  job_orders: ["id", "employer_id", "recruiter_id", "title", "openings", "status", "job_id", "fee_terms_id", "required_skills", "salary_min", "salary_max", "work_mode", "updated_at"],
   job_postings: ["id", "title", "employer", "location", "work_mode", "salary_min", "salary_max", "level", "required_skills", "preferred_skills", "source", "updated_at"],
   auth_users: ["id", "display_name", "email", "email_verification_status", "credential_mode", "candidate_id", "employer_id", "recruiter_id", "created_at", "updated_at"],
   auth_accounts: ["id", "user_id", "type", "organization_id", "provider", "provider_subject", "created_at"],
