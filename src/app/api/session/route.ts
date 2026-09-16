@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { sessionSelectionRequestSchema } from "@/lib/contracts";
 import { getAuthSession, requireSession } from "@/lib/auth";
 import { authReadiness } from "@/lib/account-service";
-import { getRepositoryBackend, withRepositoryErrorBoundary } from "@/lib/repository-factory";
+import { getRepositoryBackend, repositoryUnavailableResponse, withRepositoryErrorBoundary } from "@/lib/repository-factory";
 
 function safeSession(session: ReturnType<typeof getAuthSession>) {
   if (!session) return null;
@@ -11,6 +11,8 @@ function safeSession(session: ReturnType<typeof getAuthSession>) {
 
 async function getSession(request: Request) {
   const backend = getRepositoryBackend();
+  const unavailable = repositoryUnavailableResponse(backend);
+  if (unavailable) return unavailable;
   const readiness = authReadiness();
   if (backend.kind !== "demo") {
     const session = safeSession(getAuthSession(request, backend.repositories));

@@ -37,9 +37,10 @@ CREATE TABLE auth_users (
   employer_id text,
   recruiter_id text,
   created_at timestamptz NOT NULL,
-  updated_at timestamptz NOT NULL,
-  UNIQUE (lower(email))
+  updated_at timestamptz NOT NULL
 );
+
+CREATE UNIQUE INDEX auth_users_email_unique_idx ON auth_users (lower(email));
 
 CREATE TABLE organizations (
   id text PRIMARY KEY,
@@ -145,8 +146,7 @@ CREATE TABLE resume_skill_evidence (
   status text NOT NULL,
   source text NOT NULL,
   created_at timestamptz NOT NULL,
-  updated_at timestamptz NOT NULL,
-  UNIQUE (resume_version_id, lower(skill))
+  updated_at timestamptz NOT NULL
 );
 
 CREATE INDEX auth_users_email_idx ON auth_users (lower(email));
@@ -157,4 +157,5 @@ CREATE INDEX verification_requests_user_idx ON verification_requests (user_id, r
 CREATE INDEX auth_events_scope_idx ON auth_events (type, outcome, occurred_at DESC);
 CREATE INDEX resumes_candidate_updated_idx ON resumes (candidate_id, updated_at DESC);
 CREATE INDEX resume_versions_resume_version_idx ON resume_versions (resume_id, version DESC);
+CREATE UNIQUE INDEX resume_skill_evidence_version_skill_unique_idx ON resume_skill_evidence (resume_version_id, lower(skill));
 CREATE INDEX resume_skill_evidence_candidate_skill_idx ON resume_skill_evidence (candidate_id, lower(skill));
