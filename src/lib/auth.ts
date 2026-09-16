@@ -225,6 +225,11 @@ export function canEmployerAccessApplication(session: AuthSession | null, applic
     code: "authorized_submission_required",
     message: "This employer can only review applications for its own job orders.",
   };
+  if (session!.mode === "provider" && (!session!.actor.organizationId || !application.organizationId || !job.organizationId || application.organizationId !== session!.actor.organizationId || job.organizationId !== session!.actor.organizationId || application.organizationId !== job.organizationId)) return {
+    allowed: false,
+    code: "authorized_submission_required",
+    message: "This application is outside the employer organization.",
+  };
   return hasAuthorizedSubmission(application, repositories) ? { allowed: true } : {
     allowed: false,
     code: "authorized_submission_required",
@@ -234,30 +239,35 @@ export function canEmployerAccessApplication(session: AuthSession | null, applic
 
 export function canEmployerAccessJob(session: AuthSession | null, job: JobPosting): boolean {
   if (!session || session.actor.role !== "employer" || !job.employerId || job.employerId !== session.actor.employerId) return false;
+  if (session.mode === "provider") return Boolean(session.actor.organizationId && job.organizationId && job.organizationId === session.actor.organizationId);
   return !job.organizationId || !session.actor.organizationId || job.organizationId === session.actor.organizationId;
 }
 
 export function canEmployerAccessJobOrder(session: AuthSession | null, order: JobOrder): boolean {
   if (!session || session.actor.role !== "employer" || order.employerId !== session.actor.employerId) return false;
+  if (session.mode === "provider") return Boolean(session.actor.organizationId && order.organizationId && order.organizationId === session.actor.organizationId);
   return !order.organizationId || !session.actor.organizationId || order.organizationId === session.actor.organizationId;
 }
 
 export function canRecruiterAccessJob(session: AuthSession | null, job: JobPosting): boolean {
   if (!session || session.actor.role !== "recruiter") return false;
+  if (session.mode === "provider") return Boolean(session.actor.organizationId && job.organizationId && job.organizationId === session.actor.organizationId);
   if (job.organizationId && session.actor.organizationId) return job.organizationId === session.actor.organizationId;
   return Boolean(job.recruiterId && job.recruiterId === session.actor.recruiterId);
 }
 
 export function canRecruiterAccessJobOrder(session: AuthSession | null, order: JobOrder): boolean {
   if (!session || session.actor.role !== "recruiter") return false;
+  if (session.mode === "provider") return Boolean(session.actor.organizationId && order.organizationId && order.organizationId === session.actor.organizationId);
   if (order.organizationId && session.actor.organizationId) return order.organizationId === session.actor.organizationId;
   return Boolean(order.recruiterId && order.recruiterId === session.actor.recruiterId);
 }
 
 export function canRecruiterAccessApplication(session: AuthSession | null, application: Application, repositories: DemoRepositories): boolean {
   if (!session || session.actor.role !== "recruiter") return false;
-  if (application.organizationId && session.actor.organizationId && application.organizationId === session.actor.organizationId) return true;
   const job = repositories.jobs.get(application.jobId);
+  if (session.mode === "provider") return Boolean(session.actor.organizationId && application.organizationId && job?.organizationId && application.organizationId === session.actor.organizationId && job.organizationId === session.actor.organizationId && application.organizationId === job.organizationId && (application.ownerId === session.actor.recruiterId || !job.recruiterId || job.recruiterId === session.actor.recruiterId));
+  if (application.organizationId && session.actor.organizationId && application.organizationId === session.actor.organizationId) return Boolean(job && (!job.organizationId || job.organizationId === session.actor.organizationId));
   return application.ownerId === session.actor.recruiterId || Boolean(job && canRecruiterAccessJob(session, job));
 }
 

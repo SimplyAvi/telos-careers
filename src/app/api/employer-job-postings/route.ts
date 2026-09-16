@@ -106,7 +106,7 @@ async function postEmployerJobPosting(request: Request) {
   };
   backend.repositories.jobs.save(job);
   backend.repositories.jobOrders.save(order);
-  recordActivityEvent(backend.repositories, {
+  if (backend.kind === "demo") recordActivityEvent(backend.repositories, {
     operationId: newActivityOperationId(`hiring-${id}`),
     actor: { id: session.actor.id, role: session.actor.role },
     audience: ["employer", "admin"],
