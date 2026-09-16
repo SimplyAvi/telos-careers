@@ -37,6 +37,8 @@ import type {
   OrganizationInvitation,
   VerificationRequest,
   AuthEvent,
+  ResumeVersion,
+  ResumeSkillEvidence,
 } from "@/types/domain";
 import { assertValidId } from "@/lib/validation";
 
@@ -78,6 +80,8 @@ export interface DemoRepositories {
   authEvents: Repository<AuthEvent>;
   candidates: Repository<CandidateProfile>;
   resumes: Repository<Resume>;
+  resumeVersions: Repository<ResumeVersion>;
+  resumeSkillEvidence: Repository<ResumeSkillEvidence>;
   jobs: Repository<JobPosting>;
   employers: Repository<Employer>;
   recruiters: Repository<Recruiter>;
@@ -118,7 +122,7 @@ export function createRepositories(): DemoRepositories {
     organizationInvitations: new InMemoryRepository(),
     verificationRequests: new InMemoryRepository(),
     authEvents: new InMemoryRepository(),
-    candidates: new InMemoryRepository(), resumes: new InMemoryRepository(), jobs: new InMemoryRepository(),
+    candidates: new InMemoryRepository(), resumes: new InMemoryRepository(), resumeVersions: new InMemoryRepository(), resumeSkillEvidence: new InMemoryRepository(), jobs: new InMemoryRepository(),
     employers: new InMemoryRepository(), recruiters: new InMemoryRepository(), agencies: new InMemoryRepository(),
     jobOrders: new InMemoryRepository(), applications: new InMemoryRepository(), submissions: new InMemoryRepository(),
     interviews: new InMemoryRepository(), placements: new InMemoryRepository(), invoices: new InMemoryRepository(),

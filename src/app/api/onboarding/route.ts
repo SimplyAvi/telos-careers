@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { onboardingRequestSchema } from "@/lib/contracts";
 import { getRepositoryBackend, repositoryUnavailableResponse } from "@/lib/repository-factory";
-import { getAuthSession, authErrorResponse, requireSession } from "@/lib/auth";
+import { getAuthSession, authErrorResponse, requireSession, LIVE_SESSION_HEADER } from "@/lib/auth";
 import { newActivityOperationId, recordActivityEvent } from "@/lib/observability";
 import { isAccountServiceError, provisionIdentity, recordAuthEvent } from "@/lib/account-service";
 import type { DemoAccount, Employer, Recruiter } from "@/types/domain";
@@ -73,6 +73,15 @@ export async function GET(request: Request) {
   const backend = getRepositoryBackend();
   const unavailable = repositoryUnavailableResponse(backend);
   if (unavailable) return unavailable;
+  if (backend.kind !== "demo") return NextResponse.json({
+    accounts: [],
+    dataMode: backend.config.mode,
+    persistence: backend.persistence,
+    readiness: {
+      mode: "provider-required",
+      message: "Live database persistence is available for account records, but the demo account switcher is disabled outside demo mode.",
+    },
+  });
   const session = getAuthSession(request, backend.repositories);
   const access = requireSession(session);
   if (!access.allowed) {
@@ -106,15 +115,20 @@ export async function POST(request: Request) {
         organizationType: parsed.data.role === "candidate" ? "candidate" : parsed.data.role,
       },
     });
-    onboardingFailure(backend.repositories, session, "That demo email is already in use. Choose a different email or select an existing demo account.", "Use a different email or select an existing demo account.");
-    return NextResponse.json({ error: "That demo email is already in use. Choose another email to create a new demo account." }, { status: 409 });
+    const duplicateMessage = backend.kind === "demo"
+      ? "That demo email is already in use. Choose a different email or select an existing demo account."
+      : "That email is already linked to a Telos account. Use a different email or sign in with the configured provider when it is available.";
+    onboardingFailure(backend.repositories, session, duplicateMessage, backend.kind === "demo" ? "Use a different email or select an existing demo account." : "Use a different email or wait for production sign-in to be enabled.");
+    return NextResponse.json({ error: duplicateMessage }, { status: 409 });
   }
 
   const createdAt = new Date().toISOString();
   const suffix = randomUUID().replaceAll("-", "").slice(0, 12);
-  let account: DemoAccount;
+  const identityMode = backend.kind === "demo" ? "demo" : "provider";
+  let account: DemoAccount | undefined;
   let workspaceLabel: string;
   let identity: ReturnType<typeof provisionIdentity>;
+  let liveEntity: { candidateId?: string; employerId?: string; recruiterId?: string };
 
   if (parsed.data.role === "candidate") {
     const candidateId = `candidate-${suffix}`;
@@ -131,16 +145,18 @@ export async function POST(request: Request) {
       salaryTarget: 0,
       notes: "",
     });
-    identity = provisionIdentity(backend.repositories, { displayName: parsed.data.name, email, type: "candidate", role: "candidate", candidateId, mode: "demo" });
-    account = { id: `account-${suffix}`, persona: `candidate:${candidateId}`, role: "candidate", displayName: parsed.data.name, initials: initialsFor(parsed.data.name), source: "created", createdAt, email, candidateId };
+    identity = provisionIdentity(backend.repositories, { displayName: parsed.data.name, email, type: "candidate", role: "candidate", candidateId, mode: identityMode });
+    if (backend.kind === "demo") account = { id: `account-${suffix}`, persona: `candidate:${candidateId}`, role: "candidate", displayName: parsed.data.name, initials: initialsFor(parsed.data.name), source: "created", createdAt, email, candidateId };
+    liveEntity = { candidateId };
     workspaceLabel = "candidate home";
   } else if (parsed.data.role === "employer") {
     const employerId = `employer-${suffix}`;
     const employer: Employer = { id: employerId, name: parsed.data.companyName, industry: "Not specified", location: parsed.data.location, contactName: parsed.data.contactName, status: "active", workEmail: email, hiringNeed: parsed.data.hiringNeed, notes: parsed.data.notes };
     backend.repositories.employers.save(employer);
     backend.repositories.jobOrders.save({ id: `order-${suffix}`, employerId, title: parsed.data.hiringNeed, openings: 1, status: "draft" });
-    identity = provisionIdentity(backend.repositories, { displayName: parsed.data.contactName, email, type: "organization", role: "employer", organization: { type: "employer", name: parsed.data.companyName, hiringIntent: parsed.data.hiringNeed, geography: parsed.data.location }, mode: "demo" });
-    account = { id: `account-${suffix}`, persona: `employer:${employerId}`, role: "employer", displayName: parsed.data.contactName, initials: initialsFor(parsed.data.contactName), source: "created", createdAt, email, employerId };
+    identity = provisionIdentity(backend.repositories, { displayName: parsed.data.contactName, email, type: "organization", role: "employer", organization: { type: "employer", name: parsed.data.companyName, hiringIntent: parsed.data.hiringNeed, geography: parsed.data.location }, mode: identityMode });
+    if (backend.kind === "demo") account = { id: `account-${suffix}`, persona: `employer:${employerId}`, role: "employer", displayName: parsed.data.contactName, initials: initialsFor(parsed.data.contactName), source: "created", createdAt, email, employerId };
+    liveEntity = { employerId };
     workspaceLabel = "employer home";
   } else {
     const recruiterId = `recruiter-${suffix}`;
@@ -148,8 +164,9 @@ export async function POST(request: Request) {
     const recruiter: Recruiter = { id: recruiterId, name: parsed.data.name, email, agencyId, active: true, focus: parsed.data.focus, geography: parsed.data.geography, connectionNeeds: parsed.data.connectionNeeds, notes: parsed.data.notes };
     backend.repositories.recruiters.save(recruiter);
     backend.repositories.agencies.save({ id: agencyId, name: parsed.data.name, recruiters: [recruiterId], placementFeePercent: 15 });
-    identity = provisionIdentity(backend.repositories, { displayName: parsed.data.name, email, type: "organization", role: "recruiter", organization: { type: "recruiter", name: parsed.data.name, recruitingFocus: parsed.data.focus, geography: parsed.data.geography }, mode: "demo" });
-    account = { id: `account-${suffix}`, persona: `recruiter:${recruiterId}`, role: "recruiter", displayName: parsed.data.name, initials: initialsFor(parsed.data.name), source: "created", createdAt, email, recruiterId };
+    identity = provisionIdentity(backend.repositories, { displayName: parsed.data.name, email, type: "organization", role: "recruiter", organization: { type: "recruiter", name: parsed.data.name, recruitingFocus: parsed.data.focus, geography: parsed.data.geography }, mode: identityMode });
+    if (backend.kind === "demo") account = { id: `account-${suffix}`, persona: `recruiter:${recruiterId}`, role: "recruiter", displayName: parsed.data.name, initials: initialsFor(parsed.data.name), source: "created", createdAt, email, recruiterId };
+    liveEntity = { recruiterId };
     workspaceLabel = "recruiter command center";
   }
 
@@ -157,15 +174,47 @@ export async function POST(request: Request) {
     onboardingFailure(backend.repositories, session, identity.message, "Use another email and try again.");
     return NextResponse.json({ error: identity.message, code: identity.code }, { status: identity.status });
   }
-  account.authAccountId = identity.authAccount.id;
-  account.organizationId = identity.organization?.id;
+  if (backend.kind !== "demo") {
+    return NextResponse.json({
+      account: {
+        id: identity.authAccount.id,
+        role: parsed.data.role,
+        displayName: identity.user.displayName,
+        userId: identity.user.id,
+        organizationId: identity.organization?.id,
+        candidateId: identity.user.candidateId,
+        ...liveEntity,
+      },
+      workspace: workspaceLabel,
+      dataMode: backend.config.mode,
+      persistence: backend.persistence,
+      auth: {
+        mode: "provider",
+        role: parsed.data.role,
+        credentialMode: identity.user.credentialMode,
+        emailVerificationStatus: identity.user.emailVerificationStatus,
+        verificationDelivery: identity.verification.delivery,
+        organizationId: identity.organization?.id,
+        organizationRole: identity.membership?.role,
+        sessionId: identity.session.id,
+        sessionHeader: LIVE_SESSION_HEADER,
+      },
+      readiness: {
+        mode: "provider-required",
+        message: "Live database records were saved. Production sign-in, secure session delivery, and email delivery still require configured providers.",
+      },
+    }, { status: 201 });
+  }
 
-  backend.repositories.demoAccounts.save(account);
-  const scope = account.role === "candidate" ? { candidateId: account.candidateId } : account.role === "employer" ? { employerId: account.employerId } : { recruiterId: account.recruiterId };
+  account!.authAccountId = identity.authAccount.id;
+  account!.organizationId = identity.organization?.id;
+
+  backend.repositories.demoAccounts.save(account!);
+  const scope = account!.role === "candidate" ? { candidateId: account!.candidateId } : account!.role === "employer" ? { employerId: account!.employerId } : { recruiterId: account!.recruiterId };
   recordActivityEvent(backend.repositories, {
     operationId: newActivityOperationId("account-onboarding"),
-    actor: { id: account.id, role: account.role },
-    audience: [account.role],
+    actor: { id: account!.id, role: account!.role },
+    audience: [account!.role],
     visibility: "workspace",
     scope,
     operation: "account-onboarding",
@@ -174,7 +223,7 @@ export async function POST(request: Request) {
     message: "Your role-scoped demo workspace is ready.",
     technicalCode: "account_onboarding_saved",
     nextAction: "Continue to your workspace and choose your next step.",
-    metadata: { accountType: account.role, source: account.source, workspace: workspaceLabel },
+    metadata: { accountType: account!.role, source: account!.source, workspace: workspaceLabel },
   });
   recordActivityEvent(backend.repositories, {
     operationId: newActivityOperationId("account-onboarding"),
@@ -186,8 +235,8 @@ export async function POST(request: Request) {
     message: "A role-scoped demo account was created.",
     technicalCode: "account_onboarding_saved",
     nextAction: "Review aggregate onboarding activity.",
-    metadata: { accountType: account.role, createdCount: 1, result: "created" },
+    metadata: { accountType: account!.role, createdCount: 1, result: "created" },
   });
 
-  return NextResponse.json({ account: safeAccount(account), demoPersona: account.persona, workspace: workspaceLabel, dataMode: backend.config.mode, persistence: backend.persistence, auth: { mode: "demo", role: account.role, credentialMode: identity.user.credentialMode, emailVerificationStatus: identity.user.emailVerificationStatus, verificationDelivery: identity.verification.delivery, organizationId: identity.organization?.id, organizationRole: identity.membership?.role }, readiness: { mode: "demo", message: "Demo account created with a simulated verification state. Production sign-in, email delivery, and durable storage require configured providers." } }, { status: 201 });
+  return NextResponse.json({ account: safeAccount(account!), demoPersona: account!.persona, workspace: workspaceLabel, dataMode: backend.config.mode, persistence: backend.persistence, auth: { mode: "demo", role: account!.role, credentialMode: identity.user.credentialMode, emailVerificationStatus: identity.user.emailVerificationStatus, verificationDelivery: identity.verification.delivery, organizationId: identity.organization?.id, organizationRole: identity.membership?.role }, readiness: { mode: "demo", message: "Demo account created with a simulated verification state. Production sign-in, email delivery, and durable storage require configured providers." } }, { status: 201 });
 }

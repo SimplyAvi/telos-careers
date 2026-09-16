@@ -276,6 +276,33 @@ export interface Resume {
   source: "upload" | "profile-import" | "demo";
 }
 
+export interface ResumeVersion {
+  id: string;
+  resumeId: string;
+  candidateId: string;
+  version: number;
+  fileName: string;
+  text: string;
+  skills: string[];
+  titles: string[];
+  source: Resume["source"];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ResumeSkillEvidence {
+  id: string;
+  resumeId: string;
+  resumeVersionId: string;
+  candidateId: string;
+  skill: string;
+  evidenceText: string;
+  status: "candidate-reviewed" | "accepted" | "rejected";
+  source: "resume-text" | "candidate-review";
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface Employer { id: string; name: string; industry: string; location: string; contactName: string; status: RecordStatus; workEmail?: string; hiringNeed?: string; notes?: string; }
 export interface Recruiter { id: string; name: string; email: string; agencyId: string; active: boolean; focus?: string; geography?: string; connectionNeeds?: string; notes?: string; }
 export interface Agency { id: string; name: string; recruiters: string[]; placementFeePercent: number; }

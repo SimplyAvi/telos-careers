@@ -36,9 +36,10 @@ describe("MVP API contracts", () => {
     const config = readDatabaseConfig();
     expect(response.status).toBe(200);
     expect(body.mode).toBe(config.mode);
-    expect(body.persistence).toBe(config.mode === "demo" ? "demo-in-memory" : "configured-database-adapter-pending");
+    expect(body.persistence).toBe(config.mode === "demo" ? "demo-in-memory" : "configured-database-adapter-unavailable");
     expect(body.livePersistenceReady).toBe(false);
-    expect(body.migrations).toMatchObject({ ready: true, count: 2, appliedCount: 0, pendingCount: 2, execution: "dry-run", dryRunValidated: true });
+    expect(body.adapter).toMatchObject({ ready: false });
+    expect(body.migrations).toMatchObject({ ready: true, count: 3, appliedCount: 0, pendingCount: 3, execution: "dry-run", dryRunValidated: true });
     expect(body.migrations.checksums[0].checksum).toMatch(/^[a-f0-9]{64}$/);
     expect(body.connection.redactedConnectionUrl).toBe(config.diagnostics.redactedConnectionUrl);
   });
@@ -174,7 +175,7 @@ describe("MVP API contracts", () => {
       method: "POST", body: JSON.stringify({ name: "Configured Candidate", email: "configured@example.com", location: "60601", targetRoles: ["Support"], skills: ["support"], workModes: ["remote"] }),
     }));
     expect(configured.status).toBe(503);
-    expect((await configured.json()).persistence).toBe("adapter-not-implemented");
+    expect((await configured.json()).persistence).toBe("adapter-unavailable");
   });
 
   it("returns a validation response for malformed resume JSON", async () => {

@@ -12,7 +12,10 @@ function safeSession(session: ReturnType<typeof getAuthSession>) {
 export async function GET(request: Request) {
   const backend = getRepositoryBackend();
   const readiness = authReadiness();
-  if (backend.kind !== "demo") return NextResponse.json({ session: null, readiness, dataMode: backend.config.mode, persistence: backend.persistence }, { status: 503 });
+  if (backend.kind !== "demo") {
+    const session = safeSession(getAuthSession(request, backend.repositories));
+    return NextResponse.json({ session, readiness, dataMode: backend.config.mode, persistence: backend.persistence }, { status: session ? 200 : 503 });
+  }
   return NextResponse.json({ session: safeSession(getAuthSession(request, backend.repositories)), readiness, dataMode: backend.config.mode, persistence: backend.persistence });
 }
 

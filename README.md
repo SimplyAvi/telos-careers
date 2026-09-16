@@ -43,9 +43,9 @@ In demo mode, a candidate can use the dashboard intake flow or its API boundary 
 2. Paste text from a resume for rules-based analysis against the demo IT Support Specialist role.
 3. Review detected skills, remove false positives, add missing skills, and save the reviewed profile.
 
-The relevant routes are `POST /api/candidates`, `POST /api/resume-analysis`, and `POST /api/candidates/:candidateId/resume`. Resume text is stored only in the intended process-scoped demo repository and is not returned by the analysis response. Unknown candidate and job IDs return errors instead of falling back to demo records.
+The relevant routes are `POST /api/candidates`, `POST /api/resume-analysis`, and `POST /api/candidates/:candidateId/resume`. Resume text is stored only in the intended demo repository or, when `DATABASE_URL` selects the partial live adapter, in PostgreSQL résumé records with version and skill-evidence history. Resume text is not returned by the analysis response. Unknown candidate and job IDs return errors instead of falling back to demo records.
 
-The first extraction boundary accepts text only. The UI supports pasted text and small `.txt` or `.md` uploads; PDF and DOCX parsing is intentionally not enabled yet. `src/lib/resume-extraction.ts` defines the extractor interface for a future Apache Tika or equivalent adapter, with binary upload limits and private-content handling to be designed before enabling document uploads. When `DATABASE_URL` is configured, the existing repository boundary returns a clear unavailable response; it never presents demo persistence as live storage.
+The first extraction boundary accepts text only. The UI supports pasted text and small `.txt` or `.md` uploads; PDF and DOCX parsing is intentionally not enabled yet. `src/lib/resume-extraction.ts` defines the extractor interface for a future Apache Tika or equivalent adapter, with binary upload limits and private-content handling to be designed before enabling document uploads. The live résumé slice does not persist original files or object-storage references.
 
 The Phase 6 role boundary, consent evidence rules, employer data projection, and future production auth provider seam are documented in [`docs/AUTHORIZATION.md`](docs/AUTHORIZATION.md). Demo personas are not production authentication and do not accept passwords.
 
@@ -140,7 +140,7 @@ Cover-letter generation is deterministic demo guidance grounded in reviewed skil
 
 ### Phase 15 real demo account onboarding
 
-Phase 15 adds real process-scoped account records for candidates, employers, and recruiters. The onboarding route creates the role entity, the account-switcher record, and any safe role workspace preparation needed for the selected path. Candidate resume intake remains a later step, and employer/recruiter account creation never grants cross-role access. The auth boundary accepts created personas only when their backing record exists, so stale or unknown IDs recover through the session-recovery screen.
+Phase 15 adds real process-scoped account records for candidates, employers, and recruiters. Phase 17 adds a partial live PostgreSQL adapter for provider-neutral account records, organizations, memberships, invitations, verification requests, auth events, candidate profiles, résumé records, résumé versions, and résumé skill evidence. The onboarding route creates demo personas in demo mode and durable live records in configured live mode; live sign-in, secure session delivery, and email delivery remain provider-required. Candidate resume intake remains a later step, and employer/recruiter account creation never grants cross-role access. The auth boundary accepts created demo personas only when their backing record exists, so stale or unknown IDs recover through the session-recovery screen.
 
 Behavior coverage lives in `src/app/api/onboarding.test.ts` and `src/components/DemoOnboarding.test.tsx`. Run `npm run check` before sharing the demo or opening a PR.
 
