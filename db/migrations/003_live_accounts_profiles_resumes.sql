@@ -24,7 +24,8 @@ ALTER TABLE agencies
   ADD COLUMN IF NOT EXISTS recruiters jsonb NOT NULL DEFAULT '[]'::jsonb;
 
 ALTER TABLE job_orders
-  ADD COLUMN IF NOT EXISTS recruiter_id text REFERENCES recruiters(id);
+  ADD COLUMN IF NOT EXISTS recruiter_id text REFERENCES recruiters(id),
+  ADD COLUMN IF NOT EXISTS job_id text;
 
 CREATE TABLE auth_users (
   id text PRIMARY KEY,

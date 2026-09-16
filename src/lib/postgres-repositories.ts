@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { Buffer } from "node:buffer";
 import type {
   Agency,
   AuthAccount,
@@ -168,7 +169,12 @@ export class PsqlPostgresStore implements PostgresStore {
   saveResumeWithHistory(resume: DbRow, evidence: DbRow[]): number {
     const resumeId = sqlLiteral(resume.id);
     const evidenceJson = jsonLiteral(evidence);
-    const output = this.run(`WITH locked AS (SELECT pg_advisory_xact_lock(hashtextextended(${resumeId}, 0))), saved_resume AS (INSERT INTO resumes (id, candidate_id, file_name, text_content, skills, titles, source, updated_at) VALUES (${resumeId}, ${sqlLiteral(resume.candidate_id)}, ${sqlLiteral(resume.file_name)}, ${sqlLiteral(resume.text_content)}, ${sqlLiteral(resume.skills)}, ${sqlLiteral(resume.titles)}, ${sqlLiteral(resume.source)}, ${sqlLiteral(resume.updated_at)}) ON CONFLICT (id) DO UPDATE SET candidate_id = EXCLUDED.candidate_id, file_name = EXCLUDED.file_name, text_content = EXCLUDED.text_content, skills = EXCLUDED.skills, titles = EXCLUDED.titles, source = EXCLUDED.source, updated_at = EXCLUDED.updated_at RETURNING id), next_version AS (SELECT COALESCE(MAX(version), 0) + 1 AS version FROM resume_versions, locked WHERE resume_id = ${resumeId}), inserted_version AS (INSERT INTO resume_versions (id, resume_id, candidate_id, version, file_name, text_content, skills, titles, source, created_at, updated_at) SELECT 'resume-version-' || saved_resume.id || '-' || next_version.version, saved_resume.id, ${sqlLiteral(resume.candidate_id)}, next_version.version, ${sqlLiteral(resume.file_name)}, ${sqlLiteral(resume.text_content)}, ${sqlLiteral(resume.skills)}, ${sqlLiteral(resume.titles)}, ${sqlLiteral(resume.source)}, ${sqlLiteral(resume.updated_at)}, ${sqlLiteral(resume.updated_at)} FROM saved_resume CROSS JOIN next_version RETURNING id, resume_id, candidate_id, version), evidence_data AS (SELECT * FROM jsonb_to_recordset(${evidenceJson}) AS e(skill text, evidence_text text, source text, created_at text, updated_at text)), inserted_evidence AS (INSERT INTO resume_skill_evidence (id, resume_id, resume_version_id, candidate_id, skill, evidence_text, status, source, created_at, updated_at) SELECT 'resume-evidence-' || iv.id || '-' || regexp_replace(lower(e.skill), '[^a-z0-9]+', '-', 'g'), iv.resume_id, iv.id, iv.candidate_id, e.skill, e.evidence_text, 'candidate-reviewed', e.source, e.created_at::timestamptz, e.updated_at::timestamptz FROM inserted_version iv CROSS JOIN evidence_data e) SELECT version FROM inserted_version`);
+    const command = `WITH locked AS (SELECT pg_advisory_xact_lock(hashtextextended(${resumeId}, 0))), saved_resume AS (INSERT INTO resumes (id, candidate_id, file_name, text_content, skills, titles, source, updated_at) VALUES (${resumeId}, ${sqlLiteral(resume.candidate_id)}, ${sqlLiteral(resume.file_name)}, ${sqlLiteral(resume.text_content)}, ${sqlLiteral(resume.skills)}, ${sqlLiteral(resume.titles)}, ${sqlLiteral(resume.source)}, ${sqlLiteral(resume.updated_at)}) ON CONFLICT (id) DO UPDATE SET candidate_id = EXCLUDED.candidate_id, file_name = EXCLUDED.file_name, text_content = EXCLUDED.text_content, skills = EXCLUDED.skills, titles = EXCLUDED.titles, source = EXCLUDED.source, updated_at = EXCLUDED.updated_at RETURNING id), next_version AS (SELECT COALESCE(MAX(version), 0) + 1 AS version FROM resume_versions, locked WHERE resume_id = ${resumeId}), inserted_version AS (INSERT INTO resume_versions (id, resume_id, candidate_id, version, file_name, text_content, skills, titles, source, created_at, updated_at) SELECT 'resume-version-' || saved_resume.id || '-' || next_version.version, saved_resume.id, ${sqlLiteral(resume.candidate_id)}, next_version.version, ${sqlLiteral(resume.file_name)}, ${sqlLiteral(resume.text_content)}, ${sqlLiteral(resume.skills)}, ${sqlLiteral(resume.titles)}, ${sqlLiteral(resume.source)}, ${sqlLiteral(resume.updated_at)}, ${sqlLiteral(resume.updated_at)} FROM saved_resume CROSS JOIN next_version RETURNING id, resume_id, candidate_id, version), evidence_data AS (SELECT * FROM jsonb_to_recordset(${evidenceJson}) AS e(skill text, evidence_text text, source text, created_at text, updated_at text)), inserted_evidence AS (INSERT INTO resume_skill_evidence (id, resume_id, resume_version_id, candidate_id, skill, evidence_text, status, source, created_at, updated_at) SELECT 'resume-evidence-' || iv.id || '-' || COALESCE(NULLIF(encode(convert_to(e.skill, 'UTF8'), 'hex'), ''), 'skill'), iv.resume_id, iv.id, iv.candidate_id, e.skill, e.evidence_text, 'candidate-reviewed', e.source, e.created_at::timestamptz, e.updated_at::timestamptz FROM inserted_version iv CROSS JOIN evidence_data e) SELECT version FROM inserted_version`;
+    if (this.transactionCommands) {
+      this.transactionCommands.push(command);
+      return 1;
+    }
+    const output = this.run(command);
     const parsed = Number(output.trim());
     if (!Number.isInteger(parsed) || parsed < 1) throw new LiveRepositoryUnavailableError("PostgreSQL adapter returned an invalid resume version number.");
     return parsed;
@@ -368,7 +374,8 @@ const resumeSkillEvidenceMapping: TableMapping<ResumeSkillEvidence> = {
 
 function evidenceId(resumeVersionId: string, skill: string): string {
   const slug = skill.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "skill";
-  return `resume-evidence-${resumeVersionId}-${slug}`;
+  const encodedSkill = Buffer.from(skill, "utf8").toString("hex") || "skill";
+  return `resume-evidence-${resumeVersionId}-${slug}-${encodedSkill}`;
 }
 
 function evidenceText(resumeText: string, skill: string): { text: string; source: ResumeSkillEvidence["source"] } {

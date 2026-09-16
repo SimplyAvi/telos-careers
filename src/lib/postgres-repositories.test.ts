@@ -173,14 +173,18 @@ describe("PostgreSQL live repository slice", () => {
       source: "upload",
     };
     first.resumes.save(firstResume);
-    first.resumes.save({ ...firstResume, text: "Resolved ticketing requests and documented ServiceNow workflows.", skills: ["ticketing", "ServiceNow"], updatedAt: "2026-09-15T01:00:00.000Z" });
+    first.resumes.save({ ...firstResume, text: "Resolved ticketing requests and documented ServiceNow workflows.", skills: ["ticketing", "ServiceNow", "C++", "C#"], updatedAt: "2026-09-15T01:00:00.000Z" });
 
     const second = createPostgresRepositoriesFromStore(store);
-    expect(second.resumes.get(firstResume.id)).toMatchObject({ skills: ["ticketing", "ServiceNow"] });
+    expect(second.resumes.get(firstResume.id)).toMatchObject({ skills: ["ticketing", "ServiceNow", "C++", "C#"] });
     expect(second.jobs.get(job.id)).toMatchObject({ requiredSkills: ["ticketing"], preferredSkills: ["servicenow"] });
     expect(second.resumeVersions.list().filter((version) => version.resumeId === firstResume.id).map((version) => version.version)).toEqual([1, 2]);
     expect(second.resumeSkillEvidence.list()).toEqual(expect.arrayContaining([
       expect.objectContaining({ resumeVersionId: "resume-version-resume-live-test-2", skill: "ServiceNow", status: "candidate-reviewed", source: "resume-text" }),
+      expect.objectContaining({ resumeVersionId: "resume-version-resume-live-test-2", skill: "C++" }),
+      expect.objectContaining({ resumeVersionId: "resume-version-resume-live-test-2", skill: "C#" }),
     ]));
+    const punctuationEvidence = second.resumeSkillEvidence.list().filter((item) => item.resumeVersionId === "resume-version-resume-live-test-2" && ["C++", "C#"].includes(item.skill));
+    expect(new Set(punctuationEvidence.map((item) => item.id)).size).toBe(2);
   });
 });
