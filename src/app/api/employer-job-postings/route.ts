@@ -153,7 +153,6 @@ async function patchEmployerJobPosting(request: Request) {
     ...(parsed.data.status ? { status: parsed.data.status } : {}),
     updatedAt,
   };
-  backend.repositories.jobs.save(updated);
   const order = pairedOrder(backend.repositories, existing);
   const updatedOrder = order && canEmployerAccessJobOrder(session, order) ? {
     ...order,
@@ -166,7 +165,15 @@ async function patchEmployerJobPosting(request: Request) {
     workMode: updated.workMode,
     updatedAt,
   } satisfies JobOrder : undefined;
-  if (updatedOrder) backend.repositories.jobOrders.save(updatedOrder);
+  if (updated.salaryMin !== undefined && updated.salaryMax !== undefined && updated.salaryMax < updated.salaryMin) {
+    return NextResponse.json({ error: "Job posting salary range is invalid" }, { status: 400 });
+  }
+  const persistUpdate = () => {
+    backend.repositories.jobs.save(updated);
+    if (updatedOrder) backend.repositories.jobOrders.save(updatedOrder);
+  };
+  if (backend.repositories.withTransaction) backend.repositories.withTransaction(persistUpdate);
+  else persistUpdate();
   return NextResponse.json({ job: updated, order: updatedOrder, dataMode: backend.config.mode, persistence: backend.persistence, message: "Hiring need updated for this employer organization." });
 }
 

@@ -66,7 +66,7 @@ async function postCrmPipeline(request: Request) {
   if (!parsed.success) {
     const validationBackend = getRepositoryBackend();
     const validationSession = getAuthSession(request, validationBackend.repositories);
-    if (validationSession?.actor.role === "recruiter") recordActivityEvent(validationBackend.repositories, {
+    if (validationBackend.kind === "demo" && validationSession?.actor.role === "recruiter") recordActivityEvent(validationBackend.repositories, {
       actor: { id: validationSession.actor.id, role: validationSession.actor.role }, audience: ["recruiter", "admin"], visibility: "aggregate", scope: { recruiterId: validationSession.actor.recruiterId },
       operation: "crm-workflow", status: "failed", technicalCode: "crm_workflow_validation", retryable: true,
       title: "Recruiter workflow needs a quick fix", message: "The workflow action is missing required information.", nextAction: "Review the action fields and try again.",
@@ -87,12 +87,14 @@ async function postCrmPipeline(request: Request) {
   const data = parsed.data;
   const actionAt = transitionAt("transitionAt" in data ? data.transitionAt : undefined);
   const operationId = newActivityOperationId("crm");
-  const notify = (status: "started" | "waiting" | "success" | "warning" | "failed", title: string, message: string, technicalCode: string, nextAction: string, operation: "crm-workflow" | "consent-submission" = "crm-workflow") => recordActivityEvent(repositories, {
-    operationId,
-    actor: { id: session!.actor.id, role: session!.actor.role },
-    audience: ["recruiter", "admin"], visibility: "aggregate", scope: { recruiterId: session!.actor.recruiterId }, operation, status,
-    title, message, technicalCode, nextAction, retryable: status === "failed" || status === "warning",
-  });
+  const notify = (status: "started" | "waiting" | "success" | "warning" | "failed", title: string, message: string, technicalCode: string, nextAction: string, operation: "crm-workflow" | "consent-submission" = "crm-workflow") => {
+    if (backend.kind === "demo") recordActivityEvent(repositories, {
+      operationId,
+      actor: { id: session!.actor.id, role: session!.actor.role },
+      audience: ["recruiter", "admin"], visibility: "aggregate", scope: { recruiterId: session!.actor.recruiterId }, operation, status,
+      title, message, technicalCode, nextAction, retryable: status === "failed" || status === "warning",
+    });
+  };
   notify("started", "Recruiter workflow started", "Telos is checking the workflow transition and its authorization boundaries.", "crm_workflow_started", "Keep this tab open while the transition is checked.");
   const failed = (response: NextResponse) => {
     notify("failed", "Recruiter workflow needs attention", "The transition could not be completed with the current workflow state.", "crm_workflow_failed", "Review the workflow requirements and try again.");

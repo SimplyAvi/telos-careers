@@ -46,7 +46,7 @@ async function postEmployerCandidate(request: Request) {
   if (!parsed.success) {
     const validationBackend = getRepositoryBackend();
     const validationSession = getAuthSession(request, validationBackend.repositories);
-    if (validationSession?.actor.role === "employer") recordActivityEvent(validationBackend.repositories, {
+    if (validationBackend.kind === "demo" && validationSession?.actor.role === "employer") recordActivityEvent(validationBackend.repositories, {
       actor: { id: validationSession.actor.id, role: validationSession.actor.role }, audience: ["employer", "admin"], visibility: "workspace", scope: { employerId: validationSession.actor.employerId },
       operation: "employer-review", status: "failed", technicalCode: "employer_review_validation", retryable: true,
       title: "Employer review needs a quick fix", message: "The review action is missing required information.", nextAction: "Review the action fields and try again.",
@@ -69,7 +69,7 @@ async function postEmployerCandidate(request: Request) {
   }
   const review = { id: `employer-review-${application.id}`, applicationId: application.id, employerId: session!.actor.employerId!, action: parsed.data.action, reason: parsed.data.reason, actor: session!.actor.id, createdAt: parsed.data.occurredAt ?? new Date().toISOString() };
   repositories.employerReviews.save(review);
-  recordActivityEvent(repositories, {
+  if (backend.kind === "demo") recordActivityEvent(repositories, {
     operationId: newActivityOperationId(`employer-review-${application.id}`),
     actor: { id: session!.actor.id, role: session!.actor.role },
     audience: ["employer", "admin"], visibility: "workspace", scope: { employerId: session!.actor.employerId }, operation: "employer-review", status: "success",
