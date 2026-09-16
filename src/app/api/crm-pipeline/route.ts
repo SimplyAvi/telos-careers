@@ -51,7 +51,7 @@ function getCrmPipeline(request: Request) {
 
 export const GET = withRepositoryErrorBoundary(getCrmPipeline);
 
-export async function POST(request: Request) {
+async function postCrmPipeline(request: Request) {
   const body = await request.json().catch(() => null);
   const parsed = crmTransitionRequestSchema.safeParse(body);
   if (!parsed.success) {
@@ -172,3 +172,5 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: safeErrorMessage(error, "CRM action rejected") }, { status: 422 });
   }
 }
+
+export const POST = withRepositoryErrorBoundary(postCrmPipeline);

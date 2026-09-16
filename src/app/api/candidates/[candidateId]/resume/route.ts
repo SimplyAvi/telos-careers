@@ -76,8 +76,15 @@ async function postResume(request: Request, { params }: ResumeRouteContext) {
     source: "upload",
   };
   const mergedCandidateSkills = mergeSkills(candidate.skills, resume.skills);
-  backend.repositories.resumes.save(resume);
-  const savedCandidate = backend.repositories.candidates.save({ ...candidate, skills: mergedCandidateSkills, resumeId: resume.id });
+  const savedCandidate = backend.repositories.withTransaction
+    ? backend.repositories.withTransaction(() => {
+      backend.repositories.resumes.save(resume);
+      return backend.repositories.candidates.save({ ...candidate, skills: mergedCandidateSkills, resumeId: resume.id });
+    })
+    : (() => {
+      backend.repositories.resumes.save(resume);
+      return backend.repositories.candidates.save({ ...candidate, skills: mergedCandidateSkills, resumeId: resume.id });
+    })();
 
   const { analysis, matches } = analyzeAndRankResume(savedCandidate, resume, job, backend.repositories.jobs.list(), { reviewedSkills: resume.skills }, mergedCandidateSkills);
   recordActivityEvent(backend.repositories, {

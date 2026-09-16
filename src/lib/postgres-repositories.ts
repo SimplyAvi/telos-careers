@@ -822,12 +822,12 @@ const requiredLiveTables = [
   "organization_invitations", "verification_requests", "auth_events", "resume_versions", "resume_skill_evidence",
 ] as const;
 const requiredLiveColumns: Record<string, readonly string[]> = {
-  candidates: ["id", "name", "email", "location", "target_title", "target_roles", "career_stage", "work_modes", "skills", "salary_target", "notes", "resume_id", "consent_status"],
+  candidates: ["id", "name", "email", "location", "target_title", "target_roles", "career_stage", "work_modes", "skills", "salary_target", "notes", "resume_id", "consent_status", "updated_at"],
   resumes: ["id", "candidate_id", "file_name", "text_content", "skills", "titles", "source", "updated_at"],
-  employers: ["id", "name", "industry", "location", "contact_name", "status", "work_email", "hiring_need", "notes"],
-  recruiters: ["id", "name", "email", "agency_id", "active", "focus", "geography", "connection_needs", "notes"],
-  agencies: ["id", "name", "recruiters", "placement_fee_percent"],
-  job_orders: ["id", "employer_id", "recruiter_id", "title", "openings", "status"],
+  employers: ["id", "name", "industry", "location", "contact_name", "status", "work_email", "hiring_need", "notes", "updated_at"],
+  recruiters: ["id", "name", "email", "agency_id", "active", "focus", "geography", "connection_needs", "notes", "updated_at"],
+  agencies: ["id", "name", "recruiters", "placement_fee_percent", "updated_at"],
+  job_orders: ["id", "employer_id", "recruiter_id", "title", "openings", "status", "updated_at"],
   job_postings: ["id", "title", "employer", "location", "work_mode", "salary_min", "salary_max", "level", "required_skills", "preferred_skills", "source", "updated_at"],
   auth_users: ["id", "display_name", "email", "email_verification_status", "credential_mode", "candidate_id", "employer_id", "recruiter_id", "created_at", "updated_at"],
   auth_accounts: ["id", "user_id", "type", "organization_id", "provider", "provider_subject", "created_at"],
