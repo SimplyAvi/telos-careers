@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { crmTransitionRequestSchema } from "@/lib/contracts";
 import { legalReviewLabel } from "@/lib/billing";
@@ -140,14 +141,14 @@ async function postCrmPipeline(request: Request) {
       if (!expectedContactId || data.contactId !== expectedContactId) return failed(notFound(data.contactType, data.contactId));
       const repository = data.contactType === "candidate" ? repositories.candidates : repositories.employers;
       if (!repository.get(data.contactId)) return failed(notFound(data.contactType, data.contactId));
-      const followUp = createApplicationFollowUp(application, data.contactId, data.contactType, data.dueAt, data.channel, data.note, actorId, actionAt, repositories.followUpTasks.list().map((task) => task.id));
+      const followUp = createApplicationFollowUp(application, data.contactId, data.contactType, data.dueAt, data.channel, data.note, actorId, actionAt, repositories.followUpTasks.list().map((task) => task.id), `task-${randomUUID()}`);
       repositories.followUpTasks.save(followUp);
       notify("success", "Follow-up task created", "The next contact step is now visible in the recruiter queue.", "crm_follow_up_created", "Complete the task by its due time.");
       return NextResponse.json({ followUp, dataMode: backend.config.mode, message: "Follow-up task created." }, { status: 201 });
     }
     if ("action" in data && data.action === "schedule-interview") {
       if (!["submitted", "interview"].includes(application.stage)) throw new Error("Interviews can be scheduled only after employer submission");
-      const interview = { id: `interview-${application.id}-${repositories.interviews.list().length + 1}`, applicationId: application.id, scheduledAt: data.scheduledAt, format: data.format, status: "scheduled" as const };
+      const interview = { id: `interview-${randomUUID()}`, applicationId: application.id, scheduledAt: data.scheduledAt, format: data.format, status: "scheduled" as const };
       const updated = application.stage === "submitted" ? advanceApplication(application, "interview", undefined, actionAt) : application;
       const persistInterview = () => {
         repositories.interviews.save(interview);
