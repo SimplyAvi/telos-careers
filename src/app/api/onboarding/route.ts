@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { onboardingRequestSchema } from "@/lib/contracts";
-import { getRepositoryBackend, repositoryUnavailableResponse } from "@/lib/repository-factory";
+import { getRepositoryBackend, repositoryErrorResponse, repositoryUnavailableResponse } from "@/lib/repository-factory";
 import { getAuthSession, authErrorResponse, requireSession, LIVE_SESSION_HEADER } from "@/lib/auth";
 import { newActivityOperationId, recordActivityEvent } from "@/lib/observability";
 import { isAccountServiceError, provisionIdentity, recordAuthEvent } from "@/lib/account-service";
@@ -91,7 +91,7 @@ export async function GET(request: Request) {
   return NextResponse.json({ accounts: backend.repositories.demoAccounts.list().map(safeAccount), dataMode: backend.config.mode, persistence: backend.persistence });
 }
 
-export async function POST(request: Request) {
+async function postOnboarding(request: Request) {
   const backend = getRepositoryBackend();
   const unavailable = repositoryUnavailableResponse(backend);
   if (unavailable) return unavailable;
@@ -130,6 +130,7 @@ export async function POST(request: Request) {
   let identity: ReturnType<typeof provisionIdentity>;
   let liveEntity: { candidateId?: string; employerId?: string; recruiterId?: string };
 
+  const persistOnboarding = () => {
   if (parsed.data.role === "candidate") {
     const candidateId = `candidate-${suffix}`;
     backend.repositories.candidates.save({
@@ -154,7 +155,7 @@ export async function POST(request: Request) {
     const employer: Employer = { id: employerId, name: parsed.data.companyName, industry: "Not specified", location: parsed.data.location, contactName: parsed.data.contactName, status: "active", workEmail: email, hiringNeed: parsed.data.hiringNeed, notes: parsed.data.notes };
     backend.repositories.employers.save(employer);
     backend.repositories.jobOrders.save({ id: `order-${suffix}`, employerId, title: parsed.data.hiringNeed, openings: 1, status: "draft" });
-    identity = provisionIdentity(backend.repositories, { displayName: parsed.data.contactName, email, type: "organization", role: "employer", organization: { type: "employer", name: parsed.data.companyName, hiringIntent: parsed.data.hiringNeed, geography: parsed.data.location }, mode: identityMode });
+    identity = provisionIdentity(backend.repositories, { displayName: parsed.data.contactName, email, type: "organization", role: "employer", employerId, organization: { type: "employer", name: parsed.data.companyName, hiringIntent: parsed.data.hiringNeed, geography: parsed.data.location }, mode: identityMode });
     if (backend.kind === "demo") account = { id: `account-${suffix}`, persona: `employer:${employerId}`, role: "employer", displayName: parsed.data.contactName, initials: initialsFor(parsed.data.contactName), source: "created", createdAt, email, employerId };
     liveEntity = { employerId };
     workspaceLabel = "employer home";
@@ -164,10 +165,22 @@ export async function POST(request: Request) {
     const recruiter: Recruiter = { id: recruiterId, name: parsed.data.name, email, agencyId, active: true, focus: parsed.data.focus, geography: parsed.data.geography, connectionNeeds: parsed.data.connectionNeeds, notes: parsed.data.notes };
     backend.repositories.agencies.save({ id: agencyId, name: parsed.data.name, recruiters: [recruiterId], placementFeePercent: 15 });
     backend.repositories.recruiters.save(recruiter);
-    identity = provisionIdentity(backend.repositories, { displayName: parsed.data.name, email, type: "organization", role: "recruiter", organization: { type: "recruiter", name: parsed.data.name, recruitingFocus: parsed.data.focus, geography: parsed.data.geography }, mode: identityMode });
+    identity = provisionIdentity(backend.repositories, { displayName: parsed.data.name, email, type: "organization", role: "recruiter", recruiterId, organization: { type: "recruiter", name: parsed.data.name, recruitingFocus: parsed.data.focus, geography: parsed.data.geography }, mode: identityMode });
     if (backend.kind === "demo") account = { id: `account-${suffix}`, persona: `recruiter:${recruiterId}`, role: "recruiter", displayName: parsed.data.name, initials: initialsFor(parsed.data.name), source: "created", createdAt, email, recruiterId };
     liveEntity = { recruiterId };
     workspaceLabel = "recruiter command center";
+  }
+  };
+
+  try {
+    if (backend.repositories.withTransaction) backend.repositories.withTransaction(() => {
+      persistOnboarding();
+      if (isAccountServiceError(identity)) throw identity;
+    });
+    else persistOnboarding();
+  } catch (error) {
+    if (!isAccountServiceError(error)) throw error;
+    identity = error;
   }
 
   if (isAccountServiceError(identity)) {
@@ -239,4 +252,14 @@ export async function POST(request: Request) {
   });
 
   return NextResponse.json({ account: safeAccount(account!), demoPersona: account!.persona, workspace: workspaceLabel, dataMode: backend.config.mode, persistence: backend.persistence, auth: { mode: "demo", role: account!.role, credentialMode: identity.user.credentialMode, emailVerificationStatus: identity.user.emailVerificationStatus, verificationDelivery: identity.verification.delivery, organizationId: identity.organization?.id, organizationRole: identity.membership?.role }, readiness: { mode: "demo", message: "Demo account created with a simulated verification state. Production sign-in, email delivery, and durable storage require configured providers." } }, { status: 201 });
+}
+
+export async function POST(request: Request) {
+  try {
+    return await postOnboarding(request);
+  } catch (error) {
+    const unavailable = repositoryErrorResponse(error);
+    if (unavailable) return unavailable;
+    throw error;
+  }
 }

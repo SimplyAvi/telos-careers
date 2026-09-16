@@ -119,6 +119,8 @@ export interface AuthUser {
   emailVerificationStatus: VerificationStatus;
   credentialMode: CredentialMode;
   candidateId?: string;
+  employerId?: string;
+  recruiterId?: string;
   createdAt: string;
   updatedAt: string;
 }

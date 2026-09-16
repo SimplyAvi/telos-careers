@@ -33,6 +33,8 @@ CREATE TABLE auth_users (
   email_verification_status text NOT NULL,
   credential_mode text NOT NULL,
   candidate_id text REFERENCES candidates(id),
+  employer_id text,
+  recruiter_id text,
   created_at timestamptz NOT NULL,
   updated_at timestamptz NOT NULL,
   UNIQUE (lower(email))

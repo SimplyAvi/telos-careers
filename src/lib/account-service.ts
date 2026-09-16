@@ -39,6 +39,8 @@ export interface IdentityInput {
   type: AccountType;
   role: Exclude<AuthRole, "admin">;
   candidateId?: string;
+  employerId?: string;
+  recruiterId?: string;
   organization?: {
     type: OrganizationType;
     name: string;
@@ -99,6 +101,8 @@ export function provisionIdentity(repositories: DemoRepositories, input: Identit
     emailVerificationStatus: input.mode === "demo" ? "pending" : "not-configured",
     credentialMode: input.mode === "demo" ? "demo-placeholder" : "provider-managed",
     ...(input.candidateId ? { candidateId: input.candidateId } : {}),
+    ...(input.employerId ? { employerId: input.employerId } : {}),
+    ...(input.recruiterId ? { recruiterId: input.recruiterId } : {}),
     createdAt,
     updatedAt: createdAt,
   };

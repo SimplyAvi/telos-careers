@@ -136,6 +136,8 @@ function liveSessionFromHeader(request: Request, repositories: DemoRepositories)
       displayName: user.displayName,
       role: session.role,
       ...(user.candidateId ? { candidateId: user.candidateId } : {}),
+      ...(user.employerId ? { employerId: user.employerId } : {}),
+      ...(user.recruiterId ? { recruiterId: user.recruiterId } : {}),
       userId: user.id,
       ...(session.organizationId ? { organizationId: session.organizationId } : {}),
       ...(membership?.role ?? session.organizationRole ? { organizationRole: membership?.role ?? session.organizationRole } : {}),

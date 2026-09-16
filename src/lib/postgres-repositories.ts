@@ -31,6 +31,7 @@ export interface PostgresStore {
   upsert(table: string, row: DbRow): void;
   nextResumeVersion(resumeId: string): number;
   insertResumeVersion?(row: DbRow): number;
+  withTransaction?<T>(callback: () => T): T;
 }
 
 export class LiveRepositoryUnavailableError extends Error {
@@ -70,6 +71,7 @@ function safePostgresError(error: unknown): LiveRepositoryUnavailableError {
 
 export class PsqlPostgresStore implements PostgresStore {
   constructor(private readonly databaseUrl: string) {}
+  private transactionCommands: string[] | undefined;
 
   private run(command: string): string {
     try {
@@ -83,6 +85,26 @@ export class PsqlPostgresStore implements PostgresStore {
       ], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
     } catch (error) {
       throw safePostgresError(error);
+    }
+  }
+
+  private execute(command: string): void {
+    if (this.transactionCommands) this.transactionCommands.push(command);
+    else this.run(command);
+  }
+
+  withTransaction<T>(callback: () => T): T {
+    if (this.transactionCommands) throw new LiveRepositoryUnavailableError("Nested PostgreSQL transactions are not supported.");
+    this.transactionCommands = [];
+    try {
+      const result = callback();
+      const commands = this.transactionCommands;
+      this.transactionCommands = undefined;
+      if (commands.length > 0) this.run(`BEGIN; ${commands.join("; ")}; COMMIT;`);
+      return result;
+    } catch (error) {
+      this.transactionCommands = undefined;
+      throw error;
     }
   }
 
@@ -112,7 +134,7 @@ export class PsqlPostgresStore implements PostgresStore {
     const updates = entries
       .filter(([column]) => column !== "id")
       .map(([column]) => `${assertSafeSqlIdentifier(column)} = EXCLUDED.${assertSafeSqlIdentifier(column)}`);
-    this.run(`INSERT INTO ${safeTable} (${columns.join(", ")}) VALUES (${values.join(", ")}) ON CONFLICT (id) DO UPDATE SET ${updates.join(", ")}`);
+    this.execute(`INSERT INTO ${safeTable} (${columns.join(", ")}) VALUES (${values.join(", ")}) ON CONFLICT (id) DO UPDATE SET ${updates.join(", ")}`);
   }
 
   nextResumeVersion(resumeId: string): number {
@@ -420,6 +442,8 @@ const authUserMapping: TableMapping<AuthUser> = {
     email_verification_status: record.emailVerificationStatus,
     credential_mode: record.credentialMode,
     candidate_id: optional(record.candidateId),
+    employer_id: optional(record.employerId),
+    recruiter_id: optional(record.recruiterId),
     created_at: record.createdAt,
     updated_at: record.updatedAt,
   }),
@@ -430,6 +454,8 @@ const authUserMapping: TableMapping<AuthUser> = {
     emailVerificationStatus: asString(row, "email_verification_status") as AuthUser["emailVerificationStatus"],
     credentialMode: asString(row, "credential_mode") as AuthUser["credentialMode"],
     ...(asOptionalString(row, "candidate_id") ? { candidateId: asOptionalString(row, "candidate_id") } : {}),
+    ...(asOptionalString(row, "employer_id") ? { employerId: asOptionalString(row, "employer_id") } : {}),
+    ...(asOptionalString(row, "recruiter_id") ? { recruiterId: asOptionalString(row, "recruiter_id") } : {}),
     createdAt: timestamp(asString(row, "created_at")),
     updatedAt: timestamp(asString(row, "updated_at")),
   }),
@@ -740,6 +766,7 @@ export function createPostgresRepositoriesFromStore(store: PostgresStore): DemoR
   const unavailable = <T extends { id: string }>(name: string): Repository<T> => new ReadOnlyUnavailableRepository<T>(name, "this live persistence slice has not implemented that table yet");
   return {
     authMode: "live",
+    ...(store.withTransaction ? { withTransaction: store.withTransaction.bind(store) } : {}),
     demoAccounts: new EmptyLiveDemoAccountRepository(),
     authUsers: new PostgresTableRepository(store, authUserMapping),
     authAccounts: new PostgresTableRepository(store, authAccountMapping),

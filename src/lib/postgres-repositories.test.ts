@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createOrganizationInvitation, provisionIdentity } from "@/lib/account-service";
+import { getAuthSession } from "@/lib/auth";
 import { createPostgresRepositoriesFromStore, type DbRow, type PostgresStore } from "@/lib/postgres-repositories";
 import type { CandidateProfile, JobPosting, Resume } from "@/types/domain";
 
@@ -112,6 +113,35 @@ describe("PostgreSQL live repository slice", () => {
       role: "member",
       mode: "provider",
     })).toMatchObject({ code: "organization_access_denied", status: 403 });
+  });
+
+  it("reconstructs live employer and recruiter entity links from sessions", () => {
+    const store = new MemoryPostgresStore();
+    const repositories = createPostgresRepositoriesFromStore(store);
+    const employer = provisionIdentity(repositories, {
+      displayName: "Employer Owner",
+      email: "linked-employer@example.test",
+      type: "organization",
+      role: "employer",
+      employerId: "employer-linked",
+      organization: { type: "employer", name: "Linked Employer" },
+      mode: "provider",
+    });
+    expect("code" in employer).toBe(false);
+    if ("code" in employer) return;
+    const recruiter = provisionIdentity(repositories, {
+      displayName: "Recruiter Owner",
+      email: "linked-recruiter@example.test",
+      type: "organization",
+      role: "recruiter",
+      recruiterId: "recruiter-linked",
+      organization: { type: "recruiter", name: "Linked Recruiting" },
+      mode: "provider",
+    });
+    expect("code" in recruiter).toBe(false);
+    if ("code" in recruiter) return;
+    expect(getAuthSession(new Request("http://localhost", { headers: { "x-telos-live-session": employer.session.id } }), repositories)?.actor.employerId).toBe("employer-linked");
+    expect(getAuthSession(new Request("http://localhost", { headers: { "x-telos-live-session": recruiter.session.id } }), repositories)?.actor.recruiterId).toBe("recruiter-linked");
   });
 
   it("persists resume versions and candidate-reviewed skill evidence", () => {

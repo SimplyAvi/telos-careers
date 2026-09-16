@@ -70,6 +70,7 @@ export class InMemoryRepository<T extends { id: string }> implements Repository<
 
 export interface DemoRepositories {
   authMode?: "demo" | "live";
+  withTransaction?<T>(callback: () => T): T;
   demoAccounts: Repository<DemoAccount>;
   authUsers: Repository<AuthUser>;
   authAccounts: Repository<AuthAccount>;

@@ -2,7 +2,7 @@ import type { DatabaseConfig } from "@/lib/database-config";
 import { readDatabaseConfig } from "@/lib/database-config";
 import { getDemoRepositories } from "@/lib/demo-store";
 import type { DemoRepositories, Repository } from "@/lib/repositories";
-import { createPostgresRepositories, getPostgresAdapterReadiness } from "@/lib/postgres-repositories";
+import { createPostgresRepositories, getPostgresAdapterReadiness, LiveRepositoryUnavailableError } from "@/lib/postgres-repositories";
 import { NextResponse } from "next/server";
 
 class UnimplementedPostgresRepository<T extends { id: string }> implements Repository<T> {
@@ -66,4 +66,9 @@ export function repositoryUnavailableResponse(backend: RepositoryBackend): NextR
     dataMode: backend.config.mode,
     persistence: backend.persistence,
   }, { status: 503 });
+}
+
+export function repositoryErrorResponse(error: unknown): NextResponse | undefined {
+  if (!(error instanceof LiveRepositoryUnavailableError)) return undefined;
+  return NextResponse.json({ error: error.message, code: error.code, persistence: "adapter-unavailable" }, { status: 503 });
 }
