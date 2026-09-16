@@ -81,7 +81,7 @@ export function repositoryUnavailableResponse(backend: RepositoryBackend): NextR
 
 export function repositoryErrorResponse(error: unknown): NextResponse | undefined {
   if (!(error instanceof LiveRepositoryUnavailableError)) return undefined;
-  return NextResponse.json({ error: error.message, code: error.code, persistence: "adapter-unavailable" }, { status: 503 });
+  return NextResponse.json({ error: error.message, code: error.code, persistence: "adapter-unavailable" }, { status: error.code === "duplicate_email" ? 409 : 503 });
 }
 
 export function withRepositoryErrorBoundary<Args extends unknown[]>(handler: (...args: Args) => Response | Promise<Response>) {

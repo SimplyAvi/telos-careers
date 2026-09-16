@@ -9,9 +9,11 @@ function getMatches(request: Request) {
   if (unavailable) return unavailable;
   const repositories = backend.repositories;
   const query = new URL(request.url).searchParams;
-  const candidate = repositories.candidates.get(query.get("candidateId") ?? "cand-demo");
+  const session = getAuthSession(request, repositories);
+  const candidateId = query.get("candidateId") ?? (backend.kind === "demo" ? "cand-demo" : session?.actor.candidateId);
+  const candidate = candidateId ? repositories.candidates.get(candidateId) : undefined;
   if (!candidate) return NextResponse.json({ error: "candidate not found" }, { status: 404 });
-  const access = canReadCandidate(getAuthSession(request, repositories), candidate.id);
+  const access = canReadCandidate(session, candidate.id);
   if (!access.allowed) {
     const denied = authErrorResponse(access);
     return NextResponse.json(denied.body, { status: denied.status });
@@ -19,7 +21,7 @@ function getMatches(request: Request) {
   const requestedJobId = query.get("jobId");
   if (requestedJobId && !repositories.jobs.get(requestedJobId)) return NextResponse.json({ error: "job not found", jobId: requestedJobId }, { status: 404 });
   const selectedJobs = requestedJobId ? [repositories.jobs.get(requestedJobId)!] : repositories.jobs.list();
-  return NextResponse.json({ candidate, matches: rankJobs(candidate, selectedJobs), source: "rules-based-demo", dataMode: "demo", auth: { role: getAuthSession(request, repositories)!.actor.role } });
+  return NextResponse.json({ candidate, matches: rankJobs(candidate, selectedJobs), source: "rules-based", dataMode: backend.kind === "demo" ? "demo" : "live", auth: { role: session!.actor.role } });
 }
 
 export const GET = withRepositoryErrorBoundary(getMatches);

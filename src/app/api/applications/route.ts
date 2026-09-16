@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { applicationPipelineRequestSchema } from "@/lib/contracts";
-import { getRepositoryBackend, repositoryUnavailableResponse } from "@/lib/repository-factory";
+import { getRepositoryBackend, repositoryErrorResponse, repositoryUnavailableResponse, withRepositoryErrorBoundary } from "@/lib/repository-factory";
 import { getRuntimeConfigStatus } from "@/lib/runtime-config";
 import { authErrorResponse, getAuthSession, requireCandidateOwnership, requireRole } from "@/lib/auth";
 import { getApplicationDestinationProvider, applicationDestinations } from "@/lib/application-providers";
@@ -78,7 +78,7 @@ function candidateCanAct(session: AuthSession, packet: ApplicationPacket): boole
   return session.actor.role === "candidate" && session.actor.candidateId === packet.candidateId;
 }
 
-export function GET(request: Request) {
+function getApplications(request: Request) {
   if (!featureEnabled()) return unavailableResponse();
   const backend = getRepositoryBackend();
   const unavailable = repositoryUnavailableResponse(backend);
@@ -101,7 +101,7 @@ export function GET(request: Request) {
   return NextResponse.json({ packets: packets.map((packet) => packetView(packet, covers, backend.repositories)), coverLetters: covers, audit, applications, jobs, candidates, destinations: applicationDestinations, dataMode: backend.config.mode, persistence: backend.persistence, auth: { mode: session!.mode, role: session!.actor.role }, message: "Application packets are demo records. External destinations remain user-controlled and are never auto-submitted." });
 }
 
-export async function POST(request: Request) {
+async function postApplication(request: Request) {
   if (!featureEnabled()) return unavailableResponse();
   const body = await request.json().catch(() => null);
   const parsed = applicationPipelineRequestSchema.safeParse(body);
@@ -245,7 +245,12 @@ export async function POST(request: Request) {
     }
     return NextResponse.json({ error: "Unsupported application pipeline action" }, { status: 400 });
   } catch (error) {
+    const unavailable = repositoryErrorResponse(error);
+    if (unavailable) return unavailable;
     if (activePacket) activity(repositories, actor, activePacket, "failed", "application_submission_failed", "Application submission failed", "The application could not be submitted through the available demo path.", "Review the failure state and retry when the destination is ready.");
     return NextResponse.json({ error: safeErrorMessage(error, "Application pipeline action rejected") }, { status: 422 });
   }
 }
+
+export const GET = withRepositoryErrorBoundary(getApplications);
+export const POST = withRepositoryErrorBoundary(postApplication);

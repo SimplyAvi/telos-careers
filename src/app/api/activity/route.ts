@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { activityEventRequestSchema } from "@/lib/contracts";
 import { authErrorResponse, getAuthSession, requireRole } from "@/lib/auth";
-import { getRepositoryBackend, repositoryUnavailableResponse } from "@/lib/repository-factory";
+import { getRepositoryBackend, repositoryUnavailableResponse, withRepositoryErrorBoundary } from "@/lib/repository-factory";
 import { latestActivityStates, recordActivityEvent, visibleActivityEvents } from "@/lib/observability";
 import type { ActivityStatus } from "@/types/domain";
 
@@ -31,7 +31,7 @@ function filterEvents(events: ReturnType<typeof visibleActivityEvents>, filter: 
   return events;
 }
 
-export function GET(request: Request) {
+function getActivity(request: Request) {
   const access = authorizedSession(request);
   if (access.response) return access.response;
   const filter = new URL(request.url).searchParams.get("filter") ?? "all";
@@ -49,7 +49,7 @@ export function GET(request: Request) {
   });
 }
 
-export async function POST(request: Request) {
+async function postActivity(request: Request) {
   const body = await request.json().catch(() => null);
   const parsed = activityEventRequestSchema.safeParse(body);
   if (!parsed.success) return NextResponse.json({ error: "Invalid activity event", details: parsed.error.flatten() }, { status: 400 });
@@ -74,5 +74,8 @@ export async function POST(request: Request) {
   });
   return NextResponse.json({ event, dataMode: access.backend.config.mode, persistence: access.backend.persistence }, { status: 201 });
 }
+
+export const GET = withRepositoryErrorBoundary(getActivity);
+export const POST = withRepositoryErrorBoundary(postActivity);
 
 export type ActivityFilter = ActivityStatus | "all";

@@ -35,11 +35,12 @@ export interface PostgresStore {
 }
 
 export class LiveRepositoryUnavailableError extends Error {
-  readonly code = "live_repository_unavailable";
+  readonly code: "live_repository_unavailable" | "duplicate_email";
 
-  constructor(message: string, options?: { cause?: unknown }) {
+  constructor(message: string, options?: { cause?: unknown; code?: "live_repository_unavailable" | "duplicate_email" }) {
     super(message, options);
     this.name = "LiveRepositoryUnavailableError";
+    this.code = options?.code ?? "live_repository_unavailable";
   }
 }
 
@@ -66,7 +67,8 @@ function safePostgresError(error: unknown): LiveRepositoryUnavailableError {
   const withoutConnections = message
     .replace(/postgres(?:ql)?:\/\/[^\s'"]+/gi, "[redacted database url]")
     .replace(/--dbname\s+\S+/gi, "--dbname [redacted]");
-  return new LiveRepositoryUnavailableError(withoutConnections || "PostgreSQL adapter is unavailable.", { cause: error });
+  const duplicateEmail = /duplicate key|unique constraint/i.test(message) && /auth_users|lower\(email\)/i.test(message);
+  return new LiveRepositoryUnavailableError(duplicateEmail ? "That email is already linked to a Telos account." : withoutConnections || "PostgreSQL adapter is unavailable.", { cause: error, ...(duplicateEmail ? { code: "duplicate_email" as const } : {}) });
 }
 
 export class PsqlPostgresStore implements PostgresStore {

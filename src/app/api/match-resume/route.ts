@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { rankJobs } from "@/lib/matching";
-import { getRepositoryBackend, repositoryUnavailableResponse } from "@/lib/repository-factory";
+import { getRepositoryBackend, repositoryUnavailableResponse, withRepositoryErrorBoundary } from "@/lib/repository-factory";
 import { authErrorResponse, getAuthSession, requireRole } from "@/lib/auth";
 import { newActivityOperationId, recordActivityEvent } from "@/lib/observability";
 
@@ -23,7 +23,7 @@ const requestSchema = z.object({
   salaryTarget: z.number().positive(),
 });
 
-export async function POST(request: Request) {
+async function postMatchResume(request: Request) {
   const payload: unknown = await request.json().catch(() => null);
   const parsed = requestSchema.safeParse(payload);
 
@@ -64,3 +64,5 @@ export async function POST(request: Request) {
 
   return NextResponse.json({ matches, source: "rules-based-demo", dataMode: "demo", disclaimer: "Scores are explainable heuristics, not a guarantee of job fit or hiring outcome." });
 }
+
+export const POST = withRepositoryErrorBoundary(postMatchResume);

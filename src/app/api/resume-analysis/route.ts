@@ -2,11 +2,11 @@ import { NextResponse } from "next/server";
 import { resumeAnalysisRequestSchema } from "@/lib/contracts";
 import { analyzeAndRankResume } from "@/lib/resume-matching";
 import type { Resume } from "@/types/domain";
-import { getRepositoryBackend, repositoryUnavailableResponse } from "@/lib/repository-factory";
+import { getRepositoryBackend, repositoryUnavailableResponse, withRepositoryErrorBoundary } from "@/lib/repository-factory";
 import { authErrorResponse, getAuthSession, requireCandidateOwnership } from "@/lib/auth";
 import { newActivityOperationId, recordActivityEvent } from "@/lib/observability";
 
-export async function POST(request: Request) {
+async function postResumeAnalysis(request: Request) {
   const body = await request.json().catch(() => null);
   const parsed = resumeAnalysisRequestSchema.safeParse(body);
   if (!parsed.success) {
@@ -73,3 +73,5 @@ export async function POST(request: Request) {
   });
   return NextResponse.json({ analysis, matches, candidateId: candidate.id, jobId: job.id, source: "rules-based-demo", dataMode: backend.config.mode, persistence: backend.persistence, disclaimer: "Guidance is a transparent heuristic, not a guarantee of job fit or AI accuracy." });
 }
+
+export const POST = withRepositoryErrorBoundary(postResumeAnalysis);

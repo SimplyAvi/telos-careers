@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { employerReviewActionSchema } from "@/lib/contracts";
 import { authErrorResponse, canEmployerAccessApplication, getAuthSession } from "@/lib/auth";
-import { getRepositoryBackend, repositoryUnavailableResponse } from "@/lib/repository-factory";
+import { getRepositoryBackend, repositoryUnavailableResponse, withRepositoryErrorBoundary } from "@/lib/repository-factory";
 import { employerApplicationView } from "@/lib/employer-review";
 import { newActivityOperationId, recordActivityEvent } from "@/lib/observability";
 
@@ -14,7 +14,7 @@ function employerOnly(request: Request, repositories: ReturnType<typeof getRepos
   return { session };
 }
 
-export function GET(request: Request) {
+function getEmployerCandidates(request: Request) {
   const backend = getRepositoryBackend();
   const unavailable = repositoryUnavailableResponse(backend);
   if (unavailable) return unavailable;
@@ -40,7 +40,7 @@ export function GET(request: Request) {
   return NextResponse.json({ applications, dataMode: backend.config.mode, auth: { mode: session.mode, role: session.actor.role }, message: "Only explicitly consented and authorized submissions appear here." });
 }
 
-export async function POST(request: Request) {
+async function postEmployerCandidate(request: Request) {
   const body = await request.json().catch(() => null);
   const parsed = employerReviewActionSchema.safeParse(body);
   if (!parsed.success) {
@@ -80,3 +80,6 @@ export async function POST(request: Request) {
   });
   return NextResponse.json({ application: employerApplicationView(application.id, repositories), review: { action: review.action, reason: review.reason, createdAt: review.createdAt }, dataMode: backend.config.mode, message: parsed.data.action === "interested" ? "Interest recorded for this submitted candidate." : "Rejection recorded for this submitted candidate." }, { status: 201 });
 }
+
+export const GET = withRepositoryErrorBoundary(getEmployerCandidates);
+export const POST = withRepositoryErrorBoundary(postEmployerCandidate);
