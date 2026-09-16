@@ -70,7 +70,10 @@ async function postResume(request: Request, { params }: ResumeRouteContext) {
     candidateId,
     fileName: extracted.fileName,
     text: extracted.text,
-    skills: [...new Set(parsed.data.skills.map((skill) => skill.trim()))],
+    skills: [...new Map(parsed.data.skills.map((skill) => {
+      const trimmed = skill.trim();
+      return [trimmed.toLowerCase(), trimmed] as const;
+    })).values()],
     titles: candidate.targetRoles ?? [candidate.targetTitle],
     updatedAt,
     source: "upload",
