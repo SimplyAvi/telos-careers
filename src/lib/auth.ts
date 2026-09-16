@@ -122,11 +122,12 @@ export const demoAuthProvider: AuthProvider = {
 function liveSessionFromHeader(request: Request, repositories: DemoRepositories): AuthSession | null {
   const sessionId = request.headers.get(LIVE_SESSION_HEADER)?.trim();
   if (!sessionId) return null;
-  const session = safeGet(() => repositories.authSessions.get(sessionId));
+  const read = <T>(operation: () => T | undefined): T | undefined => repositories.authMode === "live" ? operation() : safeGet(operation);
+  const session = read(() => repositories.authSessions.get(sessionId));
   if (!session || Date.parse(session.expiresAt) <= Date.now()) return null;
-  const user = safeGet(() => repositories.authUsers.get(session.userId));
+  const user = read(() => repositories.authUsers.get(session.userId));
   if (!user) return null;
-  const membership = session.organizationId ? safeGet(() => repositories.organizationMemberships.list().find((item) => item.organizationId === session.organizationId && item.userId === user.id && item.status === "active")) : undefined;
+  const membership = session.organizationId ? read(() => repositories.organizationMemberships.list().find((item) => item.organizationId === session.organizationId && item.userId === user.id && item.status === "active")) : undefined;
   if (session.organizationId && !membership) return null;
   return {
     mode: "provider",

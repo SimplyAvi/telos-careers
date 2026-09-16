@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
 import { rankJobs } from "@/lib/matching";
-import { getRepositoryBackend, repositoryUnavailableResponse } from "@/lib/repository-factory";
+import { getRepositoryBackend, repositoryUnavailableResponse, withRepositoryErrorBoundary } from "@/lib/repository-factory";
 import { authErrorResponse, canReadCandidate, getAuthSession } from "@/lib/auth";
 
-export function GET(request: Request) {
+function getMatches(request: Request) {
   const backend = getRepositoryBackend();
   const unavailable = repositoryUnavailableResponse(backend);
   if (unavailable) return unavailable;
@@ -21,3 +21,5 @@ export function GET(request: Request) {
   const selectedJobs = requestedJobId ? [repositories.jobs.get(requestedJobId)!] : repositories.jobs.list();
   return NextResponse.json({ candidate, matches: rankJobs(candidate, selectedJobs), source: "rules-based-demo", dataMode: "demo", auth: { role: getAuthSession(request, repositories)!.actor.role } });
 }
+
+export const GET = withRepositoryErrorBoundary(getMatches);

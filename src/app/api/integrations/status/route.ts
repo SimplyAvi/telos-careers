@@ -2,9 +2,9 @@ import { NextResponse } from "next/server";
 import { getDatabaseStatus } from "@/lib/database-status";
 import { createProviderRegistry } from "@/lib/integrations";
 import { authErrorResponse, getAuthSession, isRecruiterWorkflow } from "@/lib/auth";
-import { getRepositoryBackend } from "@/lib/repository-factory";
+import { getRepositoryBackend, withRepositoryErrorBoundary } from "@/lib/repository-factory";
 
-export async function GET(request: Request) {
+async function getIntegrationStatus(request: Request) {
   const backend = getRepositoryBackend();
   const access = isRecruiterWorkflow(getAuthSession(request, backend.repositories));
   if (!access.allowed) {
@@ -14,3 +14,5 @@ export async function GET(request: Request) {
   const registry = createProviderRegistry();
   return NextResponse.json({ integrations: registry.statuses, database: await getDatabaseStatus(), retrievedAt: new Date().toISOString() });
 }
+
+export const GET = withRepositoryErrorBoundary(getIntegrationStatus);

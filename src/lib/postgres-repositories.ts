@@ -819,6 +819,25 @@ const requiredLiveTables = [
   "auth_users", "auth_accounts", "auth_sessions", "organizations", "organization_memberships",
   "organization_invitations", "verification_requests", "auth_events", "resume_versions", "resume_skill_evidence",
 ] as const;
+const requiredLiveColumns: Record<string, readonly string[]> = {
+  candidates: ["id", "name", "email", "location", "target_title", "target_roles", "career_stage", "work_modes", "skills", "salary_target", "notes", "resume_id", "consent_status"],
+  resumes: ["id", "candidate_id", "file_name", "text_content", "skills", "titles", "source", "updated_at"],
+  employers: ["id", "name", "industry", "location", "contact_name", "status", "work_email", "hiring_need", "notes"],
+  recruiters: ["id", "name", "email", "agency_id", "active", "focus", "geography", "connection_needs", "notes"],
+  agencies: ["id", "name", "recruiters", "placement_fee_percent"],
+  job_orders: ["id", "employer_id", "recruiter_id", "title", "openings", "status"],
+  job_postings: ["id", "title", "employer", "location", "work_mode", "salary_min", "salary_max", "level", "required_skills", "preferred_skills", "source", "updated_at"],
+  auth_users: ["id", "display_name", "email", "email_verification_status", "credential_mode", "candidate_id", "employer_id", "recruiter_id", "created_at", "updated_at"],
+  auth_accounts: ["id", "user_id", "type", "organization_id", "provider", "provider_subject", "created_at"],
+  auth_sessions: ["id", "user_id", "organization_id", "role", "organization_role", "mode", "created_at", "expires_at"],
+  organizations: ["id", "type", "name", "owner_user_id", "hiring_intent", "recruiting_focus", "geography", "created_at", "updated_at"],
+  organization_memberships: ["id", "organization_id", "user_id", "role", "status", "created_at"],
+  organization_invitations: ["id", "organization_id", "email", "role", "invited_by_user_id", "status", "delivery", "created_at", "expires_at"],
+  verification_requests: ["id", "user_id", "email", "status", "delivery", "requested_at", "expires_at"],
+  auth_events: ["id", "type", "user_id", "organization_id", "outcome", "occurred_at", "metadata"],
+  resume_versions: ["id", "resume_id", "candidate_id", "version", "file_name", "text_content", "skills", "titles", "source", "created_at", "updated_at"],
+  resume_skill_evidence: ["id", "resume_id", "resume_version_id", "candidate_id", "skill", "evidence_text", "status", "source", "created_at", "updated_at"],
+};
 
 export function getPostgresAdapterReadiness(databaseUrl: string | undefined): { ready: true } | { ready: false; reason: string } {
   if (!databaseUrl?.trim()) return { ready: false, reason: "DATABASE_URL is not configured." };
@@ -831,7 +850,8 @@ export function getPostgresAdapterReadiness(databaseUrl: string | undefined): { 
   try {
     execFileSync("psql", ["--version"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
     const requiredTablesSql = requiredLiveTables.map((table) => `to_regclass('public.${table}') IS NOT NULL`).join(" AND ");
-    const readinessOutput = execFileSync("psql", ["--dbname", databaseUrl, "--set", "ON_ERROR_STOP=1", "--quiet", "--tuples-only", "--no-align", "--command", `SELECT (${requiredTablesSql})`], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+    const requiredColumnsSql = Object.entries(requiredLiveColumns).map(([table, columns]) => `(SELECT COUNT(*) = ${columns.length} FROM information_schema.columns WHERE table_schema = 'public' AND table_name = '${table}' AND column_name IN (${columns.map((column) => `'${column}'`).join(", ")}))`).join(" AND ");
+    const readinessOutput = execFileSync("psql", ["--dbname", databaseUrl, "--set", "ON_ERROR_STOP=1", "--quiet", "--tuples-only", "--no-align", "--command", `SELECT (${requiredTablesSql} AND ${requiredColumnsSql})`], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
     if (readinessOutput.trim() !== "t") return { ready: false, reason: "The configured PostgreSQL database is reachable but required migrations are not ready." };
     return { ready: true };
   } catch {
