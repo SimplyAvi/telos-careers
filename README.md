@@ -13,7 +13,7 @@ Telos Careers is a career-navigation, resume-intelligence, local workforce-resou
 - Recruiting CRM pipeline, consent, placement, invoice, and payment-status models.
 - Typed provider registry with safe demo fallbacks, readiness diagnostics, timeout normalization, and provenance metadata.
 - Integration catalog with license cautions.
-- API routes for matches, candidate intake and resumes, resume analysis, resources/events, CRM pipeline, employer review, market intelligence, integration status, and database status.
+- API routes for matches, candidate intake and resumes, resume analysis, resources/events, CRM pipeline, employer hiring needs and review, market intelligence, integration status, and database status.
 - Phase 7 recruiter operations and employer review dashboards with real demo actions for candidate review, shortlist, consent evidence, employer submission, interview scheduling, stage progression, follow-up tasks, and narrow employer decisions.
 - Phase 10 payment and document workflow foundations with exact-cent demo payment recording, provider readiness diagnostics, consent-backed visibility, and attorney-review placeholders.
 - Phase 8 workforce resource search with ZIP/location, radius, category, resource type, keyword, and provider filters; distinct training-program results; and an accessible map-like results view.
@@ -80,7 +80,7 @@ The recruiter operations console is available under the recruiter demo persona. 
 
 The employer console is a reduced projection of submitted applications for that employer's job orders. Employers can record interest or rejection with a reason and UTC audit timestamp, but cannot access resume text, email, private notes, unrelated candidates, or recruiter workflow records. Admin oversight remains aggregate-only and cannot use recruiter-private CRM actions.
 
-Demo mode is process-scoped in-memory state and resets when the server process restarts. It is safe for product review, not live persistence, scheduling, payment processing, or production authentication. When `DATABASE_URL` is configured, all CRM reads and writes fail closed until a PostgreSQL repository adapter is implemented. Future live follow-ups include transactional repositories for the new CRM task and employer-review records, a reviewed authentication provider and tenant membership model, calendar scheduling, payment-provider reconciliation, and production audit retention.
+Demo mode is process-scoped in-memory state and resets when the server process restarts. It is safe for product review, not scheduling, payment processing, or production authentication. When `DATABASE_URL` is configured, employer hiring needs and the implemented recruiter CRM records use the partial PostgreSQL adapter when its schema and runtime checks pass; unsupported live records fail closed and never fall back to demo data. Generic activity events are not yet persisted in live mode, so those workflow writes intentionally preserve the primary record without an activity-event row. Future live follow-ups include application packets, activity-event persistence, calendar scheduling, payment-provider reconciliation, and production audit retention.
 
 ### Phase 10 payments and documents
 
@@ -140,7 +140,7 @@ Cover-letter generation is deterministic demo guidance grounded in reviewed skil
 
 ### Phase 15 real demo account onboarding
 
-Phase 15 adds real process-scoped account records for candidates, employers, and recruiters. Phase 17 adds a partial live PostgreSQL adapter for provider-neutral account records, organizations, memberships, invitations, verification requests, auth events, candidate profiles, résumé records, résumé versions, and résumé skill evidence. The onboarding route creates demo personas in demo mode and durable live records in configured live mode; live sign-in, secure session delivery, and email delivery remain provider-required. Candidate resume intake remains a later step, and employer/recruiter account creation never grants cross-role access. The auth boundary accepts created demo personas only when their backing record exists, so stale or unknown IDs recover through the session-recovery screen.
+Phase 15 adds real process-scoped account records for candidates, employers, and recruiters. Phase 17 adds a partial live PostgreSQL adapter for provider-neutral account records, organizations, memberships, invitations, verification requests, auth events, candidate profiles, résumé records, résumé versions, résumé skill evidence, employer hiring needs, and the first recruiter CRM workflow records. The onboarding route creates demo personas in demo mode and durable live records in configured live mode; live sign-in, secure session delivery, and email delivery remain provider-required. Candidate resume intake remains a later step, and employer/recruiter account creation never grants cross-role access. The auth boundary accepts created demo personas only when their backing record exists, so stale or unknown IDs recover through the session-recovery screen. See [`docs/PHASE_16.md`](docs/PHASE_16.md) for the live-slice limitations and organization access rules.
 
 Behavior coverage lives in `src/app/api/onboarding.test.ts` and `src/components/DemoOnboarding.test.tsx`. Run `npm run check` before sharing the demo or opening a PR.
 
