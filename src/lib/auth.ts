@@ -120,7 +120,7 @@ export const demoAuthProvider: AuthProvider = {
 };
 
 function liveSessionFromHeader(request: Request, repositories: DemoRepositories): AuthSession | null {
-  const sessionId = request.headers.get(LIVE_SESSION_HEADER)?.trim();
+  const sessionId = (request.headers.get(LIVE_SESSION_HEADER) ?? request.headers.get("x-telos-live-session"))?.trim();
   if (!sessionId) return null;
   const read = <T>(operation: () => T | undefined): T | undefined => repositories.authMode === "live" ? operation() : safeGet(operation);
   const session = read(() => repositories.authSessions.get(sessionId));

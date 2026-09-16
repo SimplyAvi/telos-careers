@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { invitationCreateRequestSchema } from "@/lib/contracts";
 import { authErrorResponse, getAuthSession, requireRole } from "@/lib/auth";
-import { createOrganizationInvitation, isAccountServiceError } from "@/lib/account-service";
+import { createOrganizationInvitation, isAccountServiceError, recordAuthEvent } from "@/lib/account-service";
 import { getRepositoryBackend, repositoryUnavailableResponse, withRepositoryErrorBoundary } from "@/lib/repository-factory";
 
 async function postInvitation(request: Request) {
@@ -17,6 +17,7 @@ async function postInvitation(request: Request) {
   const parsed = invitationCreateRequestSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "Invitation details are invalid", details: parsed.error.flatten() }, { status: 400 });
   if (session?.actor.organizationId !== parsed.data.organizationId) {
+    recordAuthEvent(backend.repositories, { type: "access-denied", userId: session.actor.userId ?? session.actor.id, organizationId: parsed.data.organizationId, outcome: "failed", metadata: { reason: "membership_required", action: "invitation-created", role: parsed.data.role } });
     return NextResponse.json({ error: "That organization is outside the active session workspace.", code: "organization_access_denied" }, { status: 403 });
   }
   const result = createOrganizationInvitation(backend.repositories, { ...parsed.data, invitedByUserId: session!.actor.userId ?? session!.actor.id, mode: backend.kind === "demo" ? "demo" : "provider" });
