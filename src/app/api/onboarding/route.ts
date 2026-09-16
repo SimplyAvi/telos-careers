@@ -126,9 +126,9 @@ async function postOnboarding(request: Request) {
   const suffix = randomUUID().replaceAll("-", "").slice(0, 12);
   const identityMode = backend.kind === "demo" ? "demo" : "provider";
   let account: DemoAccount | undefined;
-  let workspaceLabel: string;
-  let identity: ReturnType<typeof provisionIdentity>;
-  let liveEntity: { candidateId?: string; employerId?: string; recruiterId?: string };
+  let workspaceLabel = "";
+  let identity: ReturnType<typeof provisionIdentity> | undefined;
+  let liveEntity: { candidateId?: string; employerId?: string; recruiterId?: string } = {};
 
   const persistOnboarding = () => {
   if (parsed.data.role === "candidate") {
@@ -183,6 +183,7 @@ async function postOnboarding(request: Request) {
     identity = error;
   }
 
+  if (!identity) throw new Error("Onboarding identity provisioning did not return a result.");
   if (isAccountServiceError(identity)) {
     onboardingFailure(backend.repositories, session, identity.message, "Use another email and try again.");
     return NextResponse.json({ error: identity.message, code: identity.code }, { status: identity.status });

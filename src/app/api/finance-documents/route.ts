@@ -6,7 +6,7 @@ import { createDemoPaymentProvider } from "@/lib/integrations";
 import { assertWorkflowDocumentLinkage, createWorkflowDocument, paymentCapability, recordDemoPayment, reviewWorkflowDocument, visibleInvoices, visibleWorkflowDocuments } from "@/lib/phase-ten";
 import { newActivityOperationId, recordActivityEvent } from "@/lib/observability";
 
-function denied(session: ReturnType<typeof getAuthSession>, roles: Parameters<typeof requireRole>[1]) {
+function denied(session: ReturnType<typeof getAuthSession>, roles: Parameters<typeof requireRole>[1]): NextResponse | undefined {
   const access = requireRole(session, roles);
   if (access.allowed) return undefined;
   const response = authErrorResponse(access);
@@ -19,7 +19,7 @@ function getFinanceDocuments(request: Request) {
   if (unavailable) return unavailable;
   const repositories = backend.repositories;
   const session = getAuthSession(request, repositories);
-  if (!session) return denied(session, ["recruiter", "employer", "candidate"]);
+  if (!session) return denied(session, ["recruiter", "employer", "candidate"])!;
   if (session.actor.role === "admin") return NextResponse.json({ paymentCapability: paymentCapability(), dataMode: backend.config.mode, auth: { mode: session.mode, role: session.actor.role }, documentCount: repositories.documents.list().length, message: "Admin oversight exposes payment readiness and aggregate document health only." });
   const invoices = visibleInvoices(session, repositories);
   const invoiceIds = new Set(invoices.map((invoice) => invoice.id));
