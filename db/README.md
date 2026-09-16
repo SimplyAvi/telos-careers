@@ -10,9 +10,9 @@ grows.
 Phase 4 adds typed environment configuration, migration discovery/checksum validation, and a no-network dry-run adapter. Phase 10 adds persistence contracts for demo payment records and workflow documents.
 `src/lib/repositories.ts` defines the storage seam and
 `src/lib/demo-store.ts` provides a process-scoped in-memory implementation for
-local API behavior. A PostgreSQL adapter should implement the same repository
-interfaces, map `createdAt` and `updatedAt` to the migration timestamps, and
-keep consent and provenance fields intact.
+local API behavior. The partial PostgreSQL adapter implements the supported
+repository interfaces, maps `createdAt` and `updatedAt` to the migration
+timestamps, and keeps consent and provenance fields intact.
 
 Phase 17 adds a partial live PostgreSQL repository slice for provider-neutral
 accounts, auth accounts, durable session records, organizations, memberships,

@@ -21,7 +21,7 @@ The follow-up demo video should show the role selection and required criteria fo
 - Employer accounts create an employer record and a draft job need. Employer access continues to require an authorized submission tied to the employer's own job order.
 - Recruiter accounts create a recruiter and agency record. Recruiter workflow routes continue to require the recruiter role and existing consent and ownership checks.
 - Onboarding success is workspace-scoped for the created role and also emits a distinct Admin-safe aggregate event. Validation and duplicate-email failures are visible to the submitting workspace and also emit a separate Admin-safe aggregate event. Activity text is allowlisted and redacted; failure messages include safe next steps without raw inputs or private identifiers.
-- Configured database mode returns the existing unavailable response. It does not write or read demo accounts as if they were live database records.
+- Demo mode uses process-scoped records. When `DATABASE_URL` selects the partial live adapter, onboarding uses durable PostgreSQL records; if the adapter cannot operate, configured database mode returns an explicit unavailable response and never reads or writes demo accounts as live records.
 
 ## Validation
 
