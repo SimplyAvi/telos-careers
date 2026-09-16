@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { crmTransitionRequestSchema } from "@/lib/contracts";
+import type { Submission } from "@/types/domain";
 import { legalReviewLabel } from "@/lib/billing";
 import { createApplicationFollowUp, advanceApplication, pipelineStages, recordCandidateConsent, requestCandidateConsent, summarizePipeline } from "@/lib/workflows";
 import { getRepositoryBackend, repositoryErrorResponse, repositoryUnavailableResponse, withRepositoryErrorBoundary } from "@/lib/repository-factory";
@@ -162,7 +163,7 @@ async function postCrmPipeline(request: Request) {
 
     if ("action" in data) return failed(NextResponse.json({ error: "Unsupported CRM action" }, { status: 400 }));
     const updated = advanceApplication(application, data.nextStage, data.authorization, actionAt);
-    let submission;
+    let submission: Submission | undefined;
     if (updated.stage === "submitted" && updated.authorizedSubmission) {
       if (!job.employerId) throw new Error("Submitted applications require an employer job order");
       const consentErrors = validateConsentEvidence(application, actionAt);
