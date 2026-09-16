@@ -61,7 +61,10 @@ async function postEmployerJobPosting(request: Request) {
   const parsed = employerJobPostingSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "Job posting details are invalid", details: parsed.error.flatten() }, { status: 400 });
   const employer = backend.repositories.employers.get(session.actor.employerId!);
-  if (!employer || (employer.organizationId && employer.organizationId !== session.actor.organizationId)) {
+  const employerOrganizationInvalid = backend.kind === "demo"
+    ? Boolean(employer?.organizationId && employer.organizationId !== session.actor.organizationId)
+    : employer?.organizationId !== session.actor.organizationId;
+  if (!employer || employerOrganizationInvalid) {
     return NextResponse.json({ error: "Employer organization could not be resolved.", code: "organization_access_denied" }, { status: 403 });
   }
   const employerId = session.actor.employerId!;
@@ -139,6 +142,11 @@ async function patchEmployerJobPosting(request: Request) {
   const existing = backend.repositories.jobs.get(parsed.data.id);
   if (!existing) return NextResponse.json({ error: "job not found", jobId: parsed.data.id }, { status: 404 });
   if (!canEmployerAccessJob(session, existing)) return NextResponse.json({ error: "This employer can only update its own organization job postings.", code: "organization_access_denied" }, { status: 403 });
+  const employer = backend.repositories.employers.get(session.actor.employerId!);
+  const employerOrganizationInvalid = backend.kind === "demo"
+    ? Boolean(employer?.organizationId && employer.organizationId !== session.actor.organizationId)
+    : employer?.organizationId !== session.actor.organizationId;
+  if (!employer || employerOrganizationInvalid) return NextResponse.json({ error: "Employer organization could not be resolved.", code: "organization_access_denied" }, { status: 403 });
   const updatedAt = new Date().toISOString();
   const updated: JobPosting = {
     ...existing,
