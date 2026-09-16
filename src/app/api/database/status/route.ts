@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
 import { getDatabaseStatus } from "@/lib/database-status";
 import { authErrorResponse, getAuthSession, isRecruiterWorkflow } from "@/lib/auth";
-import { getRepositoryBackend } from "@/lib/repository-factory";
+import { getRepositoryBackend, withRepositoryErrorBoundary } from "@/lib/repository-factory";
 
 export const dynamic = "force-dynamic";
 
-export async function GET(request: Request) {
+async function getDatabaseStatusRoute(request: Request) {
   const backend = getRepositoryBackend();
   const access = isRecruiterWorkflow(getAuthSession(request, backend.repositories));
   if (!access.allowed) {
@@ -14,3 +14,5 @@ export async function GET(request: Request) {
   }
   return NextResponse.json(await getDatabaseStatus());
 }
+
+export const GET = withRepositoryErrorBoundary(getDatabaseStatusRoute);

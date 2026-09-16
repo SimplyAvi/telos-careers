@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { crmTransitionRequestSchema } from "@/lib/contracts";
 import { legalReviewLabel } from "@/lib/billing";
 import { createApplicationFollowUp, advanceApplication, pipelineStages, recordCandidateConsent, requestCandidateConsent, summarizePipeline } from "@/lib/workflows";
-import { getRepositoryBackend, repositoryUnavailableResponse } from "@/lib/repository-factory";
+import { getRepositoryBackend, repositoryErrorResponse, repositoryUnavailableResponse, withRepositoryErrorBoundary } from "@/lib/repository-factory";
 import { authErrorResponse, getAuthSession, isRecruiterPrivateWorkflow, requireRole } from "@/lib/auth";
 import { validateConsentEvidence } from "@/lib/validation";
 import { newActivityOperationId, recordActivityEvent, safeErrorMessage } from "@/lib/observability";
@@ -13,7 +13,7 @@ function notFound(resource: string, id: string) {
   return NextResponse.json({ error: `${resource} not found`, [resource === "application" ? "applicationId" : `${resource}Id`]: id }, { status: 404 });
 }
 
-export function GET(request: Request) {
+function getCrmPipeline(request: Request) {
   const backend = getRepositoryBackend();
   const unavailable = repositoryUnavailableResponse(backend);
   if (unavailable) return unavailable;
@@ -49,7 +49,9 @@ export function GET(request: Request) {
   });
 }
 
-export async function POST(request: Request) {
+export const GET = withRepositoryErrorBoundary(getCrmPipeline);
+
+async function postCrmPipeline(request: Request) {
   const body = await request.json().catch(() => null);
   const parsed = crmTransitionRequestSchema.safeParse(body);
   if (!parsed.success) {
@@ -164,7 +166,11 @@ export async function POST(request: Request) {
     notify("success", updated.stage === "submitted" ? "Consent-backed submission recorded" : "Pipeline transition recorded", updated.stage === "submitted" ? "The candidate submission was recorded only after explicit consent evidence was checked." : "The recruiter workflow transition is recorded.", updated.stage === "submitted" ? "consent_submission_completed" : "crm_transition_completed", updated.stage === "submitted" ? "Review the submission audit evidence and wait for employer activity." : "Continue with the next workflow action.", updated.stage === "submitted" ? "consent-submission" : "crm-workflow");
     return NextResponse.json({ application: updated, submission, summary: summarizePipeline(repositories.applications.list()), dataMode: backend.config.mode, message: "Pipeline transition evaluated by the CRM workflow rules." });
   } catch (error) {
+    const unavailable = repositoryErrorResponse(error);
+    if (unavailable) return unavailable;
     notify("failed", "Recruiter workflow needs attention", "The transition could not be completed with the current workflow state.", "crm_workflow_failed", "Review the workflow requirements and try again.");
     return NextResponse.json({ error: safeErrorMessage(error, "CRM action rejected") }, { status: 422 });
   }
 }
+
+export const POST = withRepositoryErrorBoundary(postCrmPipeline);

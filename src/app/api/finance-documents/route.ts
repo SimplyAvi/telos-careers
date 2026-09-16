@@ -1,25 +1,25 @@
 import { NextResponse } from "next/server";
 import { financeDocumentRequestSchema } from "@/lib/contracts";
 import { authErrorResponse, getAuthSession, hasAuthorizedSubmission, requireRole } from "@/lib/auth";
-import { getRepositoryBackend, repositoryUnavailableResponse } from "@/lib/repository-factory";
+import { getRepositoryBackend, repositoryErrorResponse, repositoryUnavailableResponse, withRepositoryErrorBoundary } from "@/lib/repository-factory";
 import { createDemoPaymentProvider } from "@/lib/integrations";
 import { assertWorkflowDocumentLinkage, createWorkflowDocument, paymentCapability, recordDemoPayment, reviewWorkflowDocument, visibleInvoices, visibleWorkflowDocuments } from "@/lib/phase-ten";
 import { newActivityOperationId, recordActivityEvent } from "@/lib/observability";
 
-function denied(session: ReturnType<typeof getAuthSession>, roles: Parameters<typeof requireRole>[1]) {
+function denied(session: ReturnType<typeof getAuthSession>, roles: Parameters<typeof requireRole>[1]): NextResponse | undefined {
   const access = requireRole(session, roles);
   if (access.allowed) return undefined;
   const response = authErrorResponse(access);
   return NextResponse.json(response.body, { status: response.status });
 }
 
-export function GET(request: Request) {
+function getFinanceDocuments(request: Request) {
   const backend = getRepositoryBackend();
   const unavailable = repositoryUnavailableResponse(backend);
   if (unavailable) return unavailable;
   const repositories = backend.repositories;
   const session = getAuthSession(request, repositories);
-  if (!session) return denied(session, ["recruiter", "employer", "candidate"]);
+  if (!session) return denied(session, ["recruiter", "employer", "candidate"])!;
   if (session.actor.role === "admin") return NextResponse.json({ paymentCapability: paymentCapability(), dataMode: backend.config.mode, auth: { mode: session.mode, role: session.actor.role }, documentCount: repositories.documents.list().length, message: "Admin oversight exposes payment readiness and aggregate document health only." });
   const invoices = visibleInvoices(session, repositories);
   const invoiceIds = new Set(invoices.map((invoice) => invoice.id));
@@ -40,7 +40,7 @@ export function GET(request: Request) {
   });
 }
 
-export async function POST(request: Request) {
+async function postFinanceDocument(request: Request) {
   const body = await request.json().catch(() => null);
   const parsed = financeDocumentRequestSchema.safeParse(body);
   if (!parsed.success) {
@@ -122,7 +122,12 @@ export async function POST(request: Request) {
     notify("success", "Document review recorded", "The demo document workflow now reflects the selected review decision.", "document_review_recorded", "Keep counsel approval separate from this demo workflow action.");
     return NextResponse.json({ document: updated, dataMode: backend.config.mode, message: data.decision === "approve" ? "Workflow review recorded; counsel approval is not represented by this demo action." : "Document marked rejected for follow-up before production use." });
   } catch (error) {
+    const unavailable = repositoryErrorResponse(error);
+    if (unavailable) return unavailable;
     notify("failed", "Payment or document workflow needs attention", "The workflow could not be completed with the information provided.", "finance_workflow_failed", "Review the required links and try again.", true);
     return NextResponse.json({ error: error instanceof Error ? error.message : "Payment or document action rejected" }, { status: 422 });
   }
 }
+
+export const GET = withRepositoryErrorBoundary(getFinanceDocuments);
+export const POST = withRepositoryErrorBoundary(postFinanceDocument);

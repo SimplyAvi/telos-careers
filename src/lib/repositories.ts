@@ -37,6 +37,8 @@ import type {
   OrganizationInvitation,
   VerificationRequest,
   AuthEvent,
+  ResumeVersion,
+  ResumeSkillEvidence,
 } from "@/types/domain";
 import { assertValidId } from "@/lib/validation";
 
@@ -67,6 +69,8 @@ export class InMemoryRepository<T extends { id: string }> implements Repository<
 }
 
 export interface DemoRepositories {
+  authMode?: "demo" | "live";
+  withTransaction?<T>(callback: () => T): T;
   demoAccounts: Repository<DemoAccount>;
   authUsers: Repository<AuthUser>;
   authAccounts: Repository<AuthAccount>;
@@ -78,6 +82,8 @@ export interface DemoRepositories {
   authEvents: Repository<AuthEvent>;
   candidates: Repository<CandidateProfile>;
   resumes: Repository<Resume>;
+  resumeVersions: Repository<ResumeVersion>;
+  resumeSkillEvidence: Repository<ResumeSkillEvidence>;
   jobs: Repository<JobPosting>;
   employers: Repository<Employer>;
   recruiters: Repository<Recruiter>;
@@ -109,6 +115,7 @@ export interface DemoRepositories {
 
 export function createRepositories(): DemoRepositories {
   return {
+    authMode: "demo",
     demoAccounts: new InMemoryRepository(),
     authUsers: new InMemoryRepository(),
     authAccounts: new InMemoryRepository(),
@@ -118,7 +125,7 @@ export function createRepositories(): DemoRepositories {
     organizationInvitations: new InMemoryRepository(),
     verificationRequests: new InMemoryRepository(),
     authEvents: new InMemoryRepository(),
-    candidates: new InMemoryRepository(), resumes: new InMemoryRepository(), jobs: new InMemoryRepository(),
+    candidates: new InMemoryRepository(), resumes: new InMemoryRepository(), resumeVersions: new InMemoryRepository(), resumeSkillEvidence: new InMemoryRepository(), jobs: new InMemoryRepository(),
     employers: new InMemoryRepository(), recruiters: new InMemoryRepository(), agencies: new InMemoryRepository(),
     jobOrders: new InMemoryRepository(), applications: new InMemoryRepository(), submissions: new InMemoryRepository(),
     interviews: new InMemoryRepository(), placements: new InMemoryRepository(), invoices: new InMemoryRepository(),

@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
 import { createProviderRegistry, invokeProvider } from "@/lib/integrations";
-import { getRepositoryBackend, repositoryUnavailableResponse } from "@/lib/repository-factory";
+import { getRepositoryBackend, repositoryUnavailableResponse, withRepositoryErrorBoundary } from "@/lib/repository-factory";
 import { authErrorResponse, getAuthSession, requireRole } from "@/lib/auth";
 import { newActivityOperationId, recordActivityEvent } from "@/lib/observability";
 
-export async function GET(request: Request) {
+async function getMarketIntelligence(request: Request) {
   const backend = getRepositoryBackend();
   const unavailable = repositoryUnavailableResponse(backend);
   if (unavailable) return unavailable;
@@ -74,3 +74,5 @@ export async function GET(request: Request) {
     message: dataMode === "live" ? "Live provider data is returned with source metadata; verify freshness before decisions." : "One or more providers returned explicitly labeled demo/fallback data; verify live source freshness before decisions.",
   });
 }
+
+export const GET = withRepositoryErrorBoundary(getMarketIntelligence);

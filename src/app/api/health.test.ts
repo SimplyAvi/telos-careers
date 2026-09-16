@@ -8,7 +8,6 @@ const request = (url: string, persona?: string) => new Request(url, persona ? { 
 describe("health and readiness endpoints", () => {
   beforeEach(() => {
     vi.stubEnv("BUILD_VERSION", "abcdef1234567");
-    vi.stubEnv("DATABASE_URL", "postgresql://runtime-user:placeholder@db.example.invalid/telos?password=placeholder");
   });
 
   afterEach(() => vi.unstubAllEnvs());
@@ -30,7 +29,7 @@ describe("health and readiness endpoints", () => {
     const response = await readinessGET(request("http://localhost/api/readiness", "recruiter"));
     const body = await response.json();
     expect(response.status).toBe(200);
-    expect(body).toMatchObject({ status: "not-ready", runtimeMode: "demo", database: { state: "unimplemented", ready: false, migration: { execution: "dry-run", liveEvidence: false } } });
+    expect(body).toMatchObject({ status: "demo", runtimeMode: "demo", database: { state: "demo", ready: false, migration: { execution: "dry-run", liveEvidence: false } } });
     expect(body.auth).toMatchObject({ state: "demo", demoOnly: true });
     expect(body.payments).toMatchObject({ state: "demo", demoOnly: true });
     expect(body.providers[0]).toHaveProperty("state", "demo");

@@ -1,8 +1,9 @@
 import type { Application, AuthSession, AuthRole, CandidateProfile } from "@/types/domain";
 import type { DemoRepositories } from "@/lib/repositories";
-import { DEMO_PERSONA_COOKIE, DEMO_PERSONA_HEADER } from "@/lib/auth-shared";
+import { DEMO_PERSONA_COOKIE, DEMO_PERSONA_HEADER, LIVE_SESSION_HEADER } from "@/lib/auth-shared";
 
 export { DEMO_PERSONA_HEADER } from "@/lib/auth-shared";
+export { LIVE_SESSION_HEADER } from "@/lib/auth-shared";
 
 export interface AuthProvider {
   getSession(request: Request, repositories: DemoRepositories): AuthSession | null;
@@ -118,9 +119,38 @@ export const demoAuthProvider: AuthProvider = {
   },
 };
 
+function liveSessionFromHeader(request: Request, repositories: DemoRepositories): AuthSession | null {
+  const sessionId = (request.headers.get(LIVE_SESSION_HEADER) ?? request.headers.get("x-telos-live-session"))?.trim();
+  if (!sessionId) return null;
+  const read = <T>(operation: () => T | undefined): T | undefined => repositories.authMode === "live" ? operation() : safeGet(operation);
+  const session = read(() => repositories.authSessions.get(sessionId));
+  if (!session || Date.parse(session.expiresAt) <= Date.now()) return null;
+  const user = read(() => repositories.authUsers.get(session.userId));
+  if (!user) return null;
+  const membership = session.organizationId ? read(() => repositories.organizationMemberships.list().find((item) => item.organizationId === session.organizationId && item.userId === user.id && item.status === "active")) : undefined;
+  if (session.organizationId && !membership) return null;
+  return {
+    mode: "provider",
+    persona: "live-session",
+    actor: {
+      id: user.candidateId ?? user.id,
+      displayName: user.displayName,
+      role: session.role,
+      ...(user.candidateId ? { candidateId: user.candidateId } : {}),
+      ...(user.employerId ? { employerId: user.employerId } : {}),
+      ...(user.recruiterId ? { recruiterId: user.recruiterId } : {}),
+      userId: user.id,
+      ...(session.organizationId ? { organizationId: session.organizationId } : {}),
+      ...(membership?.role ?? session.organizationRole ? { organizationRole: membership?.role ?? session.organizationRole } : {}),
+    },
+  };
+}
+
 /** Production integration seam. A real provider should validate a session before returning an actor. */
 export function getAuthSession(request: Request, repositories: DemoRepositories, provider: AuthProvider = demoAuthProvider): AuthSession | null {
-  return provider.getSession(request, repositories);
+  const liveSession = liveSessionFromHeader(request, repositories);
+  if (repositories.authMode === "live") return liveSession;
+  return liveSession ?? provider.getSession(request, repositories);
 }
 
 export function roleLabel(role: AuthRole): string {

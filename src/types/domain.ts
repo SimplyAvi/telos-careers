@@ -119,6 +119,8 @@ export interface AuthUser {
   emailVerificationStatus: VerificationStatus;
   credentialMode: CredentialMode;
   candidateId?: string;
+  employerId?: string;
+  recruiterId?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -274,6 +276,33 @@ export interface Resume {
   titles: string[];
   updatedAt: string;
   source: "upload" | "profile-import" | "demo";
+}
+
+export interface ResumeVersion {
+  id: string;
+  resumeId: string;
+  candidateId: string;
+  version: number;
+  fileName: string;
+  text: string;
+  skills: string[];
+  titles: string[];
+  source: Resume["source"];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ResumeSkillEvidence {
+  id: string;
+  resumeId: string;
+  resumeVersionId: string;
+  candidateId: string;
+  skill: string;
+  evidenceText: string;
+  status: "candidate-reviewed" | "accepted" | "rejected";
+  source: "resume-text" | "candidate-review";
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface Employer { id: string; name: string; industry: string; location: string; contactName: string; status: RecordStatus; workEmail?: string; hiringNeed?: string; notes?: string; }

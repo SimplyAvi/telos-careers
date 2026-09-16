@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { rankJobs } from "@/lib/matching";
-import { getRepositoryBackend, repositoryUnavailableResponse } from "@/lib/repository-factory";
+import { getRepositoryBackend, repositoryUnavailableResponse, withRepositoryErrorBoundary } from "@/lib/repository-factory";
 import { authErrorResponse, getAuthSession, requireRole } from "@/lib/auth";
 import { newActivityOperationId, recordActivityEvent } from "@/lib/observability";
 
@@ -23,7 +23,7 @@ const requestSchema = z.object({
   salaryTarget: z.number().positive(),
 });
 
-export async function POST(request: Request) {
+async function postMatchResume(request: Request) {
   const payload: unknown = await request.json().catch(() => null);
   const parsed = requestSchema.safeParse(payload);
 
@@ -62,5 +62,8 @@ export async function POST(request: Request) {
     operation: "job-matching", status: "success", title: "Job matches are ready", message: "Explainable role matches are ready to review.", technicalCode: "job_matching_completed", nextAction: "Review the matched skills and development gaps.", metadata: { matchCount: matches.length, dataMode: backend.config.mode },
   });
 
-  return NextResponse.json({ matches, source: "rules-based-demo", dataMode: "demo", disclaimer: "Scores are explainable heuristics, not a guarantee of job fit or hiring outcome." });
+  const live = backend.kind !== "demo";
+  return NextResponse.json({ matches, source: live ? "rules-based-live" : "rules-based-demo", dataMode: live ? "live" : "demo", disclaimer: "Scores are explainable heuristics, not a guarantee of job fit or hiring outcome." });
 }
+
+export const POST = withRepositoryErrorBoundary(postMatchResume);

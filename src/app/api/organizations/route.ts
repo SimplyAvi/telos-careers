@@ -2,9 +2,9 @@ import { NextResponse } from "next/server";
 import { organizationCreateRequestSchema } from "@/lib/contracts";
 import { authErrorResponse, getAuthSession, requireRole } from "@/lib/auth";
 import { createOrganizationForUser, isAccountServiceError } from "@/lib/account-service";
-import { getRepositoryBackend, repositoryUnavailableResponse } from "@/lib/repository-factory";
+import { getRepositoryBackend, repositoryUnavailableResponse, withRepositoryErrorBoundary } from "@/lib/repository-factory";
 
-export async function POST(request: Request) {
+async function postOrganization(request: Request) {
   const backend = getRepositoryBackend();
   const unavailable = repositoryUnavailableResponse(backend);
   if (unavailable) return unavailable;
@@ -21,3 +21,5 @@ export async function POST(request: Request) {
   if (isAccountServiceError(result)) return NextResponse.json({ error: result.message, code: result.code }, { status: result.status });
   return NextResponse.json({ organization: result.organization, membership: result.membership, readiness: backend.kind === "demo" ? "simulated" : "provider-required", dataMode: backend.config.mode, persistence: backend.persistence }, { status: 201 });
 }
+
+export const POST = withRepositoryErrorBoundary(postOrganization);

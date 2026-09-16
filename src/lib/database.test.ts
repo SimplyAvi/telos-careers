@@ -70,7 +70,7 @@ describe("migration runner foundation", () => {
 
   it("discovers ordered migrations with contract metadata and SHA-256 checksums", async () => {
     const migrations = discoverMigrations();
-    expect(migrations).toHaveLength(2);
+    expect(migrations).toHaveLength(3);
     expect(migrations[0]).toMatchObject({
       id: "001_initial",
       version: 1,
@@ -80,12 +80,12 @@ describe("migration runner foundation", () => {
 
     const adapter = new DryRunMigrationAdapter();
     const result = await runMigrations(adapter, [...migrations].reverse());
-    expect(result).toMatchObject({ ready: true, migrationCount: 2, appliedCount: 0, pendingCount: 2 });
+    expect(result).toMatchObject({ ready: true, migrationCount: 3, appliedCount: 0, pendingCount: 3 });
     expect(result.execution).toBe("dry-run");
     expect(result.migrations[0]).toMatchObject({ id: "001_initial", status: "pending" });
     expect(await adapter.getAppliedMigrations()).toEqual([]);
     const repeated = await runMigrations(adapter, migrations);
-    expect(repeated).toMatchObject({ appliedCount: 0, pendingCount: 2 });
+    expect(repeated).toMatchObject({ appliedCount: 0, pendingCount: 3 });
   });
 
   it("rejects a changed checksum for an already-applied migration", async () => {
@@ -121,20 +121,20 @@ describe("repository backend selection", () => {
     expect(backend.persistence).toBe("in-memory");
   });
 
-  it("selects the Postgres placeholder and refuses unimplemented writes", () => {
-    const backend = createRepositoryBackend({ DATABASE_URL: "postgresql://REDACTED:REDACTED@example.invalid/telos" });
+  it("reports unavailable PostgreSQL configuration without using demo repositories", () => {
+    const backend = createRepositoryBackend({ DATABASE_URL: "configured-database-placeholder" });
     expect(backend.kind).toBe("postgres");
-    expect(backend.persistence).toBe("adapter-not-implemented");
+    expect(backend.persistence).toBe("adapter-unavailable");
     expect(() => backend.repositories.jobs.save({
       id: "job-1", title: "Test", employer: "Test", location: "Chicago, IL", workMode: "hybrid",
       salaryMin: 1, salaryMax: 2, level: "entry", requiredSkills: [], preferredSkills: [], source: "test",
-    })).toThrow("no write was persisted");
+    })).toThrow("unavailable");
   });
 
-  it("keeps configured identity repositories fail-closed until live persistence is implemented", () => {
-    const backend = createRepositoryBackend({ DATABASE_URL: "postgresql://REDACTED:REDACTED@example.invalid/telos" });
-    expect(() => backend.repositories.authUsers.list()).toThrow("Postgres repository for auth users is not implemented; no data was read.");
-    expect(() => backend.repositories.organizations.get("org-employer-demo")).toThrow("Postgres repository for organizations is not implemented; no data was read.");
+  it("keeps unavailable configured identity repositories fail-closed", () => {
+    const backend = createRepositoryBackend({ DATABASE_URL: "configured-database-placeholder" });
+    expect(() => backend.repositories.authUsers.list()).toThrow("unavailable");
+    expect(() => backend.repositories.organizations.get("org-employer-demo")).toThrow("unavailable");
     expect(() => backend.repositories.organizationMemberships.save({
       id: "membership-live-test",
       organizationId: "org-live-test",
@@ -142,13 +142,13 @@ describe("repository backend selection", () => {
       role: "member",
       status: "active",
       createdAt: "2026-09-15T00:00:00.000Z",
-    })).toThrow("Postgres repository for organization memberships is not implemented; no write was persisted.");
+    })).toThrow("unavailable");
     expect(() => backend.repositories.authEvents.save({
       id: "auth-event-live-test",
       type: "access-denied",
       outcome: "failed",
       occurredAt: "2026-09-15T00:00:00.000Z",
       metadata: { reason: "live_adapter_missing" },
-    })).toThrow("Postgres repository for auth events is not implemented; no write was persisted.");
+    })).toThrow("unavailable");
   });
 });

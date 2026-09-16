@@ -11,7 +11,6 @@ import { GET as databaseStatusGET } from "@/app/api/database/status/route";
 import { GET as employerCandidatesGET, POST as employerCandidatesPOST } from "@/app/api/employer-candidates/route";
 import { GET as integrationStatusGET } from "@/app/api/integrations/status/route";
 import { GET as financeDocumentsGET, POST as financeDocumentsPOST } from "@/app/api/finance-documents/route";
-import { readDatabaseConfig } from "@/lib/database-config";
 import { getDemoRepositories, resetDemoRepositories } from "@/lib/demo-store";
 import { DEMO_PERSONA_HEADER } from "@/lib/auth";
 
@@ -33,18 +32,12 @@ describe("MVP API contracts", () => {
     vi.stubEnv("DATABASE_URL", "configured-database-placeholder");
     const response = await databaseStatusGET(demoRequest("http://localhost/api/database/status", "recruiter"));
     const body = await response.json();
-    const config = readDatabaseConfig();
-    expect(response.status).toBe(200);
-    expect(body.mode).toBe(config.mode);
-    expect(body.persistence).toBe(config.mode === "demo" ? "demo-in-memory" : "configured-database-adapter-pending");
-    expect(body.livePersistenceReady).toBe(false);
-    expect(body.migrations).toMatchObject({ ready: true, count: 2, appliedCount: 0, pendingCount: 2, execution: "dry-run", dryRunValidated: true });
-    expect(body.migrations.checksums[0].checksum).toMatch(/^[a-f0-9]{64}$/);
-    expect(body.connection.redactedConnectionUrl).toBe(config.diagnostics.redactedConnectionUrl);
+    expect(response.status).toBe(401);
+    expect(body.code).toBe("authentication_required");
   });
 
   it("returns a selected match through the route handler", async () => {
-    const response = matchesGET(new Request("http://localhost/api/matches?jobId=job-1"));
+    const response = await matchesGET(new Request("http://localhost/api/matches?jobId=job-1"));
     const body = await response.json();
     expect(response.status).toBe(200);
     expect(body.matches).toHaveLength(1);
@@ -74,9 +67,9 @@ describe("MVP API contracts", () => {
   it("fails closed at the API boundary when a database is configured", async () => {
     vi.stubEnv("DATABASE_URL", "configured-database-placeholder");
     try {
-      const matchesResponse = matchesGET(new Request("http://localhost/api/matches?jobId=job-1"));
+      const matchesResponse = await matchesGET(new Request("http://localhost/api/matches?jobId=job-1"));
       const resourcesResponse = await resourcesGET(new Request("http://localhost/api/resources-events"));
-      const crmResponse = crmGET(demoRequest("http://localhost/api/crm-pipeline", "recruiter"));
+      const crmResponse = await crmGET(demoRequest("http://localhost/api/crm-pipeline", "recruiter"));
       const marketResponse = await marketIntelligenceGET(new Request("http://localhost/api/market-intelligence"));
       expect(matchesResponse.status).toBe(503);
       expect(resourcesResponse.status).toBe(503);
@@ -89,7 +82,7 @@ describe("MVP API contracts", () => {
   });
 
   it("rejects an explicitly unknown match job", async () => {
-    const response = matchesGET(new Request("http://localhost/api/matches?jobId=missing-job"));
+    const response = await matchesGET(new Request("http://localhost/api/matches?jobId=missing-job"));
     expect(response.status).toBe(404);
     expect((await response.json()).error).toBe("job not found");
   });
@@ -174,7 +167,7 @@ describe("MVP API contracts", () => {
       method: "POST", body: JSON.stringify({ name: "Configured Candidate", email: "configured@example.com", location: "60601", targetRoles: ["Support"], skills: ["support"], workModes: ["remote"] }),
     }));
     expect(configured.status).toBe(503);
-    expect((await configured.json()).persistence).toBe("adapter-not-implemented");
+    expect((await configured.json()).persistence).toBe("adapter-unavailable");
   });
 
   it("returns a validation response for malformed resume JSON", async () => {
@@ -326,7 +319,7 @@ describe("MVP API contracts", () => {
   });
 
   it("exposes CRM summary and rejects an unsafe transition", async () => {
-    const summaryResponse = crmGET(demoRequest("http://localhost/api/crm-pipeline", "recruiter"));
+    const summaryResponse = await crmGET(demoRequest("http://localhost/api/crm-pipeline", "recruiter"));
     const summary = await summaryResponse.json();
     expect(summary.summary.counts.placed).toBe(1);
     const transitionResponse = await crmPOST(demoRequest("http://localhost/api/crm-pipeline", "recruiter", { method: "POST", body: JSON.stringify({ applicationId: "app-2", nextStage: "submitted" }) }));
@@ -340,7 +333,7 @@ describe("MVP API contracts", () => {
     repositories.jobOrders.save({ id: "order-authorized", employerId: "emp-1", recruiterId: "rec-1", jobId: "job-1", title: "Authorized order", openings: 1, status: "active" });
     repositories.jobOrders.save({ id: "order-unassociated", employerId: "emp-1", title: "Unassociated order", openings: 1, status: "active" });
     repositories.jobOrders.save({ id: "order-other-recruiter", employerId: "emp-1", recruiterId: "rec-other", title: "Other recruiter order", openings: 1, status: "active" });
-    const response = crmGET(demoRequest("http://localhost/api/crm-pipeline", "recruiter"));
+    const response = await crmGET(demoRequest("http://localhost/api/crm-pipeline", "recruiter"));
     const body = await response.json();
     expect(response.status).toBe(200);
     expect(body.jobOrders.map((order: { id: string }) => order.id)).toEqual(expect.arrayContaining(["order-1", "order-authorized"]));

@@ -40,13 +40,16 @@ All routes use the existing server-side role checks. Organization context is add
 
 ## Live-mode readiness
 
-The current runtime supports a useful open-source/local demo path only. Production deployment requires all of the following before enabling live sign-in:
+The current runtime supports a useful open-source/local demo path and a partial PostgreSQL persistence slice. When `DATABASE_URL` is valid and `psql` is available in the runtime, the repository factory selects `postgres-live-partial` for provider-neutral account records, organizations, memberships, invitations, verification requests, auth events, candidate profiles, résumé records, résumé versions, résumé skill evidence, and the narrow onboarding support records for employers, recruiters, agencies, job orders, and job postings. If the adapter cannot operate, configured database mode returns an explicit unavailable response and never falls back to demo records.
+
+Production deployment still requires all of the following before enabling live sign-in:
 
 1. A reviewed auth provider adapter that validates secure sessions, rotates session material, and returns the existing `AuthSession` contract.
-2. A PostgreSQL repository adapter and migrations for the identity, organization, membership, invitation, verification, and auth-event records.
+2. A transactional migration application process and live evidence that the checked-in migrations have been applied.
 3. A verified email provider for verification and invitation delivery, with allowlisted templates and retry/audit behavior.
 4. Provider-backed organization membership checks at every protected route, plus retention and access-review policy for auth events.
+5. Repository coverage for remaining CRM, application packet, activity, payment, document, workforce-resource, event, and training tables before those surfaces can use live data.
 
-Until those are implemented, configured database mode and production auth mode fail closed. Environment values belong in Automic Vault or the deployment secret manager, injected at runtime. No secrets, credentials, connection strings, raw tokens, or private user data belong in this repository.
+Until those are implemented, production auth mode remains provider-required. Environment values belong in Automic Vault or the deployment secret manager, injected at runtime. No secrets, credentials, connection strings, raw tokens, or private user data belong in this repository.
 
-Configured database mode must also fail closed for identity repositories specifically: auth users, accounts, sessions, organizations, memberships, invitations, verification requests, and auth events cannot read from or write to the demo store when a database URL is present. The current tests assert this boundary until a reviewed live adapter and identity migrations exist.
+Configured database mode must still fail closed for any unavailable table or runtime dependency. Auth users, accounts, sessions, organizations, memberships, invitations, verification requests, auth events, candidate profiles, and résumé records cannot read from or write to the demo store when a database URL is present. The current tests assert this boundary and cover the live repository slice with a deterministic in-memory PostgreSQL store.

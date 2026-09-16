@@ -1,12 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { candidateIntakeSchema } from "@/lib/contracts";
-import { getRepositoryBackend, repositoryUnavailableResponse } from "@/lib/repository-factory";
+import { getRepositoryBackend, repositoryUnavailableResponse, withRepositoryErrorBoundary } from "@/lib/repository-factory";
 import { authErrorResponse, getAuthSession, requireRole } from "@/lib/auth";
 import type { CandidateProfile } from "@/types/domain";
 import { newActivityOperationId, recordActivityEvent } from "@/lib/observability";
 
-export async function POST(request: Request) {
+async function postCandidate(request: Request) {
   const payload: unknown = await request.json().catch(() => null);
   const parsed = candidateIntakeSchema.safeParse(payload);
 
@@ -32,8 +32,12 @@ export async function POST(request: Request) {
   }
 
   const targetRoles = [...new Set(parsed.data.targetRoles.map((role) => role.trim()))];
+  const candidateId = backend.kind === "demo" ? `candidate-${randomUUID().replaceAll("-", "").slice(0, 12)}` : session!.actor.candidateId;
+  if (!candidateId) return NextResponse.json({ error: "The signed-in candidate profile could not be resolved.", code: "candidate_ownership_required" }, { status: 403 });
+  const existing = backend.kind === "demo" ? undefined : backend.repositories.candidates.get(candidateId);
   const candidate: CandidateProfile = {
-    id: `candidate-${randomUUID().replaceAll("-", "").slice(0, 12)}`,
+    ...existing,
+    id: candidateId,
     name: parsed.data.name,
     email: parsed.data.email,
     location: parsed.data.location,
@@ -78,7 +82,9 @@ export async function POST(request: Request) {
     candidate,
     dataMode: backend.config.mode,
     persistence: backend.persistence,
-    demoPersona: `candidate:${candidate.id}`,
+    ...(backend.kind === "demo" ? { demoPersona: `candidate:${candidate.id}` } : {}),
     auth: { mode: session!.mode, role: session!.actor.role, ownership: "candidate-owned" },
   }, { status: 201 });
 }
+
+export const POST = withRepositoryErrorBoundary(postCandidate);

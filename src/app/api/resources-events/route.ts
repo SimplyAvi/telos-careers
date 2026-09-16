@@ -3,7 +3,7 @@ import { createProviderRegistry, invokeProvider } from "@/lib/integrations";
 import { discoverEventsNear, searchResourcesNear } from "@/lib/discovery";
 import { eventActionSchema, resourceSearchQuerySchema } from "@/lib/contracts";
 import { createFollowUps, rsvpToEvent } from "@/lib/workflows";
-import { getRepositoryBackend, repositoryUnavailableResponse } from "@/lib/repository-factory";
+import { getRepositoryBackend, repositoryUnavailableResponse, withRepositoryErrorBoundary } from "@/lib/repository-factory";
 import { authErrorResponse, getAuthSession, requireCandidateOwnership, isRecruiterWorkflow, requireRole } from "@/lib/auth";
 import { newActivityOperationId, recordActivityEvent } from "@/lib/observability";
 
@@ -36,7 +36,7 @@ function parseSearchQuery(query: URLSearchParams) {
   return { success: true as const, data: parsed.data };
 }
 
-export async function GET(request: Request) {
+async function getResourcesEvents(request: Request) {
   const backend = getRepositoryBackend();
   const unavailable = repositoryUnavailableResponse(backend);
   if (unavailable) return unavailable;
@@ -158,7 +158,7 @@ export async function GET(request: Request) {
   });
 }
 
-export async function POST(request: Request) {
+async function postResourcesEvent(request: Request) {
   const body = await request.json().catch(() => null);
   const parsed = eventActionSchema.safeParse(body);
   if (!parsed.success) return NextResponse.json({ error: "Invalid event action", details: parsed.error.flatten() }, { status: 400 });
@@ -193,3 +193,6 @@ export async function POST(request: Request) {
   followUps.forEach((followUp) => repositories.eventFollowUps.save(followUp));
   return NextResponse.json({ event, followUps, dataMode: "demo", message: "Follow-up work items created in the demo repository." }, { status: 201 });
 }
+
+export const GET = withRepositoryErrorBoundary(getResourcesEvents);
+export const POST = withRepositoryErrorBoundary(postResourcesEvent);

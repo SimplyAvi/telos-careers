@@ -7,6 +7,7 @@ import type {
   AuthEvent,
   AuthRole,
   AuthSession,
+  AuthSessionRecord,
   AuthUser,
   Organization,
   OrganizationInvitation,
@@ -26,6 +27,7 @@ export interface AccountServiceError {
 export interface IdentityResult {
   user: AuthUser;
   authAccount: AuthAccount;
+  session: AuthSessionRecord;
   verification: VerificationRequest;
   organization?: Organization;
   membership?: OrganizationMembership;
@@ -37,6 +39,8 @@ export interface IdentityInput {
   type: AccountType;
   role: Exclude<AuthRole, "admin">;
   candidateId?: string;
+  employerId?: string;
+  recruiterId?: string;
   organization?: {
     type: OrganizationType;
     name: string;
@@ -48,7 +52,7 @@ export interface IdentityInput {
 }
 
 function suffix(): string {
-  return randomUUID().replaceAll("-", "").slice(0, 12);
+  return randomUUID().replaceAll("-", "").slice(0, 24);
 }
 
 function now(): string {
@@ -97,6 +101,8 @@ export function provisionIdentity(repositories: DemoRepositories, input: Identit
     emailVerificationStatus: input.mode === "demo" ? "pending" : "not-configured",
     credentialMode: input.mode === "demo" ? "demo-placeholder" : "provider-managed",
     ...(input.candidateId ? { candidateId: input.candidateId } : {}),
+    ...(input.employerId ? { employerId: input.employerId } : {}),
+    ...(input.recruiterId ? { recruiterId: input.recruiterId } : {}),
     createdAt,
     updatedAt: createdAt,
   };
@@ -132,7 +138,8 @@ export function provisionIdentity(repositories: DemoRepositories, input: Identit
     createdAt,
   };
   repositories.authAccounts.save(authAccount);
-  repositories.authSessions.save({ id: `session-${suffix()}`, userId, ...(organizationId ? { organizationId } : {}), role: input.role, ...(membership ? { organizationRole: membership.role } : {}), mode: input.mode === "demo" ? "demo" : "provider", createdAt, expiresAt: new Date(Date.parse(createdAt) + 30 * 24 * 60 * 60 * 1000).toISOString() });
+  const session: AuthSessionRecord = { id: `session-${suffix()}`, userId, ...(organizationId ? { organizationId } : {}), role: input.role, ...(membership ? { organizationRole: membership.role } : {}), mode: input.mode === "demo" ? "demo" : "provider", createdAt, expiresAt: new Date(Date.parse(createdAt) + 30 * 24 * 60 * 60 * 1000).toISOString() };
+  repositories.authSessions.save(session);
   const verification: VerificationRequest = {
     id: `verification-${suffix()}`,
     userId,
@@ -145,7 +152,7 @@ export function provisionIdentity(repositories: DemoRepositories, input: Identit
   repositories.verificationRequests.save(verification);
   recordAuthEvent(repositories, { type: input.organization ? "organization-created" : "sign-up", userId, ...(organizationId ? { organizationId } : {}), outcome: "success", metadata: { accountType: input.type, organizationType: input.organization?.type ?? "candidate", verification: verification.status } });
   recordAuthEvent(repositories, { type: "verification-requested", userId, outcome: verification.status === "not-configured" ? "not-configured" : "success", metadata: { delivery: verification.delivery, status: verification.status } });
-  return { user, authAccount, verification, ...(organization ? { organization } : {}), ...(membership ? { membership } : {}) };
+  return { user, authAccount, session, verification, ...(organization ? { organization } : {}), ...(membership ? { membership } : {}) };
 }
 
 export function createOrganizationInvitation(repositories: DemoRepositories, input: { organizationId: string; email: string; role: Exclude<OrganizationRole, "owner">; invitedByUserId: string; mode: "demo" | "provider" }): OrganizationInvitation | AccountServiceError {

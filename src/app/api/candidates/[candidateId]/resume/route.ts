@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { resumeSaveSchema } from "@/lib/contracts";
-import { getRepositoryBackend, repositoryUnavailableResponse } from "@/lib/repository-factory";
+import { getRepositoryBackend, repositoryUnavailableResponse, withRepositoryErrorBoundary } from "@/lib/repository-factory";
 import { analyzeAndRankResume, mergeSkills } from "@/lib/resume-matching";
 import { createTextResumeExtractor } from "@/lib/resume-extraction";
 import type { Resume } from "@/types/domain";
@@ -10,7 +10,7 @@ import { newActivityOperationId, recordActivityEvent } from "@/lib/observability
 
 type ResumeRouteContext = { params: Promise<{ candidateId: string }> };
 
-export async function POST(request: Request, { params }: ResumeRouteContext) {
+async function postResume(request: Request, { params }: ResumeRouteContext) {
   const { candidateId } = await params;
   const payload: unknown = await request.json().catch(() => null);
   const parsed = resumeSaveSchema.safeParse(payload);
@@ -70,14 +70,24 @@ export async function POST(request: Request, { params }: ResumeRouteContext) {
     candidateId,
     fileName: extracted.fileName,
     text: extracted.text,
-    skills: [...new Set(parsed.data.skills.map((skill) => skill.trim()))],
+    skills: [...new Map(parsed.data.skills.map((skill) => {
+      const trimmed = skill.trim();
+      return [trimmed.toLowerCase(), trimmed] as const;
+    })).values()],
     titles: candidate.targetRoles ?? [candidate.targetTitle],
     updatedAt,
     source: "upload",
   };
   const mergedCandidateSkills = mergeSkills(candidate.skills, resume.skills);
-  backend.repositories.resumes.save(resume);
-  const savedCandidate = backend.repositories.candidates.save({ ...candidate, skills: mergedCandidateSkills, resumeId: resume.id });
+  const savedCandidate = backend.repositories.withTransaction
+    ? backend.repositories.withTransaction(() => {
+      backend.repositories.resumes.save(resume);
+      return backend.repositories.candidates.save({ ...candidate, skills: mergedCandidateSkills, resumeId: resume.id });
+    })
+    : (() => {
+      backend.repositories.resumes.save(resume);
+      return backend.repositories.candidates.save({ ...candidate, skills: mergedCandidateSkills, resumeId: resume.id });
+    })();
 
   const { analysis, matches } = analyzeAndRankResume(savedCandidate, resume, job, backend.repositories.jobs.list(), { reviewedSkills: resume.skills }, mergedCandidateSkills);
   recordActivityEvent(backend.repositories, {
@@ -104,3 +114,5 @@ export async function POST(request: Request, { params }: ResumeRouteContext) {
     disclaimer: "Saved skills reflect candidate review. Rules-based analysis is guidance, not a guarantee of job fit or AI accuracy.",
   }, { status: 201 });
 }
+
+export const POST = withRepositoryErrorBoundary(postResume);

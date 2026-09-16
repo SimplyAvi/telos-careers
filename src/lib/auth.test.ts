@@ -11,6 +11,18 @@ describe("demo auth and authorization boundary", () => {
     expect(getAuthSession(new Request("http://localhost", { headers: { "x-telos-demo-persona": "role:admin" } }), repositories)).toBeNull();
   });
 
+  it("does not use demo personas when repositories are marked live", () => {
+    const repositories = getDemoRepositories();
+    const previousMode = repositories.authMode;
+    repositories.authMode = "live";
+    try {
+      expect(getAuthSession(new Request("http://localhost", { headers: { "x-telos-demo-persona": "employer" } }), repositories)).toBeNull();
+      expect(getAuthSession(new Request("http://localhost"), repositories)).toBeNull();
+    } finally {
+      repositories.authMode = previousMode;
+    }
+  });
+
   it("keeps candidate profile access self-owned while allowing recruiter workflow reads", () => {
     const repositories = getDemoRepositories();
     const candidate = getAuthSession(new Request("http://localhost"), repositories);

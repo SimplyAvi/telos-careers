@@ -105,7 +105,7 @@ flowchart TD
     S --> Audit[Consent, status, and outcome evidence]
 ```
 
-The route layer validates POST payloads with Zod contracts, validates GET query parameters at each route boundary, calls domain services, and returns structured records with `dataMode` and source metadata. It does not expose provider credentials or claim that a configured placeholder is live. In demo mode, POST routes mutate the process-scoped in-memory repository so a local GET can observe the result. When a database URL is configured, repository-backed routes fail closed with a 503 until the durable adapter exists.
+The route layer validates POST payloads with Zod contracts, validates GET query parameters at each route boundary, calls domain services, and returns structured records with `dataMode` and source metadata. It does not expose provider credentials or claim that a configured placeholder is live. In demo mode, POST routes mutate the process-scoped in-memory repository so a local GET can observe the result. When a database URL is configured, routes without live repository coverage fail closed with a 503; the partial live adapter handles its documented account, onboarding, candidate-profile, and résumé slices.
 
 ## MVP API surface
 
@@ -114,8 +114,8 @@ Phase 12 adds `/api/activity` and the equivalent `/api/notifications` route. `Ap
 | Route | Behavior | Guardrail |
 | --- | --- | --- |
 | `/api/matches` | Rank a candidate against all jobs or `jobId` | Explainable rules and demo source |
-| `/api/candidates` | Validate and create a candidate intake profile | Demo persistence is process-scoped; configured mode fails closed |
-| `/api/candidates/:candidateId/resume` | Save text resume and reviewed skills, then return analysis and ranked matches | Unknown IDs fail; candidate skills are merged deterministically |
+| `/api/candidates` | Validate and create a candidate intake profile | Demo persistence is process-scoped; the partial live adapter persists supported candidate profiles |
+| `/api/candidates/:candidateId/resume` | Save text resume and reviewed skills, then return analysis and ranked matches | Unknown IDs fail; candidate skills are merged deterministically; the partial live adapter persists résumé history and evidence |
 | `/api/resume-analysis` | Analyze submitted text and return ranked matches for a selected candidate and job | Text-only boundary, no resume echo, truthful rewrite guidance |
 | `/api/resources-events` | Search resources, training programs, and events by location/ZIP, radius, category, type, keyword, and provider | Validated filters, registry-selected providers, geocoder/provider fallback, bounded radius, distinct typed outputs, readiness metadata, and demo/live provenance |
 | `/api/resources-events` `POST` | Record RSVP or create follow-up work items | Validated event actions, demo repository response |
