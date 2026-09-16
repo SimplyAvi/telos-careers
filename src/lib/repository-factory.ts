@@ -15,6 +15,7 @@ class UnimplementedPostgresRepository<T extends { id: string }> implements Repos
 
 function createUnimplementedPostgresRepositories(): DemoRepositories {
   return {
+    authMode: "live",
     demoAccounts: new UnimplementedPostgresRepository("demo accounts"),
     authUsers: new UnimplementedPostgresRepository("auth users"),
     authAccounts: new UnimplementedPostgresRepository("auth accounts"),

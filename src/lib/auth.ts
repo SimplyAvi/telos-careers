@@ -145,7 +145,9 @@ function liveSessionFromHeader(request: Request, repositories: DemoRepositories)
 
 /** Production integration seam. A real provider should validate a session before returning an actor. */
 export function getAuthSession(request: Request, repositories: DemoRepositories, provider: AuthProvider = demoAuthProvider): AuthSession | null {
-  return liveSessionFromHeader(request, repositories) ?? provider.getSession(request, repositories);
+  const liveSession = liveSessionFromHeader(request, repositories);
+  if (repositories.authMode === "live") return liveSession;
+  return liveSession ?? provider.getSession(request, repositories);
 }
 
 export function roleLabel(role: AuthRole): string {

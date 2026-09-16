@@ -162,8 +162,8 @@ export async function POST(request: Request) {
     const recruiterId = `recruiter-${suffix}`;
     const agencyId = `agency-${suffix}`;
     const recruiter: Recruiter = { id: recruiterId, name: parsed.data.name, email, agencyId, active: true, focus: parsed.data.focus, geography: parsed.data.geography, connectionNeeds: parsed.data.connectionNeeds, notes: parsed.data.notes };
-    backend.repositories.recruiters.save(recruiter);
     backend.repositories.agencies.save({ id: agencyId, name: parsed.data.name, recruiters: [recruiterId], placementFeePercent: 15 });
+    backend.repositories.recruiters.save(recruiter);
     identity = provisionIdentity(backend.repositories, { displayName: parsed.data.name, email, type: "organization", role: "recruiter", organization: { type: "recruiter", name: parsed.data.name, recruitingFocus: parsed.data.focus, geography: parsed.data.geography }, mode: identityMode });
     if (backend.kind === "demo") account = { id: `account-${suffix}`, persona: `recruiter:${recruiterId}`, role: "recruiter", displayName: parsed.data.name, initials: initialsFor(parsed.data.name), source: "created", createdAt, email, recruiterId };
     liveEntity = { recruiterId };

@@ -30,6 +30,7 @@ export interface PostgresStore {
   get(table: string, id: string): DbRow | undefined;
   upsert(table: string, row: DbRow): void;
   nextResumeVersion(resumeId: string): number;
+  insertResumeVersion?(row: DbRow): number;
 }
 
 export class LiveRepositoryUnavailableError extends Error {
@@ -116,6 +117,14 @@ export class PsqlPostgresStore implements PostgresStore {
 
   nextResumeVersion(resumeId: string): number {
     const output = this.run(`SELECT COALESCE(MAX(version), 0) + 1 FROM resume_versions WHERE resume_id = ${sqlLiteral(resumeId)}`);
+    const parsed = Number(output.trim());
+    if (!Number.isInteger(parsed) || parsed < 1) throw new LiveRepositoryUnavailableError("PostgreSQL adapter returned an invalid resume version number.");
+    return parsed;
+  }
+
+  insertResumeVersion(row: DbRow): number {
+    const resumeId = sqlLiteral(row.resume_id);
+    const output = this.run(`WITH locked AS (SELECT pg_advisory_xact_lock(hashtextextended(${resumeId}, 0))), next_version AS (SELECT COALESCE(MAX(version), 0) + 1 AS version FROM resume_versions, locked WHERE resume_id = ${resumeId}) INSERT INTO resume_versions (id, resume_id, candidate_id, version, file_name, text_content, skills, titles, source, created_at, updated_at) SELECT 'resume-version-' || resume_id || '-' || version, resume_id, ${sqlLiteral(row.candidate_id)}, version, ${sqlLiteral(row.file_name)}, ${sqlLiteral(row.text_content)}, ${sqlLiteral(row.skills)}, ${sqlLiteral(row.titles)}, ${sqlLiteral(row.source)}, ${sqlLiteral(row.created_at)}, ${sqlLiteral(row.updated_at)} FROM next_version CROSS JOIN (SELECT ${resumeId} AS resume_id) input RETURNING version`);
     const parsed = Number(output.trim());
     if (!Number.isInteger(parsed) || parsed < 1) throw new LiveRepositoryUnavailableError("PostgreSQL adapter returned an invalid resume version number.");
     return parsed;
@@ -354,13 +363,12 @@ class PostgresResumeRepository extends PostgresTableRepository<Resume> {
 
   save(record: Resume): Resume {
     super.save(record);
-    const versionNumber = this.store.nextResumeVersion(record.id);
     const createdAt = record.updatedAt;
-    const version: ResumeVersion = {
-      id: `resume-version-${record.id}-${versionNumber}`,
+    const versionSeed: ResumeVersion = {
+      id: `resume-version-${record.id}-pending`,
       resumeId: record.id,
       candidateId: record.candidateId,
-      version: versionNumber,
+      version: 0,
       fileName: record.fileName,
       text: record.text,
       skills: record.skills,
@@ -369,7 +377,21 @@ class PostgresResumeRepository extends PostgresTableRepository<Resume> {
       createdAt,
       updatedAt: record.updatedAt,
     };
-    this.versions.save(version);
+    const versionNumber = this.store.insertResumeVersion
+      ? this.store.insertResumeVersion({
+        resume_id: versionSeed.resumeId,
+        candidate_id: versionSeed.candidateId,
+        file_name: versionSeed.fileName,
+        text_content: versionSeed.text,
+        skills: versionSeed.skills,
+        titles: versionSeed.titles,
+        source: versionSeed.source,
+        created_at: versionSeed.createdAt,
+        updated_at: versionSeed.updatedAt,
+      })
+      : this.store.nextResumeVersion(record.id);
+    const version: ResumeVersion = { ...versionSeed, id: `resume-version-${record.id}-${versionNumber}`, version: versionNumber };
+    if (!this.store.insertResumeVersion) this.versions.save(version);
     for (const skill of record.skills) {
       const evidence = evidenceText(record.text, skill);
       this.evidence.save({
@@ -717,6 +739,7 @@ export function createPostgresRepositoriesFromStore(store: PostgresStore): DemoR
   const resumeSkillEvidence = new PostgresTableRepository(store, resumeSkillEvidenceMapping);
   const unavailable = <T extends { id: string }>(name: string): Repository<T> => new ReadOnlyUnavailableRepository<T>(name, "this live persistence slice has not implemented that table yet");
   return {
+    authMode: "live",
     demoAccounts: new EmptyLiveDemoAccountRepository(),
     authUsers: new PostgresTableRepository(store, authUserMapping),
     authAccounts: new PostgresTableRepository(store, authAccountMapping),
@@ -774,8 +797,10 @@ export function getPostgresAdapterReadiness(databaseUrl: string | undefined): { 
   }
   try {
     execFileSync("psql", ["--version"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+    const readinessOutput = execFileSync("psql", ["--dbname", databaseUrl, "--set", "ON_ERROR_STOP=1", "--quiet", "--tuples-only", "--no-align", "--command", "SELECT (to_regclass('public.auth_users') IS NOT NULL AND to_regclass('public.organizations') IS NOT NULL AND to_regclass('public.resume_versions') IS NOT NULL AND to_regclass('public.resume_skill_evidence') IS NOT NULL)"], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+    if (readinessOutput.trim() !== "t") return { ready: false, reason: "The configured PostgreSQL database is reachable but required migrations are not ready." };
     return { ready: true };
   } catch {
-    return { ready: false, reason: "The psql PostgreSQL client is not available to this runtime." };
+    return { ready: false, reason: "The configured PostgreSQL database is unreachable or migrations are not ready." };
   }
 }

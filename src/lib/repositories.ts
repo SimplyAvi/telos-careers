@@ -69,6 +69,7 @@ export class InMemoryRepository<T extends { id: string }> implements Repository<
 }
 
 export interface DemoRepositories {
+  authMode?: "demo" | "live";
   demoAccounts: Repository<DemoAccount>;
   authUsers: Repository<AuthUser>;
   authAccounts: Repository<AuthAccount>;
@@ -113,6 +114,7 @@ export interface DemoRepositories {
 
 export function createRepositories(): DemoRepositories {
   return {
+    authMode: "demo",
     demoAccounts: new InMemoryRepository(),
     authUsers: new InMemoryRepository(),
     authAccounts: new InMemoryRepository(),
