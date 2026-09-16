@@ -17,13 +17,18 @@ timestamps, and keeps consent and provenance fields intact.
 Phase 17 adds a partial live PostgreSQL repository slice for provider-neutral
 accounts, auth accounts, durable session records, organizations, memberships,
 invitations, verification requests, auth events, candidate profiles, résumé
-records, résumé versions, résumé skill evidence, and the narrow employer,
-recruiter, agency, job-order, and job-posting records needed by onboarding and
-candidate résumé workflows. It preserves the existing synchronous repository
-contract through a direct SQL adapter. Live mode activates only for a valid
-`DATABASE_URL` and an available `psql` client in the runtime. If either is
-missing or invalid, configured database mode returns an explicit unavailable
-state and never reads or writes demo records.
+records, résumé versions, résumé skill evidence, organization-owned employer
+hiring needs, and the first recruiter CRM workflow tables: applications,
+submissions, interviews, placements, follow-up tasks, and employer reviews. Job
+postings and job orders now carry organization ownership, creator linkage,
+status, and timestamps where the route supplies them. Recruiter CRM records are
+scoped through agency organization membership plus recruiter/job ownership, and
+employer review remains limited to consent-backed reduced candidate projections.
+It preserves the existing synchronous repository contract through a direct SQL
+adapter. Live mode activates only for a valid `DATABASE_URL` and an available
+`psql` client in the runtime. If either is missing or invalid, configured
+database mode returns an explicit unavailable state and never reads or writes
+demo records.
 
 The résumé slice persists reviewed résumé text, structured skills, version
 history, and candidate-reviewed skill evidence. It does not store original
@@ -35,7 +40,7 @@ For local development, leave both variables unset and use the default demo mode.
 
 `GET /api/database/status` reports the selected mode, whether live validation is configured, migration count, checksums, dry-run readiness, and the partial live adapter state. It never returns a full connection string. `TELOS_TEST_DATABASE_URL` is reserved for optional migration validation and is not used for application persistence.
 
-The live follow-up is to add a transactional PostgreSQL `MigrationAdapter`, secure auth-provider session transport, email delivery for verification and invitations, and repository coverage for the remaining workflow tables before switching every application surface to live data. Payment records must be reconciled from a real provider, and documents must use counsel-approved templates and signing flows before production use.
+The live follow-up is to add a transactional PostgreSQL `MigrationAdapter`, secure auth-provider session transport, email delivery for verification and invitations, repository coverage for application packets, activity, workforce resources, events, training, documents, invoices, payment plans, and payment records before switching every application surface to live data. Payment records must be reconciled from a real provider, and documents must use counsel-approved templates and signing flows before production use.
 
 The partial live adapter has no npm database-driver dependency, but the runtime
 must provide the `psql` PostgreSQL client. PostGIS deployment terms and any

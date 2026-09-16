@@ -2,22 +2,29 @@ import { execFileSync } from "node:child_process";
 import { Buffer } from "node:buffer";
 import type {
   Agency,
+  Application,
   AuthAccount,
   AuthEvent,
   AuthSessionRecord,
   AuthUser,
+  AuthorizedSubmission,
   CandidateProfile,
   DemoAccount,
   Employer,
+  EmployerReview,
+  FollowUpTask,
+  Interview,
   JobOrder,
   JobPosting,
   Organization,
   OrganizationInvitation,
   OrganizationMembership,
+  Placement,
   Recruiter,
   Resume,
   ResumeSkillEvidence,
   ResumeVersion,
+  Submission,
   VerificationRequest,
 } from "@/types/domain";
 import type { DemoRepositories, Repository } from "@/lib/repositories";
@@ -246,6 +253,30 @@ function asMetadata(row: DbRow, key: string): Record<string, string | number | b
     }
   }
   return {};
+}
+
+function asJsonObject(row: DbRow, key: string): Record<string, unknown> | undefined {
+  const value = row[key];
+  if (value && typeof value === "object" && !Array.isArray(value)) return value as Record<string, unknown>;
+  if (typeof value === "string") {
+    try {
+      const parsed = JSON.parse(value) as unknown;
+      return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed as Record<string, unknown> : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+  return undefined;
+}
+
+function asAuthorizedSubmission(row: DbRow, key: string): AuthorizedSubmission | undefined {
+  const value = asJsonObject(row, key);
+  if (!value) return undefined;
+  const reason = typeof value.reason === "string" ? value.reason : "";
+  const actor = typeof value.actor === "string" ? value.actor : "";
+  const timestampValue = typeof value.timestamp === "string" ? value.timestamp : "";
+  const consentSource = typeof value.consentSource === "string" ? value.consentSource : "";
+  return reason && actor && timestampValue && consentSource ? { reason, actor, timestamp: timestamp(timestampValue), consentSource } : undefined;
 }
 
 function timestamp(value: string): string {
@@ -664,6 +695,7 @@ const employerMapping: TableMapping<Employer> = {
   table: "employers",
   toRow: (record) => ({
     id: record.id,
+    organization_id: optional(record.organizationId),
     name: record.name,
     industry: record.industry,
     location: record.location,
@@ -676,6 +708,7 @@ const employerMapping: TableMapping<Employer> = {
   }),
   fromRow: (row) => ({
     id: asString(row, "id"),
+    ...(asOptionalString(row, "organization_id") ? { organizationId: asOptionalString(row, "organization_id") } : {}),
     name: asString(row, "name"),
     industry: asString(row, "industry"),
     location: asString(row, "location"),
@@ -691,6 +724,7 @@ const recruiterMapping: TableMapping<Recruiter> = {
   table: "recruiters",
   toRow: (record) => ({
     id: record.id,
+    organization_id: optional(record.organizationId),
     name: record.name,
     email: record.email,
     agency_id: record.agencyId,
@@ -703,6 +737,7 @@ const recruiterMapping: TableMapping<Recruiter> = {
   }),
   fromRow: (row) => ({
     id: asString(row, "id"),
+    ...(asOptionalString(row, "organization_id") ? { organizationId: asOptionalString(row, "organization_id") } : {}),
     name: asString(row, "name"),
     email: asString(row, "email"),
     agencyId: asString(row, "agency_id"),
@@ -718,6 +753,7 @@ const agencyMapping: TableMapping<Agency> = {
   table: "agencies",
   toRow: (record) => ({
     id: record.id,
+    organization_id: optional(record.organizationId),
     name: record.name,
     recruiters: record.recruiters,
     placement_fee_percent: record.placementFeePercent,
@@ -725,6 +761,7 @@ const agencyMapping: TableMapping<Agency> = {
   }),
   fromRow: (row) => ({
     id: asString(row, "id"),
+    ...(asOptionalString(row, "organization_id") ? { organizationId: asOptionalString(row, "organization_id") } : {}),
     name: asString(row, "name"),
     recruiters: asStringArray(row, "recruiters"),
     placementFeePercent: asNumber(row, "placement_fee_percent"),
@@ -735,6 +772,8 @@ const jobOrderMapping: TableMapping<JobOrder> = {
   table: "job_orders",
   toRow: (record) => ({
     id: record.id,
+    organization_id: optional(record.organizationId),
+    creator_user_id: optional(record.creatorUserId),
     employer_id: record.employerId,
     title: record.title,
     openings: record.openings,
@@ -746,10 +785,13 @@ const jobOrderMapping: TableMapping<JobOrder> = {
     salary_min: record.salaryMin ?? null,
     salary_max: record.salaryMax ?? null,
     work_mode: optional(record.workMode),
-    updated_at: new Date().toISOString(),
+    created_at: record.createdAt ?? new Date().toISOString(),
+    updated_at: record.updatedAt ?? new Date().toISOString(),
   }),
   fromRow: (row) => ({
     id: asString(row, "id"),
+    ...(asOptionalString(row, "organization_id") ? { organizationId: asOptionalString(row, "organization_id") } : {}),
+    ...(asOptionalString(row, "creator_user_id") ? { creatorUserId: asOptionalString(row, "creator_user_id") } : {}),
     employerId: asString(row, "employer_id"),
     title: asString(row, "title"),
     openings: asNumber(row, "openings"),
@@ -761,6 +803,8 @@ const jobOrderMapping: TableMapping<JobOrder> = {
     ...(row.salary_min != null ? { salaryMin: asNumber(row, "salary_min") } : {}),
     ...(row.salary_max != null ? { salaryMax: asNumber(row, "salary_max") } : {}),
     ...(asOptionalString(row, "work_mode") ? { workMode: asOptionalString(row, "work_mode") as JobOrder["workMode"] } : {}),
+    ...(asOptionalString(row, "created_at") ? { createdAt: timestamp(asString(row, "created_at")) } : {}),
+    ...(asOptionalString(row, "updated_at") ? { updatedAt: timestamp(asString(row, "updated_at")) } : {}),
   }),
 };
 
@@ -768,6 +812,11 @@ const jobPostingMapping: TableMapping<JobPosting> = {
   table: "job_postings",
   toRow: (record) => ({
     id: record.id,
+    organization_id: optional(record.organizationId),
+    employer_id: optional(record.employerId),
+    recruiter_id: optional(record.recruiterId),
+    creator_user_id: optional(record.creatorUserId),
+    status: record.status ?? "active",
     title: record.title,
     employer: record.employer,
     location: record.location,
@@ -778,10 +827,16 @@ const jobPostingMapping: TableMapping<JobPosting> = {
     required_skills: record.requiredSkills,
     preferred_skills: record.preferredSkills,
     source: record.source,
-    updated_at: new Date().toISOString(),
+    created_at: record.createdAt ?? new Date().toISOString(),
+    updated_at: record.updatedAt ?? new Date().toISOString(),
   }),
   fromRow: (row) => ({
     id: asString(row, "id"),
+    ...(asOptionalString(row, "organization_id") ? { organizationId: asOptionalString(row, "organization_id") } : {}),
+    ...(asOptionalString(row, "employer_id") ? { employerId: asOptionalString(row, "employer_id") } : {}),
+    ...(asOptionalString(row, "recruiter_id") ? { recruiterId: asOptionalString(row, "recruiter_id") } : {}),
+    ...(asOptionalString(row, "creator_user_id") ? { creatorUserId: asOptionalString(row, "creator_user_id") } : {}),
+    ...(asOptionalString(row, "status") ? { status: asOptionalString(row, "status") as JobPosting["status"] } : {}),
     title: asString(row, "title"),
     employer: asString(row, "employer"),
     location: asString(row, "location"),
@@ -792,6 +847,171 @@ const jobPostingMapping: TableMapping<JobPosting> = {
     requiredSkills: asStringArray(row, "required_skills"),
     preferredSkills: asStringArray(row, "preferred_skills"),
     source: asString(row, "source"),
+    ...(asOptionalString(row, "created_at") ? { createdAt: timestamp(asString(row, "created_at")) } : {}),
+    ...(asOptionalString(row, "updated_at") ? { updatedAt: timestamp(asString(row, "updated_at")) } : {}),
+  }),
+};
+
+const applicationMapping: TableMapping<Application> = {
+  table: "applications",
+  orderBy: "applied_at",
+  toRow: (record) => ({
+    id: record.id,
+    organization_id: optional(record.organizationId),
+    candidate_id: record.candidateId,
+    job_id: record.jobId,
+    stage: record.stage,
+    applied_at: record.appliedAt,
+    owner_id: record.ownerId,
+    notes: record.notes,
+    consent_status: optional(record.consentStatus),
+    consent_source: optional(record.consentSource),
+    consent_actor: optional(record.consentActor),
+    consent_at: optional(record.consentAt),
+    consent_reason: optional(record.consentReason),
+    authorized_submission: record.authorizedSubmission ? { ...record.authorizedSubmission } : null,
+    updated_at: new Date().toISOString(),
+  }),
+  fromRow: (row) => ({
+    id: asString(row, "id"),
+    ...(asOptionalString(row, "organization_id") ? { organizationId: asOptionalString(row, "organization_id") } : {}),
+    candidateId: asString(row, "candidate_id"),
+    jobId: asString(row, "job_id"),
+    stage: asString(row, "stage") as Application["stage"],
+    appliedAt: timestamp(asString(row, "applied_at")),
+    ownerId: asString(row, "owner_id"),
+    notes: asStringArray(row, "notes"),
+    ...(asOptionalString(row, "consent_status") ? { consentStatus: asOptionalString(row, "consent_status") as Application["consentStatus"] } : {}),
+    ...(asOptionalString(row, "consent_source") ? { consentSource: asOptionalString(row, "consent_source") } : {}),
+    ...(asOptionalString(row, "consent_actor") ? { consentActor: asOptionalString(row, "consent_actor") } : {}),
+    ...(asOptionalString(row, "consent_at") ? { consentAt: timestamp(asString(row, "consent_at")) } : {}),
+    ...(asOptionalString(row, "consent_reason") ? { consentReason: asOptionalString(row, "consent_reason") } : {}),
+    ...(asAuthorizedSubmission(row, "authorized_submission") ? { authorizedSubmission: asAuthorizedSubmission(row, "authorized_submission") } : {}),
+  }),
+};
+
+const submissionMapping: TableMapping<Submission> = {
+  table: "submissions",
+  orderBy: "submitted_at",
+  toRow: (record) => ({
+    id: record.id,
+    application_id: record.applicationId,
+    employer_id: record.employerId,
+    consent_at: optional(record.consentAt),
+    submitted_at: optional(record.submittedAt),
+    status: record.status,
+    reason: optional(record.reason),
+    updated_at: new Date().toISOString(),
+  }),
+  fromRow: (row) => ({
+    id: asString(row, "id"),
+    applicationId: asString(row, "application_id"),
+    employerId: asString(row, "employer_id"),
+    ...(asOptionalString(row, "consent_at") ? { consentAt: timestamp(asString(row, "consent_at")) } : {}),
+    ...(asOptionalString(row, "submitted_at") ? { submittedAt: timestamp(asString(row, "submitted_at")) } : {}),
+    status: asString(row, "status") as Submission["status"],
+    ...(asOptionalString(row, "reason") ? { reason: asOptionalString(row, "reason") } : {}),
+  }),
+};
+
+const interviewMapping: TableMapping<Interview> = {
+  table: "interviews",
+  orderBy: "scheduled_at",
+  toRow: (record) => ({
+    id: record.id,
+    application_id: record.applicationId,
+    event_id: optional(record.eventId),
+    scheduled_at: record.scheduledAt,
+    format: record.format,
+    status: record.status,
+    updated_at: new Date().toISOString(),
+  }),
+  fromRow: (row) => ({
+    id: asString(row, "id"),
+    applicationId: asString(row, "application_id"),
+    ...(asOptionalString(row, "event_id") ? { eventId: asOptionalString(row, "event_id") } : {}),
+    scheduledAt: timestamp(asString(row, "scheduled_at")),
+    format: asString(row, "format") as Interview["format"],
+    status: asString(row, "status") as Interview["status"],
+  }),
+};
+
+const placementMapping: TableMapping<Placement> = {
+  table: "placements",
+  toRow: (record) => ({
+    id: record.id,
+    application_id: record.applicationId,
+    event_id: optional(record.eventId),
+    start_date: record.startDate,
+    salary: record.salary,
+    fee_amount: record.feeAmount,
+    guarantee_days: record.guaranteeDays,
+    status: record.status,
+    updated_at: new Date().toISOString(),
+  }),
+  fromRow: (row) => ({
+    id: asString(row, "id"),
+    applicationId: asString(row, "application_id"),
+    ...(asOptionalString(row, "event_id") ? { eventId: asOptionalString(row, "event_id") } : {}),
+    startDate: asString(row, "start_date"),
+    salary: asNumber(row, "salary"),
+    feeAmount: asNumber(row, "fee_amount"),
+    guaranteeDays: asNumber(row, "guarantee_days"),
+    status: asString(row, "status") as Placement["status"],
+  }),
+};
+
+const followUpTaskMapping: TableMapping<FollowUpTask> = {
+  table: "follow_up_tasks",
+  orderBy: "due_at",
+  toRow: (record) => ({
+    id: record.id,
+    application_id: record.applicationId,
+    contact_id: record.contactId,
+    contact_type: record.contactType,
+    due_at: record.dueAt,
+    channel: record.channel,
+    status: record.status,
+    note: record.note,
+    created_by: record.createdBy,
+    created_at: record.createdAt,
+    updated_at: new Date().toISOString(),
+  }),
+  fromRow: (row) => ({
+    id: asString(row, "id"),
+    applicationId: asString(row, "application_id"),
+    contactId: asString(row, "contact_id"),
+    contactType: asString(row, "contact_type") as FollowUpTask["contactType"],
+    dueAt: timestamp(asString(row, "due_at")),
+    channel: asString(row, "channel") as FollowUpTask["channel"],
+    status: asString(row, "status") as FollowUpTask["status"],
+    note: asString(row, "note"),
+    createdBy: asString(row, "created_by"),
+    createdAt: timestamp(asString(row, "created_at")),
+  }),
+};
+
+const employerReviewMapping: TableMapping<EmployerReview> = {
+  table: "employer_reviews",
+  orderBy: "created_at",
+  toRow: (record) => ({
+    id: record.id,
+    application_id: record.applicationId,
+    employer_id: record.employerId,
+    action: record.action,
+    reason: optional(record.reason),
+    actor: record.actor,
+    created_at: record.createdAt,
+    updated_at: new Date().toISOString(),
+  }),
+  fromRow: (row) => ({
+    id: asString(row, "id"),
+    applicationId: asString(row, "application_id"),
+    employerId: asString(row, "employer_id"),
+    action: asString(row, "action") as EmployerReview["action"],
+    ...(asOptionalString(row, "reason") ? { reason: asOptionalString(row, "reason") } : {}),
+    actor: asString(row, "actor"),
+    createdAt: timestamp(asString(row, "created_at")),
   }),
 };
 
@@ -820,10 +1040,10 @@ export function createPostgresRepositoriesFromStore(store: PostgresStore): DemoR
     recruiters: new PostgresTableRepository(store, recruiterMapping),
     agencies: new PostgresTableRepository(store, agencyMapping),
     jobOrders: new PostgresTableRepository(store, jobOrderMapping),
-    applications: unavailable("applications"),
-    submissions: unavailable("submissions"),
-    interviews: unavailable("interviews"),
-    placements: unavailable("placements"),
+    applications: new PostgresTableRepository(store, applicationMapping),
+    submissions: new PostgresTableRepository(store, submissionMapping),
+    interviews: new PostgresTableRepository(store, interviewMapping),
+    placements: new PostgresTableRepository(store, placementMapping),
     invoices: unavailable("invoices"),
     agreements: unavailable("agreements"),
     feeTerms: unavailable("fee terms"),
@@ -836,8 +1056,8 @@ export function createPostgresRepositoriesFromStore(store: PostgresStore): DemoR
     rsvps: unavailable("rsvps"),
     eventAttendees: unavailable("event attendees"),
     eventFollowUps: unavailable("event follow-ups"),
-    followUpTasks: unavailable("follow-up tasks"),
-    employerReviews: unavailable("employer reviews"),
+    followUpTasks: new PostgresTableRepository(store, followUpTaskMapping),
+    employerReviews: new PostgresTableRepository(store, employerReviewMapping),
     activityEvents: unavailable("activity events"),
     applicationPackets: unavailable("application packets"),
     coverLetterVersions: unavailable("cover letter versions"),
@@ -851,17 +1071,24 @@ export function createPostgresRepositories(databaseUrl: string): DemoRepositorie
 
 const requiredLiveTables = [
   "candidates", "resumes", "employers", "recruiters", "agencies", "job_orders", "job_postings",
+  "applications", "submissions", "interviews", "placements", "follow_up_tasks", "employer_reviews",
   "auth_users", "auth_accounts", "auth_sessions", "organizations", "organization_memberships",
   "organization_invitations", "verification_requests", "auth_events", "resume_versions", "resume_skill_evidence",
 ] as const;
 const requiredLiveColumns: Record<string, readonly string[]> = {
   candidates: ["id", "name", "email", "location", "target_title", "target_roles", "career_stage", "work_modes", "skills", "salary_target", "notes", "resume_id", "consent_status", "updated_at"],
   resumes: ["id", "candidate_id", "file_name", "text_content", "skills", "titles", "source", "updated_at"],
-  employers: ["id", "name", "industry", "location", "contact_name", "status", "work_email", "hiring_need", "notes", "updated_at"],
-  recruiters: ["id", "name", "email", "agency_id", "active", "focus", "geography", "connection_needs", "notes", "updated_at"],
-  agencies: ["id", "name", "recruiters", "placement_fee_percent", "updated_at"],
-  job_orders: ["id", "employer_id", "recruiter_id", "title", "openings", "status", "job_id", "fee_terms_id", "required_skills", "salary_min", "salary_max", "work_mode", "updated_at"],
-  job_postings: ["id", "title", "employer", "location", "work_mode", "salary_min", "salary_max", "level", "required_skills", "preferred_skills", "source", "updated_at"],
+  employers: ["id", "organization_id", "name", "industry", "location", "contact_name", "status", "work_email", "hiring_need", "notes", "updated_at"],
+  recruiters: ["id", "organization_id", "name", "email", "agency_id", "active", "focus", "geography", "connection_needs", "notes", "updated_at"],
+  agencies: ["id", "organization_id", "name", "recruiters", "placement_fee_percent", "updated_at"],
+  job_orders: ["id", "organization_id", "creator_user_id", "employer_id", "recruiter_id", "title", "openings", "status", "job_id", "fee_terms_id", "required_skills", "salary_min", "salary_max", "work_mode", "created_at", "updated_at"],
+  job_postings: ["id", "organization_id", "employer_id", "recruiter_id", "creator_user_id", "status", "title", "employer", "location", "work_mode", "salary_min", "salary_max", "level", "required_skills", "preferred_skills", "source", "created_at", "updated_at"],
+  applications: ["id", "organization_id", "candidate_id", "job_id", "stage", "applied_at", "owner_id", "notes", "consent_status", "consent_source", "consent_actor", "consent_at", "consent_reason", "authorized_submission", "updated_at"],
+  submissions: ["id", "application_id", "employer_id", "consent_at", "submitted_at", "status", "reason", "updated_at"],
+  interviews: ["id", "application_id", "event_id", "scheduled_at", "format", "status", "updated_at"],
+  placements: ["id", "application_id", "event_id", "start_date", "salary", "fee_amount", "guarantee_days", "status", "updated_at"],
+  follow_up_tasks: ["id", "application_id", "contact_id", "contact_type", "due_at", "channel", "status", "note", "created_by", "created_at", "updated_at"],
+  employer_reviews: ["id", "application_id", "employer_id", "action", "reason", "actor", "created_at", "updated_at"],
   auth_users: ["id", "display_name", "email", "email_verification_status", "credential_mode", "candidate_id", "employer_id", "recruiter_id", "created_at", "updated_at"],
   auth_accounts: ["id", "user_id", "type", "organization_id", "provider", "provider_subject", "created_at"],
   auth_sessions: ["id", "user_id", "organization_id", "role", "organization_role", "mode", "created_at", "expires_at"],

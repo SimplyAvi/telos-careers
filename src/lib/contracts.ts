@@ -163,6 +163,26 @@ export const invitationCreateRequestSchema = z.object({
   role: z.enum(["admin", "member"]),
 }).strict();
 
+const employerJobPostingBaseSchema = z.object({
+  title: z.string().trim().min(2, "Job title is required").max(160),
+  location: z.string().trim().min(2, "Hiring location is required").max(120),
+  workMode: z.enum(["remote", "hybrid", "onsite"]).default("hybrid"),
+  salaryMin: z.number().finite().min(0).max(1_000_000),
+  salaryMax: z.number().finite().min(0).max(1_000_000),
+  level: z.string().trim().min(2).max(80).default("not specified"),
+  requiredSkills: skillListSchema.default([]),
+  preferredSkills: skillListSchema.default([]),
+  openings: z.number().int().min(1).max(100).default(1),
+  status: z.enum(["draft", "active", "paused", "archived"]).default("draft"),
+}).strict();
+
+export const employerJobPostingSchema = employerJobPostingBaseSchema.refine((value) => value.salaryMax >= value.salaryMin, "Maximum salary must be greater than or equal to minimum salary");
+
+export const employerJobPostingUpdateSchema = employerJobPostingBaseSchema.partial().extend({
+  id: z.string().trim().min(1),
+  status: z.enum(["draft", "active", "paused", "archived"]).optional(),
+}).strict().refine((value) => value.salaryMin === undefined || value.salaryMax === undefined || value.salaryMax >= value.salaryMin, "Maximum salary must be greater than or equal to minimum salary");
+
 export const sessionSelectionRequestSchema = z.object({
   persona: z.string().trim().min(1).max(160),
 }).strict();
@@ -183,3 +203,5 @@ export type EventActionRequest = z.infer<typeof eventActionSchema>;
 export type CandidateIntakeRequest = z.infer<typeof candidateIntakeSchema>;
 export type ResumeSaveRequest = z.infer<typeof resumeSaveSchema>;
 export type ApplicationPipelineRequest = z.infer<typeof applicationPipelineRequestSchema>;
+export type EmployerJobPostingRequest = z.infer<typeof employerJobPostingSchema>;
+export type EmployerJobPostingUpdateRequest = z.infer<typeof employerJobPostingUpdateSchema>;

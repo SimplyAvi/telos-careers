@@ -9,6 +9,7 @@ import { POST as candidatesPOST } from "@/app/api/candidates/route";
 import { POST as candidateResumePOST } from "@/app/api/candidates/[candidateId]/resume/route";
 import { GET as databaseStatusGET } from "@/app/api/database/status/route";
 import { GET as employerCandidatesGET, POST as employerCandidatesPOST } from "@/app/api/employer-candidates/route";
+import { GET as employerJobsGET, PATCH as employerJobsPATCH, POST as employerJobsPOST } from "@/app/api/employer-job-postings/route";
 import { GET as integrationStatusGET } from "@/app/api/integrations/status/route";
 import { GET as financeDocumentsGET, POST as financeDocumentsPOST } from "@/app/api/finance-documents/route";
 import { getDemoRepositories, resetDemoRepositories } from "@/lib/demo-store";
@@ -338,6 +339,53 @@ describe("MVP API contracts", () => {
     expect(response.status).toBe(200);
     expect(body.jobOrders.map((order: { id: string }) => order.id)).toEqual(expect.arrayContaining(["order-1", "order-authorized"]));
     expect(body.jobOrders.map((order: { id: string }) => order.id)).not.toEqual(expect.arrayContaining(["order-unassociated", "order-other-recruiter"]));
+  });
+
+  it("lets employer organizations manage only their own hiring needs", async () => {
+    resetDemoRepositories();
+    const repositories = getDemoRepositories();
+    repositories.jobs.save({ ...repositories.jobs.get("job-1")!, id: "job-foreign-org", organizationId: "org-other", employerId: "emp-1", title: "Foreign Org Role" });
+
+    const create = await employerJobsPOST(demoRequest("http://localhost/api/employer-job-postings", "employer", {
+      method: "POST",
+      body: JSON.stringify({
+        title: "Patient Support Analyst",
+        location: "Chicago, IL",
+        workMode: "hybrid",
+        salaryMin: 62000,
+        salaryMax: 76000,
+        level: "mid",
+        requiredSkills: ["customer support", "ticketing"],
+        preferredSkills: ["healthcare"],
+        openings: 2,
+        status: "active",
+      }),
+    }));
+    const created = await create.json();
+    expect(create.status).toBe(201);
+    expect(created.job).toMatchObject({ organizationId: "org-employer-demo", employerId: "emp-1", status: "active" });
+    expect(created.order).toMatchObject({ organizationId: "org-employer-demo", openings: 2, status: "active" });
+
+    const list = await employerJobsGET(demoRequest("http://localhost/api/employer-job-postings", "employer"));
+    const body = await list.json();
+    expect(list.status).toBe(200);
+    expect(body.jobs.map((job: { id: string }) => job.id)).toContain(created.job.id);
+    expect(body.jobs.map((job: { id: string }) => job.id)).not.toContain("job-foreign-org");
+
+    const update = await employerJobsPATCH(demoRequest("http://localhost/api/employer-job-postings", "employer", {
+      method: "PATCH",
+      body: JSON.stringify({ id: created.job.id, status: "paused", openings: 3 }),
+    }));
+    expect(update.status).toBe(200);
+    expect((await update.json()).order).toMatchObject({ status: "paused", openings: 3 });
+
+    const foreign = await employerJobsPATCH(demoRequest("http://localhost/api/employer-job-postings", "employer", {
+      method: "PATCH",
+      body: JSON.stringify({ id: "job-foreign-org", status: "paused" }),
+    }));
+    expect(foreign.status).toBe(403);
+    const candidateDenied = await employerJobsGET(demoRequest("http://localhost/api/employer-job-postings", "candidate"));
+    expect(candidateDenied.status).toBe(403);
   });
 
   it("materializes consent-backed submission state for employer review", async () => {

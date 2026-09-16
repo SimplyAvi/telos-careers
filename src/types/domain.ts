@@ -305,11 +305,11 @@ export interface ResumeSkillEvidence {
   updatedAt: string;
 }
 
-export interface Employer { id: string; name: string; industry: string; location: string; contactName: string; status: RecordStatus; workEmail?: string; hiringNeed?: string; notes?: string; }
-export interface Recruiter { id: string; name: string; email: string; agencyId: string; active: boolean; focus?: string; geography?: string; connectionNeeds?: string; notes?: string; }
-export interface Agency { id: string; name: string; recruiters: string[]; placementFeePercent: number; }
-export interface JobOrder { id: string; employerId: string; title: string; openings: number; status: RecordStatus; recruiterId?: string; jobId?: string; feeTermsId?: string; requiredSkills?: string[]; salaryMin?: number; salaryMax?: number; workMode?: WorkMode; }
-export interface Application { id: string; candidateId: string; jobId: string; stage: PipelineStage; appliedAt: string; ownerId: string; notes: string[]; consentStatus?: "requested" | "granted" | "declined" | "expired"; consentSource?: string; consentActor?: string; consentAt?: string; consentReason?: string; authorizedSubmission?: AuthorizedSubmission; }
+export interface Employer { id: string; organizationId?: string; name: string; industry: string; location: string; contactName: string; status: RecordStatus; workEmail?: string; hiringNeed?: string; notes?: string; }
+export interface Recruiter { id: string; organizationId?: string; name: string; email: string; agencyId: string; active: boolean; focus?: string; geography?: string; connectionNeeds?: string; notes?: string; }
+export interface Agency { id: string; organizationId?: string; name: string; recruiters: string[]; placementFeePercent: number; }
+export interface JobOrder { id: string; organizationId?: string; creatorUserId?: string; employerId: string; title: string; openings: number; status: RecordStatus; recruiterId?: string; jobId?: string; feeTermsId?: string; requiredSkills?: string[]; salaryMin?: number; salaryMax?: number; workMode?: WorkMode; createdAt?: string; updatedAt?: string; }
+export interface Application { id: string; organizationId?: string; candidateId: string; jobId: string; stage: PipelineStage; appliedAt: string; ownerId: string; notes: string[]; consentStatus?: "requested" | "granted" | "declined" | "expired"; consentSource?: string; consentActor?: string; consentAt?: string; consentReason?: string; authorizedSubmission?: AuthorizedSubmission; }
 export interface Submission { id: string; applicationId: string; employerId: string; consentAt?: string; submittedAt?: string; status: "pending-consent" | "submitted" | "rejected"; reason?: string; }
 export type ApplicationPacketStatus = "draft" | "ready_for_review" | "approved_by_candidate" | "submitted" | "failed" | "cancelled";
 export type ApplicationDestinationCapability = "demo" | "supported_api" | "assisted_form_fill" | "unsupported" | "needs_user_login";
@@ -495,8 +495,11 @@ export interface AvailabilitySlot { id: string; startsAt: string; endsAt: string
 
 export interface JobPosting {
   id: string;
+  organizationId?: string;
   employerId?: string;
   recruiterId?: string;
+  creatorUserId?: string;
+  status?: RecordStatus;
   title: string;
   employer: string;
   location: string;
@@ -507,6 +510,8 @@ export interface JobPosting {
   requiredSkills: string[];
   preferredSkills: string[];
   source: string;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export interface WorkforceResource {
