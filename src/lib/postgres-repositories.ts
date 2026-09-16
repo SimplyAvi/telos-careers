@@ -21,7 +21,7 @@ import type {
   VerificationRequest,
 } from "@/types/domain";
 import type { DemoRepositories, Repository } from "@/lib/repositories";
-import { assertValidId } from "@/lib/validation";
+import { assertValidId, isValidId } from "@/lib/validation";
 
 export type DbValue = string | number | boolean | null | string[] | Record<string, unknown>;
 export type DbRow = Record<string, DbValue>;
@@ -261,7 +261,7 @@ class PostgresTableRepository<T extends { id: string }> implements Repository<T>
   }
 
   get(id: string): T | undefined {
-    assertValidId(id, `${this.mapping.table} id`);
+    if (!isValidId(id)) return undefined;
     const row = this.store.get(this.mapping.table, id);
     return row ? this.mapping.fromRow(row) : undefined;
   }

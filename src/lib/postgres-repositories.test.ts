@@ -60,6 +60,7 @@ describe("PostgreSQL live repository slice", () => {
 
     const second = createPostgresRepositoriesFromStore(store);
     expect(second.demoAccounts.list()).toEqual([]);
+    expect(second.candidates.get("candidate_live_test")).toBeUndefined();
     expect(() => second.demoAccounts.save({
       id: "account-live-test",
       persona: "candidate",
