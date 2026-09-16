@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { createOrganizationInvitation, provisionIdentity } from "@/lib/account-service";
-import { getAuthSession } from "@/lib/auth";
+import { canEmployerAccessApplication, canRecruiterAccessApplication, canRecruiterAccessJobOrder, getAuthSession } from "@/lib/auth";
+import { employerApplicationView } from "@/lib/employer-review";
 import { createPostgresRepositoriesFromStore, type DbRow, type PostgresStore } from "@/lib/postgres-repositories";
-import type { CandidateProfile, JobPosting, Resume } from "@/types/domain";
+import type { CandidateProfile, Employer, JobPosting, Recruiter, Resume } from "@/types/domain";
 
 class MemoryPostgresStore implements PostgresStore {
   private readonly tables = new Map<string, Map<string, DbRow>>();
@@ -187,5 +188,110 @@ describe("PostgreSQL live repository slice", () => {
     ]));
     const punctuationEvidence = second.resumeSkillEvidence.list().filter((item) => item.resumeVersionId === "resume-version-resume-live-test-2" && ["C++", "C#"].includes(item.skill));
     expect(new Set(punctuationEvidence.map((item) => item.id)).size).toBe(2);
+  });
+
+  it("persists employer hiring needs and recruiter CRM records with organization boundaries", () => {
+    const store = new MemoryPostgresStore();
+    const first = createPostgresRepositoriesFromStore(store);
+    const employerIdentity = provisionIdentity(first, {
+      displayName: "Hiring Owner",
+      email: "hiring-owner@example.test",
+      type: "organization",
+      role: "employer",
+      employerId: "employer-live-org",
+      organization: { type: "employer", name: "Live Hiring Co", hiringIntent: "Support hiring" },
+      mode: "provider",
+    });
+    const recruiterA = provisionIdentity(first, {
+      displayName: "Agency A Owner",
+      email: "agency-a@example.test",
+      type: "organization",
+      role: "recruiter",
+      recruiterId: "recruiter-live-a",
+      organization: { type: "recruiter", name: "Agency A", recruitingFocus: "Support", geography: "Chicago" },
+      mode: "provider",
+    });
+    const recruiterB = provisionIdentity(first, {
+      displayName: "Agency B Owner",
+      email: "agency-b@example.test",
+      type: "organization",
+      role: "recruiter",
+      recruiterId: "recruiter-live-b",
+      organization: { type: "recruiter", name: "Agency B", recruitingFocus: "Support", geography: "Chicago" },
+      mode: "provider",
+    });
+    expect("code" in employerIdentity).toBe(false);
+    expect("code" in recruiterA).toBe(false);
+    expect("code" in recruiterB).toBe(false);
+    if ("code" in employerIdentity || "code" in recruiterA || "code" in recruiterB) return;
+
+    const employer: Employer = { id: "employer-live-org", organizationId: employerIdentity.organization!.id, name: "Live Hiring Co", industry: "Healthcare", location: "Chicago, IL", contactName: "Hiring Owner", status: "active" };
+    const recruiter: Recruiter = { id: "recruiter-live-a", organizationId: recruiterA.organization!.id, name: "Agency A Owner", email: "agency-a@example.test", agencyId: "agency-live-a", active: true };
+    first.employers.save(employer);
+    first.agencies.save({ id: "agency-live-a", organizationId: recruiterA.organization!.id, name: "Agency A", recruiters: [recruiter.id], placementFeePercent: 15 });
+    first.agencies.save({ id: "agency-live-b", organizationId: recruiterB.organization!.id, name: "Agency B", recruiters: ["recruiter-live-b"], placementFeePercent: 15 });
+    first.recruiters.save(recruiter);
+    first.recruiters.save({ id: "recruiter-live-b", organizationId: recruiterB.organization!.id, name: "Agency B Owner", email: "agency-b@example.test", agencyId: "agency-live-b", active: true });
+    first.candidates.save(candidate);
+    first.jobs.save({
+      id: "job-live-org-a",
+      organizationId: recruiterA.organization!.id,
+      employerId: employer.id,
+      recruiterId: recruiter.id,
+      creatorUserId: recruiterA.user.id,
+      status: "active",
+      title: "Support Analyst",
+      employer: employer.name,
+      location: "Chicago, IL",
+      workMode: "hybrid",
+      salaryMin: 60000,
+      salaryMax: 72000,
+      level: "mid",
+      requiredSkills: ["ticketing"],
+      preferredSkills: [],
+      source: "test",
+      createdAt: "2026-09-15T00:00:00.000Z",
+      updatedAt: "2026-09-15T00:00:00.000Z",
+    });
+    first.jobs.save({ ...first.jobs.get("job-live-org-a")!, id: "job-live-org-b", organizationId: recruiterB.organization!.id, recruiterId: "recruiter-live-b" });
+    first.jobOrders.save({ id: "order-live-org-a", organizationId: recruiterA.organization!.id, creatorUserId: recruiterA.user.id, employerId: employer.id, recruiterId: recruiter.id, jobId: "job-live-org-a", title: "Support Analyst", openings: 1, status: "active", createdAt: "2026-09-15T00:00:00.000Z", updatedAt: "2026-09-15T00:00:00.000Z" });
+    first.jobOrders.save({ id: "order-live-org-b", organizationId: recruiterB.organization!.id, creatorUserId: recruiterB.user.id, employerId: employer.id, recruiterId: "recruiter-live-b", jobId: "job-live-org-b", title: "Other Agency Role", openings: 1, status: "active" });
+    first.applications.save({
+      id: "application-live-org-a",
+      organizationId: recruiterA.organization!.id,
+      candidateId: candidate.id,
+      jobId: "job-live-org-a",
+      stage: "submitted",
+      appliedAt: "2026-09-15T00:00:00.000Z",
+      ownerId: recruiter.id,
+      notes: ["candidate approved packet"],
+      consentStatus: "granted",
+      consentSource: "candidate portal consent",
+      consentActor: candidate.id,
+      consentAt: "2026-09-15T01:00:00.000Z",
+      consentReason: "Candidate approved Live Hiring Co submission.",
+      authorizedSubmission: { actor: candidate.id, consentSource: "candidate portal consent", reason: "Candidate approved Live Hiring Co submission.", timestamp: "2026-09-15T01:00:00.000Z" },
+    });
+    first.applications.save({ id: "application-live-org-b", organizationId: recruiterB.organization!.id, candidateId: candidate.id, jobId: "job-live-org-b", stage: "review", appliedAt: "2026-09-15T00:00:00.000Z", ownerId: "recruiter-live-b", notes: [] });
+    first.submissions.save({ id: "submission-live-org-a", applicationId: "application-live-org-a", employerId: employer.id, consentAt: "2026-09-15T01:00:00.000Z", submittedAt: "2026-09-15T01:05:00.000Z", status: "submitted", reason: "Candidate approved Live Hiring Co submission." });
+    first.interviews.save({ id: "interview-live-org-a", applicationId: "application-live-org-a", scheduledAt: "2026-09-16T15:00:00.000Z", format: "video", status: "scheduled" });
+    first.followUpTasks.save({ id: "follow-up-live-org-a", applicationId: "application-live-org-a", contactId: candidate.id, contactType: "candidate", dueAt: "2026-09-16T16:00:00.000Z", channel: "call", status: "open", note: "Confirm interview time.", createdBy: recruiter.id, createdAt: "2026-09-15T02:00:00.000Z" });
+    first.employerReviews.save({ id: "review-live-org-a", applicationId: "application-live-org-a", employerId: employer.id, action: "interested", actor: employer.id, reason: "Relevant support experience.", createdAt: "2026-09-15T03:00:00.000Z" });
+
+    const second = createPostgresRepositoriesFromStore(store);
+    const recruiterASession = getAuthSession(new Request("http://localhost", { headers: { "x-telos-live-session": recruiterA.session.id } }), second);
+    const recruiterBSession = getAuthSession(new Request("http://localhost", { headers: { "x-telos-live-session": recruiterB.session.id } }), second);
+    const employerSession = getAuthSession(new Request("http://localhost", { headers: { "x-telos-live-session": employerIdentity.session.id } }), second);
+    expect(second.jobs.get("job-live-org-a")).toMatchObject({ organizationId: recruiterA.organization!.id, status: "active", employerId: employer.id });
+    expect(second.jobOrders.get("order-live-org-a")).toMatchObject({ organizationId: recruiterA.organization!.id, creatorUserId: recruiterA.user.id });
+    expect(canRecruiterAccessApplication(recruiterASession, second.applications.get("application-live-org-a")!, second)).toBe(true);
+    expect(canRecruiterAccessApplication(recruiterASession, second.applications.get("application-live-org-b")!, second)).toBe(false);
+    expect(canRecruiterAccessJobOrder(recruiterBSession, second.jobOrders.get("order-live-org-a")!)).toBe(false);
+    expect(canEmployerAccessApplication(employerSession, second.applications.get("application-live-org-a")!, second).allowed).toBe(true);
+    const employerView = employerApplicationView("application-live-org-a", second)!;
+    expect(employerView.candidate).not.toHaveProperty("email");
+    expect(employerView).toMatchObject({ review: { action: "interested" }, application: { submittedAt: "2026-09-15T01:05:00.000Z" } });
+    expect(second.followUpTasks.get("follow-up-live-org-a")).toMatchObject({ contactType: "candidate", status: "open" });
+    expect(second.interviews.get("interview-live-org-a")).toMatchObject({ format: "video", status: "scheduled" });
   });
 });

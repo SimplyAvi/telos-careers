@@ -1,4 +1,4 @@
-import type { Application, AuthSession, AuthRole, CandidateProfile } from "@/types/domain";
+import type { Application, AuthSession, AuthRole, CandidateProfile, JobOrder, JobPosting } from "@/types/domain";
 import type { DemoRepositories } from "@/lib/repositories";
 import { DEMO_PERSONA_COOKIE, DEMO_PERSONA_HEADER, LIVE_SESSION_HEADER } from "@/lib/auth-shared";
 
@@ -230,6 +230,35 @@ export function canEmployerAccessApplication(session: AuthSession | null, applic
     code: "authorized_submission_required",
     message: "Candidate details are available only after explicit authorized submission for this job.",
   };
+}
+
+export function canEmployerAccessJob(session: AuthSession | null, job: JobPosting): boolean {
+  if (!session || session.actor.role !== "employer" || !job.employerId || job.employerId !== session.actor.employerId) return false;
+  return !job.organizationId || !session.actor.organizationId || job.organizationId === session.actor.organizationId;
+}
+
+export function canEmployerAccessJobOrder(session: AuthSession | null, order: JobOrder): boolean {
+  if (!session || session.actor.role !== "employer" || order.employerId !== session.actor.employerId) return false;
+  return !order.organizationId || !session.actor.organizationId || order.organizationId === session.actor.organizationId;
+}
+
+export function canRecruiterAccessJob(session: AuthSession | null, job: JobPosting): boolean {
+  if (!session || session.actor.role !== "recruiter") return false;
+  if (job.organizationId && session.actor.organizationId) return job.organizationId === session.actor.organizationId;
+  return Boolean(job.recruiterId && job.recruiterId === session.actor.recruiterId);
+}
+
+export function canRecruiterAccessJobOrder(session: AuthSession | null, order: JobOrder): boolean {
+  if (!session || session.actor.role !== "recruiter") return false;
+  if (order.organizationId && session.actor.organizationId) return order.organizationId === session.actor.organizationId;
+  return Boolean(order.recruiterId && order.recruiterId === session.actor.recruiterId);
+}
+
+export function canRecruiterAccessApplication(session: AuthSession | null, application: Application, repositories: DemoRepositories): boolean {
+  if (!session || session.actor.role !== "recruiter") return false;
+  if (application.organizationId && session.actor.organizationId && application.organizationId === session.actor.organizationId) return true;
+  const job = repositories.jobs.get(application.jobId);
+  return application.ownerId === session.actor.recruiterId || Boolean(job && canRecruiterAccessJob(session, job));
 }
 
 export function authErrorResponse(decision: AccessDecision): { status: 401 | 403; body: { error: string; code: string } } {

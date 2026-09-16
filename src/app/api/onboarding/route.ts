@@ -154,8 +154,13 @@ async function postOnboarding(request: Request) {
     const employerId = `employer-${suffix}`;
     const employer: Employer = { id: employerId, name: parsed.data.companyName, industry: "Not specified", location: parsed.data.location, contactName: parsed.data.contactName, status: "active", workEmail: email, hiringNeed: parsed.data.hiringNeed, notes: parsed.data.notes };
     backend.repositories.employers.save(employer);
-    backend.repositories.jobOrders.save({ id: `order-${suffix}`, employerId, title: parsed.data.hiringNeed, openings: 1, status: "draft" });
+    const orderId = `order-${suffix}`;
+    backend.repositories.jobOrders.save({ id: orderId, employerId, title: parsed.data.hiringNeed, openings: 1, status: "draft" });
     identity = provisionIdentity(backend.repositories, { displayName: parsed.data.contactName, email, type: "organization", role: "employer", employerId, organization: { type: "employer", name: parsed.data.companyName, hiringIntent: parsed.data.hiringNeed, geography: parsed.data.location }, mode: identityMode });
+    if (identity && !isAccountServiceError(identity) && identity.organization) {
+      backend.repositories.employers.save({ ...employer, organizationId: identity.organization.id });
+      backend.repositories.jobOrders.save({ id: orderId, organizationId: identity.organization.id, creatorUserId: identity.user.id, employerId, title: parsed.data.hiringNeed, openings: 1, status: "draft", createdAt, updatedAt: createdAt });
+    }
     if (backend.kind === "demo") account = { id: `account-${suffix}`, persona: `employer:${employerId}`, role: "employer", displayName: parsed.data.contactName, initials: initialsFor(parsed.data.contactName), source: "created", createdAt, email, employerId };
     liveEntity = { employerId };
     workspaceLabel = "employer home";
@@ -166,6 +171,10 @@ async function postOnboarding(request: Request) {
     backend.repositories.agencies.save({ id: agencyId, name: parsed.data.name, recruiters: [recruiterId], placementFeePercent: 15 });
     backend.repositories.recruiters.save(recruiter);
     identity = provisionIdentity(backend.repositories, { displayName: parsed.data.name, email, type: "organization", role: "recruiter", recruiterId, organization: { type: "recruiter", name: parsed.data.name, recruitingFocus: parsed.data.focus, geography: parsed.data.geography }, mode: identityMode });
+    if (identity && !isAccountServiceError(identity) && identity.organization) {
+      backend.repositories.agencies.save({ id: agencyId, organizationId: identity.organization.id, name: parsed.data.name, recruiters: [recruiterId], placementFeePercent: 15 });
+      backend.repositories.recruiters.save({ ...recruiter, organizationId: identity.organization.id });
+    }
     if (backend.kind === "demo") account = { id: `account-${suffix}`, persona: `recruiter:${recruiterId}`, role: "recruiter", displayName: parsed.data.name, initials: initialsFor(parsed.data.name), source: "created", createdAt, email, recruiterId };
     liveEntity = { recruiterId };
     workspaceLabel = "recruiter command center";
