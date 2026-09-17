@@ -87,6 +87,7 @@ export function assertWorkflowDocumentLinkage(input: {
   if (input.invoiceId && !invoice) throw new Error("invoice linkage not found");
   if (placement && !linkedApplication) throw new Error("placement application linkage not found");
   if (invoice && !placement) throw new Error("invoice placement linkage not found");
+  if (input.candidateId && !linkedApplication) throw new Error("candidate linkage requires an application");
   if (linkedApplication && input.candidateId && input.candidateId !== linkedApplication.candidateId) throw new Error("candidate is not linked to application");
   if (linkedApplication && input.jobId && input.jobId !== linkedApplication.jobId) throw new Error("job is not linked to application");
   if (application && input.applicationId && application.id !== input.applicationId) throw new Error("application linkage is invalid");
