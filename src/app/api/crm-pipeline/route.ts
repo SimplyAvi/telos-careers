@@ -4,6 +4,7 @@ import { crmTransitionRequestSchema } from "@/lib/contracts";
 import type { Submission } from "@/types/domain";
 import { legalReviewLabel } from "@/lib/billing";
 import { createApplicationFollowUp, advanceApplication, pipelineStages, recordCandidateConsent, requestCandidateConsent, summarizePipeline } from "@/lib/workflows";
+import { createWorkflowDocument } from "@/lib/phase-ten";
 import { getRepositoryBackend, repositoryErrorResponse, repositoryUnavailableResponse, withRepositoryErrorBoundary } from "@/lib/repository-factory";
 import { authErrorResponse, canRecruiterAccessApplication, canRecruiterAccessJob, canRecruiterAccessJobOrder, getAuthSession, isRecruiterPrivateWorkflow, requireRole } from "@/lib/auth";
 import { validateConsentEvidence } from "@/lib/validation";
@@ -134,6 +135,16 @@ async function postCrmPipeline(request: Request) {
     if ("action" in data && data.action === "record-consent") {
       const updated = recordCandidateConsent(application, data.consentSource, data.consentAt, data.reason, actionAt);
       repositories.applications.save(updated);
+      if (job.employerId && !repositories.documents.get(`document-consent-${updated.id}`)) repositories.documents.save(createWorkflowDocument({
+        id: `document-consent-${updated.id}`,
+        kind: "candidate-submission-consent",
+        generatedAt: data.consentAt,
+        versionLabel: "submission-consent-evidence-v1",
+        candidateId: updated.candidateId,
+        employerId: job.employerId,
+        jobId: job.id,
+        applicationId: updated.id,
+      }));
       notify("success", "Consent evidence recorded", "The candidate consent record includes its source, actor, reason, and UTC timestamp.", "consent_evidence_recorded", "Use the evidence record before submitting to an employer.", "consent-submission");
       return NextResponse.json({ application: updated, dataMode: backend.config.mode, message: "Candidate consent evidence recorded with an auditable source and timestamp." });
     }

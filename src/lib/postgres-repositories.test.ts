@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { createOrganizationInvitation, provisionIdentity } from "@/lib/account-service";
+import { approveApplicationPacket, buildApplicationPacket, createApplicationAudit } from "@/lib/application-pipeline";
 import { canEmployerAccessApplication, canRecruiterAccessApplication, canRecruiterAccessJobOrder, getAuthSession } from "@/lib/auth";
+import { createPaymentPlan } from "@/lib/billing";
 import { employerApplicationView } from "@/lib/employer-review";
+import { createWorkflowDocument, recordDemoPayment } from "@/lib/phase-ten";
 import { createPostgresRepositoriesFromStore, type DbRow, type PostgresStore } from "@/lib/postgres-repositories";
 import type { CandidateProfile, Employer, JobPosting, Recruiter, Resume } from "@/types/domain";
 
@@ -293,5 +296,72 @@ describe("PostgreSQL live repository slice", () => {
     expect(employerView).toMatchObject({ review: { action: "interested" }, application: { submittedAt: "2026-09-15T01:05:00.000Z" } });
     expect(second.followUpTasks.get("follow-up-live-org-a")).toMatchObject({ contactType: "candidate", status: "open" });
     expect(second.interviews.get("interview-live-org-a")).toMatchObject({ format: "video", status: "scheduled" });
+  });
+
+  it("persists live consent documents, payment workflow records, and application packets", async () => {
+    const store = new MemoryPostgresStore();
+    const first = createPostgresRepositoriesFromStore(store);
+    const employer: Employer = { id: "employer-live-workflows", name: "Live Workflow Co", industry: "Technology", location: "Chicago, IL", contactName: "Workflow Owner", status: "active" };
+    const recruiter: Recruiter = { id: "recruiter-live-workflows", name: "Workflow Recruiter", email: "workflow-recruiter@example.test", agencyId: "agency-live-workflows", active: true };
+    const job: JobPosting = {
+      id: "job-live-workflows",
+      employerId: employer.id,
+      recruiterId: recruiter.id,
+      title: "Support Analyst",
+      employer: employer.name,
+      location: "Chicago, IL",
+      workMode: "hybrid",
+      salaryMin: 60000,
+      salaryMax: 72000,
+      level: "mid",
+      requiredSkills: ["ticketing"],
+      preferredSkills: [],
+      source: "employer job order",
+    };
+    first.candidates.save(candidate);
+    first.employers.save(employer);
+    first.agencies.save({ id: recruiter.agencyId, name: "Workflow Agency", recruiters: [recruiter.id], placementFeePercent: 15 });
+    first.recruiters.save(recruiter);
+    first.jobs.save(job);
+    first.applications.save({
+      id: "application-live-workflows",
+      candidateId: candidate.id,
+      jobId: job.id,
+      stage: "submitted",
+      appliedAt: "2026-09-15T00:00:00.000Z",
+      ownerId: recruiter.id,
+      notes: ["candidate approved"],
+      consentStatus: "granted",
+      consentSource: "candidate portal consent",
+      consentActor: candidate.id,
+      consentAt: "2026-09-15T01:00:00.000Z",
+      consentReason: "Candidate approved this employer submission.",
+      authorizedSubmission: { actor: candidate.id, consentSource: "candidate portal consent", reason: "Candidate approved this employer submission.", timestamp: "2026-09-15T01:00:00.000Z" },
+    });
+    first.submissions.save({ id: "submission-live-workflows", applicationId: "application-live-workflows", employerId: employer.id, consentAt: "2026-09-15T01:00:00.000Z", submittedAt: "2026-09-15T01:05:00.000Z", status: "submitted", reason: "Candidate approved this employer submission." });
+    first.feeTerms.save({ id: "fee-live-workflows", basis: "salary-percent", percent: 15, currency: "USD", guaranteeDays: 90, payer: "employer", attorneyReviewRequired: true });
+    first.placements.save({ id: "placement-live-workflows", applicationId: "application-live-workflows", startDate: "2026-10-01", salary: 72000, feeAmount: 10800, guaranteeDays: 90, status: "active" });
+    first.invoices.save({ id: "invoice-live-workflows", placementId: "placement-live-workflows", amount: 10800, currency: "USD", dueDate: "2026-10-15", issuedAt: "2026-09-15T02:00:00.000Z", status: "pending", feeTermsId: "fee-live-workflows" });
+    const plan = createPaymentPlan(first.invoices.get("invoice-live-workflows")!, 2, "2026-10-15");
+    first.paymentPlans.save(plan);
+    const payment = await recordDemoPayment({ invoice: first.invoices.get("invoice-live-workflows")!, paymentPlan: first.paymentPlans.get(plan.id), installmentId: "plan-invoice-live-workflows-1", amount: 5400, recordedAt: "2026-09-16T12:00:00.000Z", existingRecordIds: [] });
+    first.invoices.save(payment.invoice);
+    first.paymentPlans.save(payment.paymentPlan!);
+    first.paymentRecords.save(payment.payment);
+    first.documents.save(createWorkflowDocument({ id: "document-live-workflows", kind: "candidate-submission-consent", generatedAt: "2026-09-15T01:00:00.000Z", versionLabel: "submission-consent-evidence-v1", candidateId: candidate.id, employerId: employer.id, jobId: job.id, applicationId: "application-live-workflows" }));
+    const built = buildApplicationPacket(first.applications.get("application-live-workflows")!, candidate, job, undefined, "2026-09-15T01:10:00.000Z");
+    const approved = approveApplicationPacket(built.packet, "candidate_review", "2026-09-15T01:15:00.000Z");
+    first.applicationPackets.save(approved);
+    first.coverLetterVersions.save(built.coverLetter);
+    first.applicationAudit.save(createApplicationAudit(approved, candidate.id, "candidate", "approved", "2026-09-15T01:15:00.000Z", "ready_to_submit", { approvalSource: "candidate_review" }));
+
+    const second = createPostgresRepositoriesFromStore(store);
+    expect(second.feeTerms.get("fee-live-workflows")).toMatchObject({ percent: 15, attorneyReviewRequired: true });
+    expect(second.paymentPlans.get(plan.id)).toMatchObject({ installmentAmounts: [5400, 5400], status: "pending" });
+    expect(second.paymentRecords.get(payment.payment.id)).toMatchObject({ providerMode: "demo", amount: 5400, installmentId: "plan-invoice-live-workflows-1" });
+    expect(second.documents.get("document-live-workflows")).toMatchObject({ kind: "candidate-submission-consent", attorneyReviewRequired: true, applicationId: "application-live-workflows" });
+    expect(second.applicationPackets.get(approved.id)).toMatchObject({ status: "approved_by_candidate", approvedPacketVersion: 1, destination: expect.objectContaining({ supportsSubmission: true }) });
+    expect(second.coverLetterVersions.get(built.coverLetter.id)).toMatchObject({ source: "deterministic_demo", applicationId: "application-live-workflows" });
+    expect(second.applicationAudit.list()).toEqual(expect.arrayContaining([expect.objectContaining({ action: "approved", actorRole: "candidate" })]));
   });
 });

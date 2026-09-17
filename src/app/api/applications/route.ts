@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { applicationPipelineRequestSchema } from "@/lib/contracts";
 import { getRepositoryBackend, repositoryErrorResponse, repositoryUnavailableResponse, withRepositoryErrorBoundary } from "@/lib/repository-factory";
 import { getRuntimeConfigStatus } from "@/lib/runtime-config";
-import { authErrorResponse, getAuthSession, requireCandidateOwnership, requireRole } from "@/lib/auth";
+import { authErrorResponse, canRecruiterAccessApplication, canRecruiterAccessJob, getAuthSession, requireCandidateOwnership, requireRole } from "@/lib/auth";
 import { getApplicationDestinationProvider, applicationDestinations } from "@/lib/application-providers";
 import { approveApplicationPacket, buildApplicationPacket, createApplicationAudit, createCoverLetterSuggestion, hasCurrentCandidateApproval, saveCoverLetterVersion, updatePacketSubmission } from "@/lib/application-pipeline";
 import { advanceApplication } from "@/lib/workflows";
@@ -23,20 +23,25 @@ function featureEnabled(): boolean {
   return getRuntimeConfigStatus().featureFlags.applicationPipeline.enabled;
 }
 
-function recruiterOwnsApplication(session: AuthSession, application: Application | undefined): boolean {
-  return session.actor.role === "recruiter" && Boolean(application && application.ownerId === session.actor.recruiterId);
+function recruiterOwnsApplication(session: AuthSession, application: Application | undefined, repositories: ReturnType<typeof getRepositoryBackend>["repositories"]): boolean {
+  if (session.actor.role !== "recruiter" || !application) return false;
+  return canRecruiterAccessApplication(session, application, repositories);
 }
 
 function visiblePacket(session: AuthSession, packet: ApplicationPacket, repositories: ReturnType<typeof getRepositoryBackend>["repositories"]): boolean {
   if (session.actor.role === "candidate") return packet.candidateId === session.actor.candidateId;
-  if (session.actor.role === "recruiter") return recruiterOwnsApplication(session, repositories.applications.get(packet.applicationId));
+  if (session.actor.role === "recruiter") {
+    const application = repositories.applications.get(packet.applicationId);
+    return Boolean(application && canRecruiterAccessApplication(session, application, repositories));
+  }
   return false;
 }
 
 function recruiterCanUseContext(session: AuthSession, candidateId: string, jobId: string, repositories: ReturnType<typeof getRepositoryBackend>["repositories"]): boolean {
   if (session.actor.role !== "recruiter") return false;
   const existingApplication = repositories.applications.list().find((application) => application.candidateId === candidateId && application.jobId === jobId);
-  return Boolean(existingApplication && recruiterOwnsApplication(session, existingApplication) && repositories.jobs.get(jobId)?.recruiterId === session.actor.recruiterId);
+  const job = repositories.jobs.get(jobId);
+  return Boolean(existingApplication && canRecruiterAccessApplication(session, existingApplication, repositories) && job && canRecruiterAccessJob(session, job, repositories));
 }
 
 function terminalApplication(application: Application): boolean {
@@ -94,7 +99,7 @@ function getApplications(request: Request) {
     return NextResponse.json({ destinations: applicationDestinations, summary: { total: backend.repositories.applicationPackets.list().length, byStatus: Object.fromEntries([...new Set(backend.repositories.applicationPackets.list().map((packet) => packet.status))].map((status) => [status, backend.repositories.applicationPackets.list().filter((packet) => packet.status === status).length])) }, dataMode: backend.config.mode, auth: { mode: session!.mode, role: session!.actor.role }, message: "Admin oversight exposes aggregate application readiness only." });
   }
   const covers = backend.repositories.coverLetterVersions.list().filter((cover) => packets.some((packet) => packet.applicationId === cover.applicationId));
-  const applications = backend.repositories.applications.list().filter((application) => session!.actor.role === "recruiter" ? recruiterOwnsApplication(session!, application) : application.candidateId === session!.actor.candidateId);
+  const applications = backend.repositories.applications.list().filter((application) => session!.actor.role === "recruiter" ? recruiterOwnsApplication(session!, application, backend.repositories) : application.candidateId === session!.actor.candidateId);
   const jobs = backend.repositories.jobs.list().filter((job) => session!.actor.role === "candidate" || packets.some((packet) => packet.jobId === job.id) || (session!.actor.role === "recruiter" && job.recruiterId === session!.actor.recruiterId));
   const candidates = backend.repositories.candidates.list().filter((candidate) => session!.actor.role === "recruiter" ? applications.some((application) => application.candidateId === candidate.id) : candidate.id === session!.actor.candidateId);
   const audit = backend.repositories.applicationAudit.list().filter((item) => packets.some((packet) => packet.id === item.applicationId || packet.applicationId === item.applicationId));
@@ -135,8 +140,9 @@ async function postApplication(request: Request) {
       const matchingApplications = repositories.applications.list().filter((item) => item.candidateId === candidate.id && item.jobId === job.id);
       let application = matchingApplications.find((item) => !terminalApplication(item));
       if (!application && matchingApplications.some(terminalApplication)) return NextResponse.json({ error: "A packet cannot be created for a terminal application", code: "terminal_application" }, { status: 422 });
+      if (!application && actor.mode === "provider" && actor.actor.role === "candidate") return NextResponse.json({ error: "Live candidate packet creation requires an existing recruiter-owned application context", code: "live_application_context_required" }, { status: 422 });
       if (!application) {
-        application = { id: `app-${candidate.id}-${job.id}`, candidateId: candidate.id, jobId: job.id, stage: "review", appliedAt: timestamp, ownerId: actor.actor.id, notes: ["Application packet prepared from a selected job match."] } satisfies Application;
+        application = { id: `app-${candidate.id}-${job.id}`, organizationId: job.organizationId ?? actor.actor.organizationId, candidateId: candidate.id, jobId: job.id, stage: "review", appliedAt: timestamp, ownerId: actor.actor.id, notes: ["Application packet prepared from a selected job match."] } satisfies Application;
         repositories.applications.save(application);
       }
       const prior = repositories.applicationPackets.get(`packet-${application.id}`);
@@ -209,6 +215,11 @@ async function postApplication(request: Request) {
       if (!hasCurrentCandidateApproval(packet)) return NextResponse.json({ error: "Candidate approval is required for this exact packet and cover-letter version", code: "candidate_approval_required" }, { status: 422 });
       if (data.action === "submit" && packet.status !== "approved_by_candidate") return NextResponse.json({ error: "A failed packet must use retry when the failure is retryable", code: "retry_required" }, { status: 422 });
       if (data.action === "retry" && !(packet.status === "failed" && packet.retryable)) return NextResponse.json({ error: "Only retryable failed submissions can be retried", code: "retry_not_available" }, { status: 422 });
+      if (packet.destination.supportsSubmission) {
+        const application = repositories.applications.get(packet.applicationId);
+        if (!application) return NextResponse.json({ error: "application not found", applicationId: packet.applicationId }, { status: 404 });
+        if (application.consentStatus !== "granted" || application.consentActor !== packet.candidateId || !application.consentSource?.trim() || !application.consentReason?.trim() || !application.consentAt) return NextResponse.json({ error: "Current candidate consent evidence is required before submission", code: "candidate_consent_required" }, { status: 422 });
+      }
       const provider = getApplicationDestinationProvider(packet.destination);
       const result = provider.submit(packet);
       const updated = updatePacketSubmission(packet, result.status, timestamp, result.status === "failed" ? result.message : undefined, result.retryable);

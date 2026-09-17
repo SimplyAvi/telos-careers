@@ -2,7 +2,7 @@ import type { AuthSession, DocumentKind, DocumentStatus, Invoice, PaymentPlan, P
 import { createDemoPaymentProvider, getPaymentCapability } from "@/lib/integrations";
 import { assertValidDateTime } from "@/lib/validation";
 import type { DemoRepositories } from "@/lib/repositories";
-import { canEmployerAccessApplication, hasAuthorizedSubmission } from "@/lib/auth";
+import { canEmployerAccessApplication, canRecruiterAccessApplication, hasAuthorizedSubmission } from "@/lib/auth";
 
 export const documentKindLabels: Record<DocumentKind, string> = {
   "candidate-submission-consent": "Candidate submission consent",
@@ -153,8 +153,7 @@ export function visibleWorkflowDocuments(session: AuthSession, repositories: Dem
   if (session.actor.role === "recruiter") return repositories.documents.list().filter((document) => {
     if (!document.applicationId) return false;
     const application = repositories.applications.get(document.applicationId);
-    const job = application ? repositories.jobs.get(application.jobId) : undefined;
-    return Boolean(application && (application.ownerId === session.actor.recruiterId || job?.recruiterId === session.actor.recruiterId));
+    return Boolean(application && canRecruiterAccessApplication(session, application, repositories));
   });
   if (session.actor.role === "candidate") return repositories.documents.list().filter((document) => document.candidateId === session.actor.candidateId && document.kind === "candidate-submission-consent");
   if (session.actor.role !== "employer") return [];
@@ -169,8 +168,7 @@ export function visibleInvoices(session: AuthSession, repositories: DemoReposito
   if (session.actor.role === "recruiter") return repositories.invoices.list().filter((invoice) => {
     const placement = repositories.placements.get(invoice.placementId);
     const application = placement ? repositories.applications.get(placement.applicationId) : undefined;
-    const job = application ? repositories.jobs.get(application.jobId) : undefined;
-    return Boolean(application && (application.ownerId === session.actor.recruiterId || job?.recruiterId === session.actor.recruiterId));
+    return Boolean(application && canRecruiterAccessApplication(session, application, repositories));
   });
   if (session.actor.role !== "employer") return [];
   return repositories.invoices.list().filter((invoice) => {

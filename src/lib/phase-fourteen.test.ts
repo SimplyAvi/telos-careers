@@ -49,6 +49,26 @@ describe("Phase 14 assisted application pipeline", () => {
     expect(body.audit.map((item: { action: string }) => item.action)).toEqual(expect.arrayContaining(["prepared", "approved", "submitted"]));
   });
 
+  it("invalidates approval after packet changes and requires backing consent evidence", async () => {
+    const created = await applicationsPOST(request("candidate", { action: "create-packet", candidateId: "cand-demo", jobId: "job-1", occurredAt: "2026-09-06T12:00:00.000Z" }));
+    const packet = (await created.json()).packet;
+    await applicationsPOST(request("candidate", { action: "approve", packetId: packet.id, approvalSource: "candidate_review", approvedAt: "2026-09-06T12:01:00.000Z" }));
+    const saved = await applicationsPOST(request("candidate", { action: "save-cover-letter", packetId: packet.id, content: "Dear hiring team,\n\nUpdated candidate-reviewed letter.\n\nThank you.", occurredAt: "2026-09-06T12:02:00.000Z" }));
+    expect(saved.status).toBe(200);
+    const changedPacket = (await saved.json()).packet;
+    const staleApproval = await applicationsPOST(request("candidate", { action: "submit", packetId: changedPacket.id, submittedAt: "2026-09-06T12:03:00.000Z" }));
+    expect(staleApproval.status).toBe(422);
+    expect((await staleApproval.json()).code).toBe("candidate_approval_required");
+
+    await applicationsPOST(request("candidate", { action: "approve", packetId: changedPacket.id, approvalSource: "candidate_review", approvedAt: "2026-09-06T12:04:00.000Z" }));
+    const repositories = resetDemoRepositories();
+    repositories.applicationPackets.save({ ...changedPacket, status: "approved_by_candidate", approvedPacketVersion: changedPacket.packetVersion, approvedCoverLetterVersionId: changedPacket.coverLetterVersionId, approvedDestinationId: changedPacket.destination.id });
+    repositories.applications.save({ id: changedPacket.applicationId, candidateId: "cand-demo", jobId: "job-1", stage: "review", appliedAt: "2026-09-06T12:00:00.000Z", ownerId: "cand-demo", notes: [] });
+    const missingConsent = await applicationsPOST(request("candidate", { action: "submit", packetId: changedPacket.id, submittedAt: "2026-09-06T12:05:00.000Z" }));
+    expect(missingConsent.status).toBe(422);
+    expect((await missingConsent.json()).code).toBe("candidate_consent_required");
+  });
+
   it("keeps login-gated external destinations ready to submit and returns a guide", async () => {
     const created = await applicationsPOST(request("candidate", { action: "create-packet", candidateId: "cand-demo", jobId: "job-2", occurredAt: "2026-09-06T12:00:00.000Z" }));
     const packet = (await created.json()).packet;

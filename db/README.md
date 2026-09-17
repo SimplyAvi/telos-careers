@@ -30,6 +30,16 @@ adapter. Live mode activates only for a valid `DATABASE_URL` and an available
 database mode returns an explicit unavailable state and never reads or writes
 demo records.
 
+The current hardening slice extends that live repository coverage to consent-
+linked workflow documents, attorney-review placeholders, employer agreements,
+fee terms, invoices, payment plans/installments, demo-mode payment status
+records, candidate-approved application packets, cover-letter versions, and
+application audit records. These are persistence and authorization boundaries
+only: payment records remain non-charging workflow state, document templates
+remain placeholders requiring attorney review, and assisted applications never
+store job-board passwords, bypass CAPTCHA, or submit through uncontrolled
+browser automation.
+
 The résumé slice persists reviewed résumé text, structured skills, version
 history, and candidate-reviewed skill evidence. It does not store original
 binary uploads, PDF/DOCX files, object-storage references, or raw provider
@@ -40,7 +50,7 @@ For local development, leave both variables unset and use the default demo mode.
 
 `GET /api/database/status` reports the selected mode, whether live validation is configured, migration count, checksums, dry-run readiness, and the partial live adapter state. It never returns a full connection string. `TELOS_TEST_DATABASE_URL` is reserved for optional migration validation and is not used for application persistence.
 
-The live follow-up is to add a transactional PostgreSQL `MigrationAdapter`, secure auth-provider session transport, email delivery for verification and invitations, repository coverage for application packets, activity, workforce resources, events, training, documents, invoices, payment plans, and payment records before switching every application surface to live data. Payment records must be reconciled from a real provider, and documents must use counsel-approved templates and signing flows before production use.
+The live follow-up is to add a transactional PostgreSQL `MigrationAdapter`, secure auth-provider session transport, email delivery for verification and invitations, repository coverage for activity, workforce resources, events, and training before switching every application surface to live data. Payment records must be reconciled from a real provider before any live charges, and documents must use counsel-approved templates and signing flows before production use.
 
 The partial live adapter has no npm database-driver dependency, but the runtime
 must provide the `psql` PostgreSQL client. PostGIS deployment terms and any

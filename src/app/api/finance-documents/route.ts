@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { financeDocumentRequestSchema } from "@/lib/contracts";
-import { authErrorResponse, getAuthSession, hasAuthorizedSubmission, requireRole } from "@/lib/auth";
+import { authErrorResponse, canRecruiterAccessApplication, getAuthSession, hasAuthorizedSubmission, requireRole } from "@/lib/auth";
 import { getRepositoryBackend, repositoryErrorResponse, repositoryUnavailableResponse, withRepositoryErrorBoundary } from "@/lib/repository-factory";
 import { createDemoPaymentProvider } from "@/lib/integrations";
 import { assertWorkflowDocumentLinkage, createWorkflowDocument, paymentCapability, recordDemoPayment, reviewWorkflowDocument, visibleInvoices, visibleWorkflowDocuments } from "@/lib/phase-ten";
@@ -80,6 +80,7 @@ async function postFinanceDocument(request: Request) {
     if (data.action === "initiate-payment") {
       const invoice = repositories.invoices.get(data.invoiceId);
       if (!invoice) return failed(NextResponse.json({ error: "invoice not found", invoiceId: data.invoiceId }, { status: 404 }));
+      if (!visibleInvoices(session!, repositories).some((item) => item.id === invoice.id)) return failed(NextResponse.json({ error: "invoice is outside this recruiter workspace", code: "recruiter_invoice_authorization_required" }, { status: 403 }));
       const provider = await createDemoPaymentProvider().createInvoice(invoice);
       notify("success", "Demo payment workflow ready", "The payment workflow was recorded without creating a processor charge.", "payment_demo_ready", "Review the demo status before connecting a live processor.");
       return NextResponse.json({ invoice, initiation: provider, paymentCapability: paymentCapability(), dataMode: backend.config.mode, message: "Demo payment initiation recorded; no processor charge was created." }, { status: 201 });
@@ -87,6 +88,7 @@ async function postFinanceDocument(request: Request) {
     if (data.action === "record-demo-payment") {
       const invoice = repositories.invoices.get(data.invoiceId);
       if (!invoice) return failed(NextResponse.json({ error: "invoice not found", invoiceId: data.invoiceId }, { status: 404 }));
+      if (!visibleInvoices(session!, repositories).some((item) => item.id === invoice.id)) return failed(NextResponse.json({ error: "invoice is outside this recruiter workspace", code: "recruiter_invoice_authorization_required" }, { status: 403 }));
       const paymentPlan = data.paymentPlanId ? repositories.paymentPlans.get(data.paymentPlanId) : repositories.paymentPlans.list().find((plan) => plan.invoiceId === invoice.id);
       if (data.paymentPlanId && !paymentPlan) return failed(NextResponse.json({ error: "payment plan not found", paymentPlanId: data.paymentPlanId }, { status: 404 }));
       if (paymentPlan && paymentPlan.invoiceId !== invoice.id) return failed(NextResponse.json({ error: "payment plan is not linked to this invoice" }, { status: 422 }));
@@ -100,6 +102,7 @@ async function postFinanceDocument(request: Request) {
     if (data.action === "generate-document") {
       const application = data.applicationId ? repositories.applications.get(data.applicationId) : undefined;
       if (data.applicationId && !application) return failed(NextResponse.json({ error: "application not found", applicationId: data.applicationId }, { status: 404 }));
+      if (application && !canRecruiterAccessApplication(session!, application, repositories)) return failed(NextResponse.json({ error: "application is outside this recruiter workspace", code: "recruiter_application_authorization_required" }, { status: 403 }));
       const job = data.jobId ? repositories.jobs.get(data.jobId) : application ? repositories.jobs.get(application.jobId) : undefined;
       if (data.jobId && !job) return failed(NextResponse.json({ error: "job not found", jobId: data.jobId }, { status: 404 }));
       const candidateId = data.candidateId ?? application?.candidateId;
@@ -110,6 +113,11 @@ async function postFinanceDocument(request: Request) {
       if (data.placementId && !repositories.placements.get(data.placementId)) return failed(NextResponse.json({ error: "placement not found", placementId: data.placementId }, { status: 404 }));
       if (data.invoiceId && !repositories.invoices.get(data.invoiceId)) return failed(NextResponse.json({ error: "invoice not found", invoiceId: data.invoiceId }, { status: 404 }));
       const linkage = assertWorkflowDocumentLinkage(data, repositories);
+      if (!linkage.applicationId) return failed(NextResponse.json({ error: "document workflow records require an application-linked consent or placement context", code: "application_context_required" }, { status: 422 }));
+      if (linkage.applicationId) {
+        const linkedApplication = repositories.applications.get(linkage.applicationId);
+        if (!linkedApplication || !canRecruiterAccessApplication(session!, linkedApplication, repositories)) return failed(NextResponse.json({ error: "document context is outside this recruiter workspace", code: "recruiter_document_authorization_required" }, { status: 403 }));
+      }
       const document = createWorkflowDocument({ id: `document-${data.kind}-${linkage.applicationId ?? linkage.invoiceId ?? Date.now()}`, kind: data.kind, generatedAt: data.generatedAt ?? new Date().toISOString(), versionLabel: data.versionLabel, ...linkage });
       repositories.documents.save(document);
       notify("success", "Document workflow record generated", "The demo document record is ready, with attorney review still required.", "document_workflow_generated", "Review the attorney-review requirement before any production use.");
@@ -117,6 +125,7 @@ async function postFinanceDocument(request: Request) {
     }
     const document = repositories.documents.get(data.documentId);
     if (!document) return failed(NextResponse.json({ error: "document not found", documentId: data.documentId }, { status: 404 }));
+    if (!visibleWorkflowDocuments(session!, repositories).some((item) => item.id === document.id)) return failed(NextResponse.json({ error: "document is outside this recruiter workspace", code: "recruiter_document_authorization_required" }, { status: 403 }));
     const updated = reviewWorkflowDocument(document, data.decision, data.note, data.reviewedAt ?? new Date().toISOString());
     repositories.documents.save(updated);
     notify("success", "Document review recorded", "The demo document workflow now reflects the selected review decision.", "document_review_recorded", "Keep counsel approval separate from this demo workflow action.");
