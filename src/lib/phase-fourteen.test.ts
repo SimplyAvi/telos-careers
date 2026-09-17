@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { POST as applicationsPOST, GET as applicationsGET } from "@/app/api/applications/route";
 import { DEMO_PERSONA_HEADER } from "@/lib/auth";
-import { resetDemoRepositories } from "@/lib/demo-store";
+import { getDemoRepositories, resetDemoRepositories } from "@/lib/demo-store";
 import { createCoverLetterSuggestion } from "@/lib/application-pipeline";
 import { demoCandidate, demoJobs } from "@/data/demo";
 
@@ -49,6 +49,26 @@ describe("Phase 14 assisted application pipeline", () => {
     expect(body.audit.map((item: { action: string }) => item.action)).toEqual(expect.arrayContaining(["prepared", "approved", "submitted"]));
   });
 
+  it("invalidates approval after packet changes and requires backing consent evidence", async () => {
+    const created = await applicationsPOST(request("candidate", { action: "create-packet", candidateId: "cand-demo", jobId: "job-1", occurredAt: "2026-09-06T12:00:00.000Z" }));
+    const packet = (await created.json()).packet;
+    await applicationsPOST(request("candidate", { action: "approve", packetId: packet.id, approvalSource: "candidate_review", approvedAt: "2026-09-06T12:01:00.000Z" }));
+    const saved = await applicationsPOST(request("candidate", { action: "save-cover-letter", packetId: packet.id, content: "Dear hiring team,\n\nUpdated candidate-reviewed letter.\n\nThank you.", occurredAt: "2026-09-06T12:02:00.000Z" }));
+    expect(saved.status).toBe(200);
+    const changedPacket = (await saved.json()).packet;
+    const staleApproval = await applicationsPOST(request("candidate", { action: "submit", packetId: changedPacket.id, submittedAt: "2026-09-06T12:03:00.000Z" }));
+    expect(staleApproval.status).toBe(422);
+    expect((await staleApproval.json()).code).toBe("candidate_approval_required");
+
+    await applicationsPOST(request("candidate", { action: "approve", packetId: changedPacket.id, approvalSource: "candidate_review", approvedAt: "2026-09-06T12:04:00.000Z" }));
+    const repositories = resetDemoRepositories();
+    repositories.applicationPackets.save({ ...changedPacket, status: "approved_by_candidate", approvedPacketVersion: changedPacket.packetVersion, approvedCoverLetterVersionId: changedPacket.coverLetterVersionId, approvedDestinationId: changedPacket.destination.id });
+    repositories.applications.save({ id: changedPacket.applicationId, candidateId: "cand-demo", jobId: "job-1", stage: "review", appliedAt: "2026-09-06T12:00:00.000Z", ownerId: "cand-demo", notes: [] });
+    const missingConsent = await applicationsPOST(request("candidate", { action: "submit", packetId: changedPacket.id, submittedAt: "2026-09-06T12:05:00.000Z" }));
+    expect(missingConsent.status).toBe(422);
+    expect((await missingConsent.json()).code).toBe("candidate_consent_required");
+  });
+
   it("keeps login-gated external destinations ready to submit and returns a guide", async () => {
     const created = await applicationsPOST(request("candidate", { action: "create-packet", candidateId: "cand-demo", jobId: "job-2", occurredAt: "2026-09-06T12:00:00.000Z" }));
     const packet = (await created.json()).packet;
@@ -60,6 +80,19 @@ describe("Phase 14 assisted application pipeline", () => {
     expect(body.submission.status).toBe("ready_to_submit");
     expect(body.packet.status).toBe("approved_by_candidate");
     expect(body.guide.checklist.join(" ")).toContain("CAPTCHA");
+  });
+
+  it("blocks assisted readiness when application consent is revoked", async () => {
+    const created = await applicationsPOST(request("candidate", { action: "create-packet", candidateId: "cand-demo", jobId: "job-2", occurredAt: "2026-09-06T12:00:00.000Z" }));
+    const packet = (await created.json()).packet;
+    await applicationsPOST(request("candidate", { action: "approve", packetId: packet.id, approvalSource: "candidate_review", approvedAt: "2026-09-06T12:01:00.000Z" }));
+    const repositories = getDemoRepositories();
+    const application = repositories.applications.get(packet.applicationId)!;
+    repositories.applications.save({ ...application, consentStatus: "expired" });
+
+    const blocked = await applicationsPOST(request("candidate", { action: "submit", packetId: packet.id, submittedAt: "2026-09-06T12:02:00.000Z" }));
+    expect(blocked.status).toBe(422);
+    expect((await blocked.json()).code).toBe("candidate_consent_required");
   });
 
   it("supports recruiter preparation while keeping approval candidate-owned", async () => {
@@ -89,6 +122,15 @@ describe("Phase 14 assisted application pipeline", () => {
     const admin = await applicationsGET(request("admin"));
     expect(admin.status).toBe(200);
     expect((await admin.json()).packets).toBeUndefined();
+  });
+
+  it("filters recruiter jobs by organization authorization", async () => {
+    const repositories = resetDemoRepositories();
+    repositories.jobs.save({ ...repositories.jobs.get("job-3")!, id: "job-cross-org", organizationId: "org-other", recruiterId: "rec-1" });
+
+    const response = await applicationsGET(request("recruiter"));
+    expect(response.status).toBe(200);
+    expect((await response.json()).jobs.map((job: { id: string }) => job.id)).not.toContain("job-cross-org");
   });
 
   it("honors the application pipeline feature flag", async () => {

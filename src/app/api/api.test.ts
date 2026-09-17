@@ -264,6 +264,15 @@ describe("MVP API contracts", () => {
     const unrelatedJob = await financeDocumentsPOST(demoRequest("http://localhost/api/finance-documents", "recruiter", { method: "POST", body: JSON.stringify({ action: "generate-document", kind: "employer-service-agreement", versionLabel: "demo-v3", employerId: "emp-1", applicationId: "app-1", jobId: "job-2" }) }));
     expect(unrelatedJob.status).toBe(422);
     expect((await unrelatedJob.json()).error).toBe("job is not linked to application");
+
+    const employerOnly = await financeDocumentsPOST(demoRequest("http://localhost/api/finance-documents", "recruiter", { method: "POST", body: JSON.stringify({ action: "generate-document", kind: "employer-service-agreement", versionLabel: "demo-employer-v1", employerId: "emp-1" }) }));
+    expect(employerOnly.status).toBe(201);
+    const employerOnlyBody = await employerOnly.json();
+    expect(employerOnlyBody.document).toMatchObject({ kind: "employer-service-agreement", employerId: "emp-1" });
+    expect(employerOnlyBody.document).not.toHaveProperty("applicationId");
+    const unrelatedCandidate = await financeDocumentsPOST(demoRequest("http://localhost/api/finance-documents", "recruiter", { method: "POST", body: JSON.stringify({ action: "generate-document", kind: "employer-service-agreement", versionLabel: "demo-employer-v2", employerId: "emp-1", jobId: "job-1", candidateId: "cand-demo" }) }));
+    expect(unrelatedCandidate.status).toBe(422);
+    expect((await unrelatedCandidate.json()).error).toBe("candidate linkage requires an application");
   });
 
   it("validates search filters and keeps category boundaries explicit", async () => {
@@ -409,6 +418,7 @@ describe("MVP API contracts", () => {
     expect((await crmPOST(demoRequest("http://localhost/api/crm-pipeline", "recruiter", { ...headers, body: JSON.stringify({ action: "request-consent", applicationId: "app-2" }) }))).status).toBe(200);
     const consent = await crmPOST(demoRequest("http://localhost/api/crm-pipeline", "recruiter", { ...headers, body: JSON.stringify({ action: "record-consent", applicationId: "app-2", consentSource: "candidate approval", consentAt: "2026-09-05T14:00:00Z", reason: "Candidate approved the employer submission.", transitionAt: "2026-09-05T14:05:00Z" }) }));
     expect(consent.status).toBe(200);
+    expect(repositories.documents.get("document-consent-app-2")).toMatchObject({ kind: "candidate-submission-consent", candidateId: "cand-demo", applicationId: "app-2", attorneyReviewRequired: true });
     const submitted = await crmPOST(demoRequest("http://localhost/api/crm-pipeline", "recruiter", { ...headers, body: JSON.stringify({ applicationId: "app-2", nextStage: "submitted", transitionAt: "2026-09-05T14:10:00Z" }) }));
     expect(submitted.status).toBe(200);
     expect((await submitted.json()).submission).toMatchObject({ status: "submitted", consentAt: "2026-09-05T14:00:00Z" });
@@ -450,5 +460,19 @@ describe("MVP API contracts", () => {
     expect(body.application.candidate).not.toHaveProperty("email");
     const denied = await employerCandidatesPOST(demoRequest("http://localhost/api/employer-candidates", "employer", { method: "POST", body: JSON.stringify({ action: "interested", applicationId: "app-2" }) }));
     expect(denied.status).toBe(403);
+  });
+
+  it("blocks revoked or mismatched consent from employer-visible projections", async () => {
+    resetDemoRepositories();
+    const repositories = getDemoRepositories();
+    const application = repositories.applications.get("app-1")!;
+    repositories.applications.save({ ...application, consentStatus: "expired" });
+    const expired = await employerCandidatesGET(demoRequest("http://localhost/api/employer-candidates?applicationId=app-1", "employer"));
+    expect(expired.status).toBe(403);
+    expect((await expired.json()).code).toBe("authorized_submission_required");
+
+    repositories.applications.save({ ...application, consentActor: "other-candidate" });
+    const mismatched = await employerCandidatesGET(demoRequest("http://localhost/api/employer-candidates?applicationId=app-1", "employer"));
+    expect(mismatched.status).toBe(403);
   });
 });

@@ -10,7 +10,7 @@ Inject configuration at runtime from Automic Vault or the hosting provider's sec
 | --- | --- | --- |
 | `TELOS_RUNTIME_MODE` | Local optional; production required | `demo` is the safe local default. Set `production` only after the production gates below are satisfied. `APP_ENV=production`/`prod` and `NODE_ENV=production` are also production markers when no valid explicit mode selects demo. |
 | `APP_BASE_URL` | Production required | HTTPS canonical application URL. Credentials, query parameters, and fragments are rejected. |
-| `DATABASE_URL` | Production required | PostgreSQL connection string. It is redacted in diagnostics. A partial live adapter exists for accounts, organizations, candidate profiles, résumé records, résumé versions, and résumé skill evidence when the runtime also has `psql` available. |
+| `DATABASE_URL` | Production required | PostgreSQL connection string. It is redacted in diagnostics. A partial live adapter exists for accounts, organizations, candidate profiles, résumé records, résumé versions, résumé skill evidence, CRM workflows, consent-linked documents, payment workflows, and application packets when the runtime also has `psql` available. |
 | `TELOS_TEST_DATABASE_URL` | Optional | Isolated PostgreSQL URL for migration validation. It is never used as application persistence. |
 | `AUTH_PROVIDER` | Production required | Reviewed provider name. `demo` and persona headers are not production authentication. Provider wiring remains a production prerequisite. |
 | `SESSION_SECRET` or `AUTH_SESSION_SECRET` | Production required | Secret used by the future secure session implementation. Supply it from secret storage and rotate it through the provider's runbook. |
@@ -23,7 +23,7 @@ Inject configuration at runtime from Automic Vault or the hosting provider's sec
 | `SCHEDULING_PROVIDER`, `SCHEDULING_API_URL`, `SCHEDULING_API_KEY` | Future path | Configuration does not schedule an interview. The live scheduling client is not implemented. |
 | `TELOS_ENABLE_LIVE_PROVIDERS` | Optional | Defaults to enabled; `false` prevents live provider construction and invocation, preserves demo fallback, and reports a disabled-by-feature-flag state. Missing credentials still select safe demo fallback. |
 | `TELOS_ENABLE_PAYMENTS`, `TELOS_ENABLE_SCHEDULING`, `TELOS_ENABLE_DOCUMENTS` | Optional | Explicit feature flags reported by readiness. Payment and scheduling flags must remain off until their adapters are approved. |
-| `TELOS_ENABLE_APPLICATION_PIPELINE` | Optional | Defaults to enabled in demo mode; `false` disables the assisted application API and Apply Hub. Configured database mode still fails closed until packet, audit, and activity persistence is implemented. |
+| `TELOS_ENABLE_APPLICATION_PIPELINE` | Optional | Defaults to enabled in demo mode; `false` disables the assisted application API and Apply Hub. Configured database mode still fails closed for unsupported activity persistence, while packet and audit persistence is available when the required schema is ready. |
 
 The status APIs report states such as `demo`, `configured`, `live-capable`, `missing-credentials`, `disabled`, `invalid`, and `unimplemented`. `live-capable` means the typed client can be selected after complete configuration and an enabled live-provider flag; it is not a guarantee that the remote service is available. Every response containing provider or discovery data carries its actual `dataMode` and fallback metadata.
 
@@ -42,7 +42,7 @@ Use `curl -fsS "$APP_BASE_URL/api/health"` as a load-balancer liveness probe. Us
 2. Validate the migration set and checksums in an isolated environment using `TELOS_TEST_DATABASE_URL` before any production change window.
 3. Capture the migration plan and review pending migrations. The current application reports a no-network dry-run only; it does not apply migrations automatically or claim live migration evidence.
 4. Apply migrations transactionally with an approved deployment process before enabling `DATABASE_URL` for application traffic.
-5. The checked-in repository adapter covers identity, organization, candidate profile, résumé, résumé version, résumé skill-evidence, and narrow onboarding support tables. Other workflow tables remain fail-closed until their repositories are implemented.
+5. The checked-in repository adapter covers identity, organization, candidate profile, résumé, résumé version, résumé skill-evidence, CRM workflows, consent-linked documents, payment workflows, and application packets. Workforce, event, training, and activity tables remain fail-closed until their repositories are implemented.
 6. Take a provider-supported backup and record its restore point before applying migrations.
 7. After deployment, verify the detailed readiness response reports the expected live adapter state and migration evidence. Missing migration evidence is a release stop even when the partial adapter can be selected.
 
@@ -74,9 +74,9 @@ Run this checklist in a production-like environment with synthetic records only:
 1. `GET /api/health` returns `200`, a safe version, and no secret-like values.
 2. Unauthenticated access to `/api/readiness` is denied; recruiter/admin access returns aggregate-only readiness.
 3. Candidate, recruiter, employer, and admin role checks still enforce their existing privacy boundaries.
-4. Configured database mode reports `postgres-live-partial` only when the adapter can operate; unavailable or unimplemented tables fail closed and never fall back to demo data.
+4. Configured database mode reports `postgres-live-partial` only when the adapter can operate; unavailable or unimplemented tables fail closed and never fall back to demo data. Supported packet, document, and payment workflow records are durable when their schema is ready.
 5. Provider success, timeout, malformed response, missing credential, and configured-but-unimplemented paths report honest live/demo states.
-6. Payment and document actions remain explicitly demo-only until their separate approvals and adapters are complete.
+6. Payment actions remain non-charging workflow operations until a processor is approved; demo payment recording is demo-only. Document actions remain attorney-review workflow records and never claim signing or counsel approval.
 7. Build, lint, typecheck, tests, and the production build pass with no live credentials.
 8. Confirm monitoring alerts, rollback owner, backup point, release identifier, and incident contact before traffic is enabled.
 

@@ -4,6 +4,7 @@ import { getPaymentCapability } from "@/lib/integrations";
 import { createWorkflowDocument, recordDemoPayment, reviewWorkflowDocument, visibleInvoices, visibleWorkflowDocuments } from "@/lib/phase-ten";
 import { getAuthSession } from "@/lib/auth";
 import { calculatePlacementFee } from "@/lib/billing";
+import type { AuthSession } from "@/types/domain";
 
 describe("Phase 10 payment and document workflow", () => {
   it("reports payment readiness honestly and preserves exact installment cents", async () => {
@@ -33,6 +34,7 @@ describe("Phase 10 payment and document workflow", () => {
     const reviewed = reviewWorkflowDocument(document, "approve", "Workflow review complete; counsel must still approve production terms.", "2026-09-05T13:00:00Z");
     expect(reviewed).toMatchObject({ status: "under-review", attorneyReviewed: true, attorneyReviewedAt: "2026-09-05T13:00:00Z" });
     expect(reviewed.reviewNotes.at(-1)).toContain("counsel");
+    expect(createWorkflowDocument({ id: "document-live-test", kind: "attorney-review", generatedAt: "2026-09-05T12:00:00Z", versionLabel: "live-v1", employerId: "emp-1", mode: "live" }).templateLabel).not.toMatch(/^Demo /);
   });
 
   it("keeps document and billing visibility inside role boundaries", () => {
@@ -46,5 +48,13 @@ describe("Phase 10 payment and document workflow", () => {
     expect(visibleWorkflowDocuments(recruiter, repositories)).toHaveLength(4);
     expect(visibleWorkflowDocuments(employer, repositories).every((document) => document.employerId === "emp-1")).toBe(true);
     expect(visibleWorkflowDocuments(candidate, repositories).every((document) => document.kind === "candidate-submission-consent")).toBe(true);
+  });
+
+  it("blocks provider employers from seeing same-ID records in another organization", () => {
+    const repositories = createDemoRepositories();
+    repositories.employers.save({ ...repositories.employers.get("emp-1")!, organizationId: "org-other" });
+    repositories.documents.save(createWorkflowDocument({ id: "document-cross-org-employer", kind: "employer-service-agreement", generatedAt: "2026-09-05T12:00:00Z", versionLabel: "live-v1", employerId: "emp-1", mode: "live" }));
+    const employer: AuthSession = { mode: "provider", persona: "live-session", actor: { id: "employer-user", displayName: "Employer", role: "employer", employerId: "emp-1", organizationId: "org-current" } };
+    expect(visibleWorkflowDocuments(employer, repositories)).toEqual([]);
   });
 });

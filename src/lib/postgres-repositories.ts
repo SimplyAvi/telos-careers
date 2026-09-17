@@ -2,23 +2,33 @@ import { execFileSync } from "node:child_process";
 import { Buffer } from "node:buffer";
 import type {
   Agency,
+  Agreement,
   Application,
+  ApplicationAuditRecord,
+  ApplicationDestination,
+  ApplicationPacket,
   AuthAccount,
   AuthEvent,
   AuthSessionRecord,
   AuthUser,
   AuthorizedSubmission,
   CandidateProfile,
+  CoverLetterVersion,
   DemoAccount,
   Employer,
   EmployerReview,
+  FeeTerms,
   FollowUpTask,
   Interview,
+  Invoice,
   JobOrder,
   JobPosting,
   Organization,
   OrganizationInvitation,
   OrganizationMembership,
+  PaymentPlan,
+  PaymentPlanInstallment,
+  PaymentRecord,
   Placement,
   Recruiter,
   Resume,
@@ -26,11 +36,12 @@ import type {
   ResumeVersion,
   Submission,
   VerificationRequest,
+  WorkflowDocument,
 } from "@/types/domain";
 import type { DemoRepositories, Repository } from "@/lib/repositories";
 import { assertValidId, isValidId } from "@/lib/validation";
 
-export type DbValue = string | number | boolean | null | string[] | Record<string, unknown>;
+export type DbValue = string | number | boolean | null | unknown[] | object;
 export type DbRow = Record<string, DbValue>;
 
 function jsonLiteral(value: unknown): string {
@@ -255,6 +266,20 @@ function asMetadata(row: DbRow, key: string): Record<string, string | number | b
   return {};
 }
 
+function asJsonArray(row: DbRow, key: string): unknown[] {
+  const value = row[key];
+  if (Array.isArray(value)) return value;
+  if (typeof value === "string") {
+    try {
+      const parsed = JSON.parse(value) as unknown;
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+  return [];
+}
+
 function asJsonObject(row: DbRow, key: string): Record<string, unknown> | undefined {
   const value = row[key];
   if (value && typeof value === "object" && !Array.isArray(value)) return value as Record<string, unknown>;
@@ -267,6 +292,10 @@ function asJsonObject(row: DbRow, key: string): Record<string, unknown> | undefi
     }
   }
   return undefined;
+}
+
+function asOptionalNumber(row: DbRow, key: string): number | undefined {
+  return row[key] == null ? undefined : asNumber(row, key);
 }
 
 function asAuthorizedSubmission(row: DbRow, key: string): AuthorizedSubmission | undefined {
@@ -961,6 +990,214 @@ const placementMapping: TableMapping<Placement> = {
   }),
 };
 
+const feeTermsMapping: TableMapping<FeeTerms> = {
+  table: "fee_terms",
+  toRow: (record) => ({
+    id: record.id,
+    basis: record.basis,
+    percent: record.percent ?? null,
+    flat_amount: record.flatAmount ?? null,
+    currency: record.currency,
+    guarantee_days: record.guaranteeDays,
+    payer: record.payer,
+    attorney_review_required: record.attorneyReviewRequired,
+    updated_at: new Date().toISOString(),
+  }),
+  fromRow: (row) => ({
+    id: asString(row, "id"),
+    basis: asString(row, "basis") as FeeTerms["basis"],
+    ...(row.percent != null ? { percent: asNumber(row, "percent") } : {}),
+    ...(row.flat_amount != null ? { flatAmount: asNumber(row, "flat_amount") } : {}),
+    currency: asString(row, "currency") as FeeTerms["currency"],
+    guaranteeDays: asNumber(row, "guarantee_days"),
+    payer: asString(row, "payer") as FeeTerms["payer"],
+    attorneyReviewRequired: asBoolean(row, "attorney_review_required"),
+  }),
+};
+
+const agreementMapping: TableMapping<Agreement> = {
+  table: "agreements",
+  toRow: (record) => ({
+    id: record.id,
+    kind: record.kind,
+    party_id: record.partyId,
+    status: record.status,
+    attorney_review_required: record.attorneyReviewRequired,
+    terms_summary: record.termsSummary,
+    review_notes: record.reviewNotes ?? [],
+    updated_at: new Date().toISOString(),
+  }),
+  fromRow: (row) => ({
+    id: asString(row, "id"),
+    kind: asString(row, "kind") as Agreement["kind"],
+    partyId: asString(row, "party_id"),
+    status: asString(row, "status") as Agreement["status"],
+    attorneyReviewRequired: asBoolean(row, "attorney_review_required"),
+    termsSummary: asString(row, "terms_summary"),
+    reviewNotes: asStringArray(row, "review_notes"),
+  }),
+};
+
+const invoiceMapping: TableMapping<Invoice> = {
+  table: "invoices",
+  orderBy: "due_date",
+  toRow: (record) => ({
+    id: record.id,
+    placement_id: record.placementId,
+    amount: record.amount,
+    currency: record.currency ?? "USD",
+    issued_at: optional(record.issuedAt),
+    due_date: record.dueDate,
+    status: record.status,
+    fee_terms_id: optional(record.feeTermsId),
+    updated_at: new Date().toISOString(),
+  }),
+  fromRow: (row) => ({
+    id: asString(row, "id"),
+    placementId: asString(row, "placement_id"),
+    amount: asNumber(row, "amount"),
+    currency: (asOptionalString(row, "currency") ?? "USD") as Invoice["currency"],
+    ...(asOptionalString(row, "issued_at") ? { issuedAt: timestamp(asString(row, "issued_at")) } : {}),
+    dueDate: asString(row, "due_date").slice(0, 10),
+    status: asString(row, "status") as Invoice["status"],
+    ...(asOptionalString(row, "fee_terms_id") ? { feeTermsId: asOptionalString(row, "fee_terms_id") } : {}),
+  }),
+};
+
+const paymentRecordMapping: TableMapping<PaymentRecord> = {
+  table: "payment_records",
+  orderBy: "recorded_at",
+  toRow: (record) => ({
+    id: record.id,
+    invoice_id: record.invoiceId,
+    payment_plan_id: optional(record.paymentPlanId),
+    installment_id: optional(record.installmentId),
+    amount: record.amount,
+    currency: record.currency,
+    status: record.status,
+    recorded_at: record.recordedAt,
+    provider_mode: record.providerMode,
+    provider_reference: record.providerReference,
+    updated_at: new Date().toISOString(),
+  }),
+  fromRow: (row) => ({
+    id: asString(row, "id"),
+    invoiceId: asString(row, "invoice_id"),
+    ...(asOptionalString(row, "payment_plan_id") ? { paymentPlanId: asOptionalString(row, "payment_plan_id") } : {}),
+    ...(asOptionalString(row, "installment_id") ? { installmentId: asOptionalString(row, "installment_id") } : {}),
+    amount: asNumber(row, "amount"),
+    currency: asString(row, "currency") as PaymentRecord["currency"],
+    status: asString(row, "status") as PaymentRecord["status"],
+    recordedAt: timestamp(asString(row, "recorded_at")),
+    providerMode: asString(row, "provider_mode") as PaymentRecord["providerMode"],
+    providerReference: asString(row, "provider_reference"),
+  }),
+};
+
+const paymentPlanInstallmentMapping: TableMapping<PaymentPlanInstallment> = {
+  table: "payment_plan_installments",
+  orderBy: "installment_number",
+  toRow: (record) => ({
+    id: record.id,
+    payment_plan_id: record.paymentPlanId,
+    installment_number: record.installmentNumber,
+    amount: record.amount,
+    due_date: record.dueDate,
+    status: record.status,
+    updated_at: new Date().toISOString(),
+  }),
+  fromRow: (row) => ({
+    id: asString(row, "id"),
+    paymentPlanId: asString(row, "payment_plan_id"),
+    installmentNumber: asNumber(row, "installment_number"),
+    amount: asNumber(row, "amount"),
+    dueDate: asString(row, "due_date").slice(0, 10),
+    status: asString(row, "status") as PaymentPlanInstallment["status"],
+  }),
+};
+
+class PostgresPaymentPlanRepository extends PostgresTableRepository<PaymentPlan> {
+  constructor(store: PostgresStore, private readonly installments: Repository<PaymentPlanInstallment>) {
+    super(store, {
+      table: "payment_plans",
+      orderBy: "next_due_date",
+      toRow: (record) => ({
+        id: record.id,
+        invoice_id: record.invoiceId,
+        installments: record.installments,
+        installment_amount: record.installmentAmount ?? record.installmentAmounts?.[0] ?? null,
+        next_due_date: record.nextDueDate ?? record.installmentSchedule.find((item) => item.status !== "paid")?.dueDate ?? null,
+        status: record.status,
+        updated_at: new Date().toISOString(),
+      }),
+      fromRow: (row) => {
+        const id = asString(row, "id");
+        const schedule = this.installments.list().filter((item) => item.paymentPlanId === id).sort((left, right) => left.installmentNumber - right.installmentNumber);
+        return {
+          id,
+          invoiceId: asString(row, "invoice_id"),
+          installments: asNumber(row, "installments"),
+          ...(row.installment_amount != null ? { installmentAmount: asNumber(row, "installment_amount") } : {}),
+          installmentAmounts: schedule.map((item) => item.amount),
+          installmentSchedule: schedule,
+          ...(asOptionalString(row, "next_due_date") ? { nextDueDate: asString(row, "next_due_date").slice(0, 10) } : {}),
+          status: asString(row, "status") as PaymentPlan["status"],
+        };
+      },
+    });
+  }
+
+  save(record: PaymentPlan): PaymentPlan {
+    super.save(record);
+    record.installmentSchedule.forEach((installment) => this.installments.save(installment));
+    return record;
+  }
+}
+
+const workflowDocumentMapping: TableMapping<WorkflowDocument> = {
+  table: "workflow_documents",
+  orderBy: "generated_at",
+  toRow: (record) => ({
+    id: record.id,
+    kind: record.kind,
+    status: record.status,
+    version_label: record.versionLabel,
+    generated_at: record.generatedAt,
+    required_signer_role: record.requiredSignerRole,
+    template_label: record.templateLabel,
+    candidate_id: optional(record.candidateId),
+    employer_id: optional(record.employerId),
+    job_id: optional(record.jobId),
+    application_id: optional(record.applicationId),
+    placement_id: optional(record.placementId),
+    invoice_id: optional(record.invoiceId),
+    attorney_review_required: record.attorneyReviewRequired,
+    attorney_reviewed: record.attorneyReviewed,
+    attorney_reviewed_at: optional(record.attorneyReviewedAt),
+    review_notes: record.reviewNotes,
+    updated_at: new Date().toISOString(),
+  }),
+  fromRow: (row) => ({
+    id: asString(row, "id"),
+    kind: asString(row, "kind") as WorkflowDocument["kind"],
+    status: asString(row, "status") as WorkflowDocument["status"],
+    versionLabel: asString(row, "version_label"),
+    generatedAt: timestamp(asString(row, "generated_at")),
+    requiredSignerRole: asString(row, "required_signer_role") as WorkflowDocument["requiredSignerRole"],
+    templateLabel: asString(row, "template_label"),
+    ...(asOptionalString(row, "candidate_id") ? { candidateId: asOptionalString(row, "candidate_id") } : {}),
+    ...(asOptionalString(row, "employer_id") ? { employerId: asOptionalString(row, "employer_id") } : {}),
+    ...(asOptionalString(row, "job_id") ? { jobId: asOptionalString(row, "job_id") } : {}),
+    ...(asOptionalString(row, "application_id") ? { applicationId: asOptionalString(row, "application_id") } : {}),
+    ...(asOptionalString(row, "placement_id") ? { placementId: asOptionalString(row, "placement_id") } : {}),
+    ...(asOptionalString(row, "invoice_id") ? { invoiceId: asOptionalString(row, "invoice_id") } : {}),
+    attorneyReviewRequired: asBoolean(row, "attorney_review_required"),
+    attorneyReviewed: asBoolean(row, "attorney_reviewed"),
+    ...(asOptionalString(row, "attorney_reviewed_at") ? { attorneyReviewedAt: timestamp(asString(row, "attorney_reviewed_at")) } : {}),
+    reviewNotes: asStringArray(row, "review_notes"),
+  }),
+};
+
 const followUpTaskMapping: TableMapping<FollowUpTask> = {
   table: "follow_up_tasks",
   orderBy: "due_at",
@@ -1015,9 +1252,154 @@ const employerReviewMapping: TableMapping<EmployerReview> = {
   }),
 };
 
+function asDestination(row: DbRow): ApplicationDestination {
+  const destination = asJsonObject(row, "destination") ?? {};
+  return {
+    id: typeof destination.id === "string" ? destination.id : "",
+    label: typeof destination.label === "string" ? destination.label : "",
+    kind: typeof destination.kind === "string" ? destination.kind as ApplicationDestination["kind"] : "company_site",
+    provider: typeof destination.provider === "string" ? destination.provider : "",
+    capability: typeof destination.capability === "string" ? destination.capability as ApplicationDestination["capability"] : "unsupported",
+    dataMode: typeof destination.dataMode === "string" ? destination.dataMode as ApplicationDestination["dataMode"] : "demo",
+    ready: destination.ready === true,
+    requiresUserLogin: destination.requiresUserLogin === true,
+    supportsSubmission: destination.supportsSubmission === true,
+    message: typeof destination.message === "string" ? destination.message : "",
+    nextAction: typeof destination.nextAction === "string" ? destination.nextAction : "",
+  };
+}
+
+const applicationPacketMapping: TableMapping<ApplicationPacket> = {
+  table: "application_packets",
+  orderBy: "updated_at",
+  toRow: (record) => ({
+    id: record.id,
+    application_id: record.applicationId,
+    candidate_id: record.candidateId,
+    job_id: record.jobId,
+    employer_id: optional(record.employerId),
+    packet_version: record.packetVersion,
+    status: record.status,
+    destination: record.destination,
+    candidate_summary: record.candidateSummary,
+    resume_evidence_summary: record.resumeEvidenceSummary,
+    reviewed_skills: record.reviewedSkills,
+    work_preferences: record.workPreferences,
+    availability: optional(record.availability),
+    salary_expectation: record.salaryExpectation ?? null,
+    match_rationale: record.matchRationale,
+    attachments: record.attachments,
+    cover_letter_version_id: optional(record.coverLetterVersionId),
+    approved_packet_version: record.approvedPacketVersion ?? null,
+    approved_cover_letter_version_id: optional(record.approvedCoverLetterVersionId),
+    approved_destination_id: optional(record.approvedDestinationId),
+    submission_status: record.submissionStatus,
+    failure_reason: optional(record.failureReason),
+    retryable: record.retryable,
+    created_at: record.createdAt,
+    updated_at: record.updatedAt,
+  }),
+  fromRow: (row) => ({
+    id: asString(row, "id"),
+    applicationId: asString(row, "application_id"),
+    candidateId: asString(row, "candidate_id"),
+    jobId: asString(row, "job_id"),
+    ...(asOptionalString(row, "employer_id") ? { employerId: asOptionalString(row, "employer_id") } : {}),
+    packetVersion: asNumber(row, "packet_version"),
+    status: asString(row, "status") as ApplicationPacket["status"],
+    destination: asDestination(row),
+    candidateSummary: asJsonObject(row, "candidate_summary") as ApplicationPacket["candidateSummary"],
+    resumeEvidenceSummary: asStringArray(row, "resume_evidence_summary"),
+    reviewedSkills: asStringArray(row, "reviewed_skills"),
+    workPreferences: asStringArray(row, "work_preferences") as ApplicationPacket["workPreferences"],
+    ...(asOptionalString(row, "availability") ? { availability: asOptionalString(row, "availability") } : {}),
+    ...(asOptionalNumber(row, "salary_expectation") !== undefined ? { salaryExpectation: asOptionalNumber(row, "salary_expectation") } : {}),
+    matchRationale: asStringArray(row, "match_rationale"),
+    attachments: asJsonArray(row, "attachments") as ApplicationPacket["attachments"],
+    ...(asOptionalString(row, "cover_letter_version_id") ? { coverLetterVersionId: asOptionalString(row, "cover_letter_version_id") } : {}),
+    ...(asOptionalNumber(row, "approved_packet_version") !== undefined ? { approvedPacketVersion: asOptionalNumber(row, "approved_packet_version") } : {}),
+    ...(asOptionalString(row, "approved_cover_letter_version_id") ? { approvedCoverLetterVersionId: asOptionalString(row, "approved_cover_letter_version_id") } : {}),
+    ...(asOptionalString(row, "approved_destination_id") ? { approvedDestinationId: asOptionalString(row, "approved_destination_id") } : {}),
+    submissionStatus: asString(row, "submission_status") as ApplicationPacket["submissionStatus"],
+    ...(asOptionalString(row, "failure_reason") ? { failureReason: asOptionalString(row, "failure_reason") } : {}),
+    retryable: asBoolean(row, "retryable"),
+    createdAt: timestamp(asString(row, "created_at")),
+    updatedAt: timestamp(asString(row, "updated_at")),
+  }),
+};
+
+const coverLetterVersionMapping: TableMapping<CoverLetterVersion> = {
+  table: "cover_letter_versions",
+  orderBy: "updated_at",
+  toRow: (record) => ({
+    id: record.id,
+    application_id: record.applicationId,
+    version: record.version,
+    label: record.label,
+    content: record.content,
+    source: record.source,
+    evidence: record.evidence,
+    created_at: record.createdAt,
+    updated_at: record.updatedAt,
+  }),
+  fromRow: (row) => ({
+    id: asString(row, "id"),
+    applicationId: asString(row, "application_id"),
+    version: asNumber(row, "version"),
+    label: asString(row, "label"),
+    content: asString(row, "content"),
+    source: asString(row, "source") as CoverLetterVersion["source"],
+    evidence: asStringArray(row, "evidence"),
+    createdAt: timestamp(asString(row, "created_at")),
+    updatedAt: timestamp(asString(row, "updated_at")),
+  }),
+};
+
+const applicationAuditMapping: TableMapping<ApplicationAuditRecord> = {
+  table: "application_audit",
+  orderBy: "timestamp",
+  toRow: (record) => ({
+    id: record.id,
+    application_id: record.applicationId,
+    candidate_id: record.candidateId,
+    job_id: record.jobId,
+    employer_id: optional(record.employerId),
+    destination_id: record.destinationId,
+    packet_version: record.packetVersion,
+    cover_letter_version: optional(record.coverLetterVersion),
+    actor_id: record.actorId,
+    actor_role: record.actorRole,
+    timestamp: record.timestamp,
+    action: record.action,
+    approval_source: optional(record.approvalSource),
+    submission_status: record.submissionStatus,
+    failure_reason: optional(record.failureReason),
+    retryable: record.retryable,
+  }),
+  fromRow: (row) => ({
+    id: asString(row, "id"),
+    applicationId: asString(row, "application_id"),
+    candidateId: asString(row, "candidate_id"),
+    jobId: asString(row, "job_id"),
+    ...(asOptionalString(row, "employer_id") ? { employerId: asOptionalString(row, "employer_id") } : {}),
+    destinationId: asString(row, "destination_id"),
+    packetVersion: asNumber(row, "packet_version"),
+    ...(asOptionalString(row, "cover_letter_version") ? { coverLetterVersion: asOptionalString(row, "cover_letter_version") } : {}),
+    actorId: asString(row, "actor_id"),
+    actorRole: asString(row, "actor_role") as ApplicationAuditRecord["actorRole"],
+    timestamp: timestamp(asString(row, "timestamp")),
+    action: asString(row, "action") as ApplicationAuditRecord["action"],
+    ...(asOptionalString(row, "approval_source") ? { approvalSource: asOptionalString(row, "approval_source") as ApplicationAuditRecord["approvalSource"] } : {}),
+    submissionStatus: asString(row, "submission_status") as ApplicationAuditRecord["submissionStatus"],
+    ...(asOptionalString(row, "failure_reason") ? { failureReason: asOptionalString(row, "failure_reason") } : {}),
+    retryable: asBoolean(row, "retryable"),
+  }),
+};
+
 export function createPostgresRepositoriesFromStore(store: PostgresStore): DemoRepositories {
   const resumeVersions = new PostgresTableRepository(store, resumeVersionMapping);
   const resumeSkillEvidence = new PostgresTableRepository(store, resumeSkillEvidenceMapping);
+  const paymentPlanInstallments = new PostgresTableRepository(store, paymentPlanInstallmentMapping);
   const unavailable = <T extends { id: string }>(name: string): Repository<T> => new ReadOnlyUnavailableRepository<T>(name, "this live persistence slice has not implemented that table yet");
   return {
     authMode: "live",
@@ -1044,12 +1426,12 @@ export function createPostgresRepositoriesFromStore(store: PostgresStore): DemoR
     submissions: new PostgresTableRepository(store, submissionMapping),
     interviews: new PostgresTableRepository(store, interviewMapping),
     placements: new PostgresTableRepository(store, placementMapping),
-    invoices: unavailable("invoices"),
-    agreements: unavailable("agreements"),
-    feeTerms: unavailable("fee terms"),
-    paymentPlans: unavailable("payment plans"),
-    paymentRecords: unavailable("payment records"),
-    documents: unavailable("documents"),
+    invoices: new PostgresTableRepository(store, invoiceMapping),
+    agreements: new PostgresTableRepository(store, agreementMapping),
+    feeTerms: new PostgresTableRepository(store, feeTermsMapping),
+    paymentPlans: new PostgresPaymentPlanRepository(store, paymentPlanInstallments),
+    paymentRecords: new PostgresTableRepository(store, paymentRecordMapping),
+    documents: new PostgresTableRepository(store, workflowDocumentMapping),
     resources: unavailable("workforce resources"),
     events: unavailable("events"),
     trainingPrograms: unavailable("training programs"),
@@ -1059,9 +1441,9 @@ export function createPostgresRepositoriesFromStore(store: PostgresStore): DemoR
     followUpTasks: new PostgresTableRepository(store, followUpTaskMapping),
     employerReviews: new PostgresTableRepository(store, employerReviewMapping),
     activityEvents: unavailable("activity events"),
-    applicationPackets: unavailable("application packets"),
-    coverLetterVersions: unavailable("cover letter versions"),
-    applicationAudit: unavailable("application audit"),
+    applicationPackets: new PostgresTableRepository(store, applicationPacketMapping),
+    coverLetterVersions: new PostgresTableRepository(store, coverLetterVersionMapping),
+    applicationAudit: new PostgresTableRepository(store, applicationAuditMapping),
   };
 }
 
@@ -1074,6 +1456,8 @@ const requiredLiveTables = [
   "applications", "submissions", "interviews", "placements", "follow_up_tasks", "employer_reviews",
   "auth_users", "auth_accounts", "auth_sessions", "organizations", "organization_memberships",
   "organization_invitations", "verification_requests", "auth_events", "resume_versions", "resume_skill_evidence",
+  "fee_terms", "agreements", "invoices", "payment_plans", "payment_plan_installments", "payment_records",
+  "workflow_documents", "application_packets", "cover_letter_versions", "application_audit",
 ] as const;
 const requiredLiveColumns: Record<string, readonly string[]> = {
   candidates: ["id", "name", "email", "location", "target_title", "target_roles", "career_stage", "work_modes", "skills", "salary_target", "notes", "resume_id", "consent_status", "updated_at"],
@@ -1099,6 +1483,16 @@ const requiredLiveColumns: Record<string, readonly string[]> = {
   auth_events: ["id", "type", "user_id", "organization_id", "outcome", "occurred_at", "metadata"],
   resume_versions: ["id", "resume_id", "candidate_id", "version", "file_name", "text_content", "skills", "titles", "source", "created_at", "updated_at"],
   resume_skill_evidence: ["id", "resume_id", "resume_version_id", "candidate_id", "skill", "evidence_text", "status", "source", "created_at", "updated_at"],
+  fee_terms: ["id", "basis", "percent", "flat_amount", "currency", "guarantee_days", "payer", "attorney_review_required", "created_at", "updated_at"],
+  agreements: ["id", "kind", "party_id", "status", "attorney_review_required", "terms_summary", "review_notes", "created_at", "updated_at"],
+  invoices: ["id", "placement_id", "amount", "currency", "issued_at", "due_date", "status", "fee_terms_id", "created_at", "updated_at"],
+  payment_plans: ["id", "invoice_id", "installments", "installment_amount", "next_due_date", "status", "created_at", "updated_at"],
+  payment_plan_installments: ["id", "payment_plan_id", "installment_number", "amount", "due_date", "status", "created_at", "updated_at"],
+  payment_records: ["id", "invoice_id", "payment_plan_id", "installment_id", "amount", "currency", "status", "recorded_at", "provider_mode", "provider_reference", "created_at", "updated_at"],
+  workflow_documents: ["id", "kind", "status", "version_label", "generated_at", "required_signer_role", "template_label", "candidate_id", "employer_id", "job_id", "application_id", "placement_id", "invoice_id", "attorney_review_required", "attorney_reviewed", "attorney_reviewed_at", "review_notes", "created_at", "updated_at"],
+  application_packets: ["id", "application_id", "candidate_id", "job_id", "employer_id", "packet_version", "status", "destination", "candidate_summary", "resume_evidence_summary", "reviewed_skills", "work_preferences", "availability", "salary_expectation", "match_rationale", "attachments", "cover_letter_version_id", "approved_packet_version", "approved_cover_letter_version_id", "approved_destination_id", "submission_status", "failure_reason", "retryable", "created_at", "updated_at"],
+  cover_letter_versions: ["id", "application_id", "version", "label", "content", "source", "evidence", "created_at", "updated_at"],
+  application_audit: ["id", "application_id", "candidate_id", "job_id", "employer_id", "destination_id", "packet_version", "cover_letter_version", "actor_id", "actor_role", "timestamp", "action", "approval_source", "submission_status", "failure_reason", "retryable"],
 };
 
 export function getPostgresAdapterReadiness(databaseUrl: string | undefined): { ready: true } | { ready: false; reason: string } {

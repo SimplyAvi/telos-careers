@@ -2,7 +2,7 @@ import type { AuthSession, DocumentKind, DocumentStatus, Invoice, PaymentPlan, P
 import { createDemoPaymentProvider, getPaymentCapability } from "@/lib/integrations";
 import { assertValidDateTime } from "@/lib/validation";
 import type { DemoRepositories } from "@/lib/repositories";
-import { canEmployerAccessApplication, hasAuthorizedSubmission } from "@/lib/auth";
+import { canEmployerAccessApplication, canEmployerAccessEmployer, canRecruiterAccessApplication, canRecruiterAccessJob, canRecruiterAccessJobOrder, hasAuthorizedSubmission } from "@/lib/auth";
 
 export const documentKindLabels: Record<DocumentKind, string> = {
   "candidate-submission-consent": "Candidate submission consent",
@@ -32,6 +32,7 @@ export function createWorkflowDocument(input: {
   kind: DocumentKind;
   generatedAt: string;
   versionLabel: string;
+  mode?: "demo" | "live";
   candidateId?: string;
   employerId?: string;
   jobId?: string;
@@ -51,7 +52,7 @@ export function createWorkflowDocument(input: {
     versionLabel: input.versionLabel.trim(),
     generatedAt: input.generatedAt,
     requiredSignerRole: documentSignerRoles[input.kind],
-    templateLabel: `Demo ${documentKindLabels[input.kind]} placeholder - attorney review required`,
+    templateLabel: `${input.mode === "live" ? "" : "Demo "}${documentKindLabels[input.kind]} placeholder - attorney review required`,
     candidateId: input.candidateId,
     employerId: input.employerId,
     jobId: input.jobId,
@@ -87,6 +88,7 @@ export function assertWorkflowDocumentLinkage(input: {
   if (input.invoiceId && !invoice) throw new Error("invoice linkage not found");
   if (placement && !linkedApplication) throw new Error("placement application linkage not found");
   if (invoice && !placement) throw new Error("invoice placement linkage not found");
+  if (input.candidateId && !linkedApplication) throw new Error("candidate linkage requires an application");
   if (linkedApplication && input.candidateId && input.candidateId !== linkedApplication.candidateId) throw new Error("candidate is not linked to application");
   if (linkedApplication && input.jobId && input.jobId !== linkedApplication.jobId) throw new Error("job is not linked to application");
   if (application && input.applicationId && application.id !== input.applicationId) throw new Error("application linkage is invalid");
@@ -103,6 +105,20 @@ export function assertWorkflowDocumentLinkage(input: {
     placementId: placement?.id,
     invoiceId: invoice?.id,
   };
+}
+
+export function canRecruiterAccessWorkflowDocument(session: AuthSession, document: Pick<WorkflowDocument, "employerId" | "jobId" | "applicationId" | "placementId" | "invoiceId">, repositories: DemoRepositories): boolean {
+  if (session.actor.role !== "recruiter") return false;
+  if (document.applicationId) {
+    const application = repositories.applications.get(document.applicationId);
+    return Boolean(application && canRecruiterAccessApplication(session, application, repositories));
+  }
+  if (document.jobId) {
+    const job = repositories.jobs.get(document.jobId);
+    return Boolean(job && (!document.employerId || job.employerId === document.employerId) && canRecruiterAccessJob(session, job, repositories));
+  }
+  if (document.employerId) return repositories.jobOrders.list().some((order) => order.employerId === document.employerId && canRecruiterAccessJobOrder(session, order, repositories));
+  return false;
 }
 
 export function reviewWorkflowDocument(document: WorkflowDocument, decision: "approve" | "reject", note: string, reviewedAt: string): WorkflowDocument {
@@ -150,16 +166,14 @@ export async function recordDemoPayment(input: {
 }
 
 export function visibleWorkflowDocuments(session: AuthSession, repositories: DemoRepositories): WorkflowDocument[] {
-  if (session.actor.role === "recruiter") return repositories.documents.list().filter((document) => {
-    if (!document.applicationId) return false;
-    const application = repositories.applications.get(document.applicationId);
-    const job = application ? repositories.jobs.get(application.jobId) : undefined;
-    return Boolean(application && (application.ownerId === session.actor.recruiterId || job?.recruiterId === session.actor.recruiterId));
-  });
+  if (session.actor.role === "recruiter") return repositories.documents.list().filter((document) => canRecruiterAccessWorkflowDocument(session, document, repositories));
   if (session.actor.role === "candidate") return repositories.documents.list().filter((document) => document.candidateId === session.actor.candidateId && document.kind === "candidate-submission-consent");
   if (session.actor.role !== "employer") return [];
+  const employerId = session.actor.employerId;
+  if (!employerId) return [];
   return repositories.documents.list().filter((document) => {
-    if (document.employerId !== session.actor.employerId || !document.applicationId) return false;
+    if (document.employerId !== employerId || !canEmployerAccessEmployer(session, document.employerId, repositories)) return false;
+    if (!document.applicationId) return true;
     const application = repositories.applications.get(document.applicationId);
     return Boolean(application && canEmployerAccessApplication(session, application, repositories).allowed);
   });
@@ -169,8 +183,7 @@ export function visibleInvoices(session: AuthSession, repositories: DemoReposito
   if (session.actor.role === "recruiter") return repositories.invoices.list().filter((invoice) => {
     const placement = repositories.placements.get(invoice.placementId);
     const application = placement ? repositories.applications.get(placement.applicationId) : undefined;
-    const job = application ? repositories.jobs.get(application.jobId) : undefined;
-    return Boolean(application && (application.ownerId === session.actor.recruiterId || job?.recruiterId === session.actor.recruiterId));
+    return Boolean(application && canRecruiterAccessApplication(session, application, repositories));
   });
   if (session.actor.role !== "employer") return [];
   return repositories.invoices.list().filter((invoice) => {
