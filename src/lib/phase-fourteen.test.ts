@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { POST as applicationsPOST, GET as applicationsGET } from "@/app/api/applications/route";
 import { DEMO_PERSONA_HEADER } from "@/lib/auth";
-import { resetDemoRepositories } from "@/lib/demo-store";
+import { getDemoRepositories, resetDemoRepositories } from "@/lib/demo-store";
 import { createCoverLetterSuggestion } from "@/lib/application-pipeline";
 import { demoCandidate, demoJobs } from "@/data/demo";
 
@@ -86,7 +86,7 @@ describe("Phase 14 assisted application pipeline", () => {
     const created = await applicationsPOST(request("candidate", { action: "create-packet", candidateId: "cand-demo", jobId: "job-2", occurredAt: "2026-09-06T12:00:00.000Z" }));
     const packet = (await created.json()).packet;
     await applicationsPOST(request("candidate", { action: "approve", packetId: packet.id, approvalSource: "candidate_review", approvedAt: "2026-09-06T12:01:00.000Z" }));
-    const repositories = resetDemoRepositories();
+    const repositories = getDemoRepositories();
     const application = repositories.applications.get(packet.applicationId)!;
     repositories.applications.save({ ...application, consentStatus: "expired" });
 

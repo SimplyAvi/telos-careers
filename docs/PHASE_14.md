@@ -24,8 +24,8 @@ The destination readiness panel distinguishes:
 
 CAPTCHA, anti-bot, login-wall scraping, terms violations, credential storage, and uncontrolled browser submission are explicitly out of scope. External paths remain `ready_to_submit` and never become `submitted` without an official supported path succeeding.
 
-The API surface is `GET/POST /api/applications`. It is feature-flagged with `TELOS_ENABLE_APPLICATION_PIPELINE`, enabled in demo mode by default, and respects the existing configured-database fail-closed boundary. Demo packet, audit, and activity records are process-scoped and labeled as demo state.
+The API surface is `GET/POST /api/applications`. It is feature-flagged with `TELOS_ENABLE_APPLICATION_PIPELINE`, enabled in demo mode by default, and respects the existing configured-database fail-closed boundary. In demo mode, packet, audit, and activity records are process-scoped and labeled as demo state. When the live PostgreSQL schema is ready, packet, cover-letter, and audit records are durable workflow records; activity events remain outside the partial adapter.
 
 ## Production follow-ups
 
-Production work requires a reviewed authentication provider, durable repository migrations for packets, cover-letter versions, audit records, and destination attempts, official job-board API agreements, provider allowlisting, rate limits, consent retention policy, and a browser-assistance design that preserves user control. No job-board password, private key, token, or real candidate data belongs in this repository.
+Production work still requires a reviewed authentication provider, transactional migration application and evidence, official job-board API agreements, provider allowlisting, rate limits, consent retention policy, and a browser-assistance design that preserves user control. Destination attempts and activity events remain outside the partial live adapter. No job-board password, private key, token, or real candidate data belongs in this repository.

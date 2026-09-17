@@ -267,7 +267,9 @@ describe("MVP API contracts", () => {
 
     const employerOnly = await financeDocumentsPOST(demoRequest("http://localhost/api/finance-documents", "recruiter", { method: "POST", body: JSON.stringify({ action: "generate-document", kind: "employer-service-agreement", versionLabel: "demo-employer-v1", employerId: "emp-1" }) }));
     expect(employerOnly.status).toBe(201);
-    expect((await employerOnly.json()).document).toMatchObject({ kind: "employer-service-agreement", employerId: "emp-1", applicationId: undefined });
+    const employerOnlyBody = await employerOnly.json();
+    expect(employerOnlyBody.document).toMatchObject({ kind: "employer-service-agreement", employerId: "emp-1" });
+    expect(employerOnlyBody.document).not.toHaveProperty("applicationId");
     const unrelatedCandidate = await financeDocumentsPOST(demoRequest("http://localhost/api/finance-documents", "recruiter", { method: "POST", body: JSON.stringify({ action: "generate-document", kind: "employer-service-agreement", versionLabel: "demo-employer-v2", employerId: "emp-1", jobId: "job-1", candidateId: "cand-demo" }) }));
     expect(unrelatedCandidate.status).toBe(422);
     expect((await unrelatedCandidate.json()).error).toBe("candidate linkage requires an application");

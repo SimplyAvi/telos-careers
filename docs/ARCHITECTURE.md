@@ -29,7 +29,7 @@ flowchart TD
     D[Recruiter admin] --> B
     B --> E[Repository boundary]
     E --> F[Demo/in-memory by default]
-    E -. configured placeholder .-> G[PostgreSQL adapter pending]
+    E -. configured partial adapter .-> G[PostgreSQL adapter]
     G --> H[PostGIS]
     G --> I[pgvector]
     B --> J[Background workers]
@@ -105,7 +105,7 @@ flowchart TD
     S --> Audit[Consent, status, and outcome evidence]
 ```
 
-The route layer validates POST payloads with Zod contracts, validates GET query parameters at each route boundary, calls domain services, and returns structured records with `dataMode` and source metadata. It does not expose provider credentials or claim that a configured placeholder is live. In demo mode, POST routes mutate the process-scoped in-memory repository so a local GET can observe the result. When a database URL is configured, routes without live repository coverage fail closed with a 503; the partial live adapter handles its documented account, onboarding, candidate-profile, and résumé slices.
+The route layer validates POST payloads with Zod contracts, validates GET query parameters at each route boundary, calls domain services, and returns structured records with `dataMode` and source metadata. It does not expose provider credentials or claim that a configured placeholder is live. In demo mode, POST routes mutate the process-scoped in-memory repository so a local GET can observe the result. When a database URL is configured, routes without live repository coverage fail closed with a 503; the partial live adapter handles its documented account, onboarding, candidate-profile, résumé, CRM, consent-linked document, payment-workflow, and application-packet slices.
 
 ## MVP API surface
 
@@ -121,8 +121,8 @@ Phase 12 adds `/api/activity` and the equivalent `/api/notifications` route. `Ap
 | `/api/resources-events` `POST` | Record RSVP or create follow-up work items | Validated event actions, demo repository response |
 | `/api/crm-pipeline` | Return recruiter queue, job orders, interviews, tasks, placements, invoices, payment plans, and audit projections; admin receives aggregate health only | Recruiter role for private records |
 | `/api/crm-pipeline` `POST` | Review, shortlist, request/record consent, submit, schedule interviews, advance stages, and create follow-ups | Candidate consent and canonical UTC audit fields are required for submission |
-| `/api/applications` | Prepare, review, approve, and submit assisted application packets; return destination readiness and role-scoped audit records | Candidate approval is required for submission; recruiter access requires an authorized candidate/job context; external destinations remain user-controlled; feature-flagged and fail-closed with configured database mode |
-| `/api/finance-documents` | Return payment readiness, invoices, payment plans, payment records, and role-filtered workflow documents; admin receives aggregate readiness only | Demo-only payment state, consent-backed visibility, and attorney-review placeholders |
+| `/api/applications` | Prepare, review, approve, and submit assisted application packets; return destination readiness and role-scoped audit records | Candidate approval is required for submission; recruiter access requires an authorized candidate/job context; external destinations remain user-controlled; feature-flagged and fail-closed when live packet persistence is unavailable |
+| `/api/finance-documents` | Return payment readiness, invoices, payment plans, payment records, and role-filtered workflow documents; admin receives aggregate readiness only | Non-charging payment workflow state, demo-only payment recording, consent-backed visibility, and attorney-review placeholders |
 | `/api/finance-documents` `POST` | Initiate or record demo payments, generate workflow-document status records, and record workflow review | Exact-cent installments, canonical UTC timestamps, role access, and no processor charge |
 | `/api/employer-candidates` | Return employer-scoped candidate review projections | Employer role, job ownership, submitted status, and consent evidence are required |
 | `/api/employer-candidates` `POST` | Record employer interest or rejection | Narrow employer action with actor, reason, application context, and UTC audit timestamp |
@@ -136,7 +136,7 @@ Phase 12 adds `/api/activity` and the equivalent `/api/notifications` route. `Ap
 - Candidate submission requires explicit consent status, source, actor, reason, and timestamp. The only authorized skipped transition is `review` to `submitted`, and its audit timestamp must be valid and no later than the transition timestamp.
 - Event workflow records RSVP, check-in-ready attendee tags, follow-up work items, employer leads, candidate referrals, and measurable interview or placement outcomes.
 - Recruiter workflow summarizes each application stage and its next action. Interview, offer, placement, invoice, and payment-plan records remain separate so each can later be audited and persisted independently.
-- Phase 7 adds application follow-up tasks and employer-review decisions as separate records. The demo repository persists them for the process lifetime; the future PostgreSQL adapter must preserve their actor, context, reason, and canonical UTC timestamps transactionally.
+- Phase 7 adds application follow-up tasks and employer-review decisions as separate records. The demo repository persists them for the process lifetime; the partial PostgreSQL adapter preserves their actor, context, reason, and canonical UTC timestamps where supported.
 - Legal records are status and terms-summary schemas, not enforceable documents. Representation and employer placement agreements carry `attorneyReviewRequired` and review notes. Fee terms include payer, percentage or flat basis, currency, and guarantee period.
 - Payment-plan schedules preserve exact cent amounts on each installment; monthly due dates retain the preferred day and clamp to the target month’s last day when needed, so January 31 becomes February 28 or 29 and then March 31.
 - Geolocation uses a provider-neutral `GeoPoint` and haversine radius search. OSM-compatible, Mapbox, and Google-style providers fit behind `MapsProvider`; no paid SDK is bundled.
