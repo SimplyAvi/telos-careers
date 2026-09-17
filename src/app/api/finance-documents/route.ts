@@ -86,6 +86,7 @@ async function postFinanceDocument(request: Request) {
       return NextResponse.json({ invoice, initiation: provider, paymentCapability: paymentCapability(), dataMode: backend.config.mode, message: "Demo payment initiation recorded; no processor charge was created." }, { status: 201 });
     }
     if (data.action === "record-demo-payment") {
+      if (backend.config.mode !== "demo") return failed(NextResponse.json({ error: "Demo payment recording is available only in demo mode", code: "demo_payment_demo_mode_only", dataMode: backend.config.mode }, { status: 422 }));
       const invoice = repositories.invoices.get(data.invoiceId);
       if (!invoice) return failed(NextResponse.json({ error: "invoice not found", invoiceId: data.invoiceId }, { status: 404 }));
       if (!visibleInvoices(session!, repositories).some((item) => item.id === invoice.id)) return failed(NextResponse.json({ error: "invoice is outside this recruiter workspace", code: "recruiter_invoice_authorization_required" }, { status: 403 }));

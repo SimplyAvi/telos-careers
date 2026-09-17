@@ -104,7 +104,10 @@ function getApplications(request: Request) {
   const jobs = backend.repositories.jobs.list().filter((job) => session!.actor.role === "candidate" || (session!.actor.role === "recruiter" && canRecruiterAccessJob(session!, job, backend.repositories)));
   const candidates = backend.repositories.candidates.list().filter((candidate) => session!.actor.role === "recruiter" ? applications.some((application) => application.candidateId === candidate.id) : candidate.id === session!.actor.candidateId);
   const audit = backend.repositories.applicationAudit.list().filter((item) => packets.some((packet) => packet.id === item.applicationId || packet.applicationId === item.applicationId));
-  return NextResponse.json({ packets: packets.map((packet) => packetView(packet, covers, backend.repositories)), coverLetters: covers, audit, applications, jobs, candidates, destinations: applicationDestinations, dataMode: backend.config.mode, persistence: backend.persistence, auth: { mode: session!.mode, role: session!.actor.role }, message: "Application packets are demo records. External destinations remain user-controlled and are never auto-submitted." });
+  const message = backend.config.mode === "demo"
+    ? "Application packets are demo records. External destinations remain user-controlled and are never auto-submitted."
+    : "Application packets and audits are durable workflow records. External destinations remain user-controlled and are never auto-submitted.";
+  return NextResponse.json({ packets: packets.map((packet) => packetView(packet, covers, backend.repositories)), coverLetters: covers, audit, applications, jobs, candidates, destinations: applicationDestinations, dataMode: backend.config.mode, persistence: backend.persistence, auth: { mode: session!.mode, role: session!.actor.role }, message });
 }
 
 async function postApplication(request: Request) {
@@ -233,7 +236,7 @@ async function postApplication(request: Request) {
           if (!repositories.submissions.list().some((item) => item.applicationId === application.id)) repositories.submissions.save({ id: `submission-${application.id}-${job.employerId}`, applicationId: application.id, employerId: job.employerId, consentAt: next.consentAt, submittedAt: timestamp, status: "submitted", reason: authorization.reason });
         }
         recordAudit(repositories, updated, actor, "submitted", timestamp, "submitted");
-        activity(repositories, actor, updated, "success", "application_submission_completed", "Application submitted", "A labeled demo submission was recorded after candidate approval.", "Review the submission audit and wait for employer activity.");
+        activity(repositories, actor, updated, "success", "application_submission_completed", "Application submitted", backend.config.mode === "demo" ? "A labeled demo submission was recorded after candidate approval." : "A durable workflow submission record was recorded after candidate approval; no live job-board submission occurred.", "Review the submission audit and wait for employer activity.");
       } else if (result.status === "failed") {
         recordAudit(repositories, updated, actor, "failed", timestamp, "failed", { failureReason: result.message, retryable: result.retryable });
         activity(repositories, actor, updated, "failed", "application_submission_failed", "Application submission failed", "The destination did not accept the application through the available path.", result.retryable ? "Retry after confirming the destination is ready." : "Review the failure and use the destination's official process.");
