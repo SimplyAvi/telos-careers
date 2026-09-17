@@ -140,6 +140,7 @@ async function postCrmPipeline(request: Request) {
         kind: "candidate-submission-consent",
         generatedAt: data.consentAt,
         versionLabel: "submission-consent-evidence-v1",
+        mode: backend.config.mode === "demo" ? "demo" : "live",
         candidateId: updated.candidateId,
         employerId: job.employerId,
         jobId: job.id,
