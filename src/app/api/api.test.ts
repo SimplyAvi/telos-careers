@@ -264,6 +264,10 @@ describe("MVP API contracts", () => {
     const unrelatedJob = await financeDocumentsPOST(demoRequest("http://localhost/api/finance-documents", "recruiter", { method: "POST", body: JSON.stringify({ action: "generate-document", kind: "employer-service-agreement", versionLabel: "demo-v3", employerId: "emp-1", applicationId: "app-1", jobId: "job-2" }) }));
     expect(unrelatedJob.status).toBe(422);
     expect((await unrelatedJob.json()).error).toBe("job is not linked to application");
+
+    const employerOnly = await financeDocumentsPOST(demoRequest("http://localhost/api/finance-documents", "recruiter", { method: "POST", body: JSON.stringify({ action: "generate-document", kind: "employer-service-agreement", versionLabel: "demo-employer-v1", employerId: "emp-1" }) }));
+    expect(employerOnly.status).toBe(201);
+    expect((await employerOnly.json()).document).toMatchObject({ kind: "employer-service-agreement", employerId: "emp-1", applicationId: undefined });
   });
 
   it("validates search filters and keeps category boundaries explicit", async () => {

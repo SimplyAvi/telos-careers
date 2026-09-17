@@ -7,6 +7,7 @@ import { getApplicationDestinationProvider, applicationDestinations } from "@/li
 import { approveApplicationPacket, buildApplicationPacket, createApplicationAudit, createCoverLetterSuggestion, hasCurrentCandidateApproval, saveCoverLetterVersion, updatePacketSubmission } from "@/lib/application-pipeline";
 import { advanceApplication } from "@/lib/workflows";
 import { newActivityOperationId, recordActivityEvent, safeErrorMessage } from "@/lib/observability";
+import { validateConsentEvidence } from "@/lib/validation";
 import type { Application, ApplicationPacket, AuthSession, CoverLetterVersion } from "@/types/domain";
 
 export const dynamic = "force-dynamic";
@@ -215,11 +216,9 @@ async function postApplication(request: Request) {
       if (!hasCurrentCandidateApproval(packet)) return NextResponse.json({ error: "Candidate approval is required for this exact packet and cover-letter version", code: "candidate_approval_required" }, { status: 422 });
       if (data.action === "submit" && packet.status !== "approved_by_candidate") return NextResponse.json({ error: "A failed packet must use retry when the failure is retryable", code: "retry_required" }, { status: 422 });
       if (data.action === "retry" && !(packet.status === "failed" && packet.retryable)) return NextResponse.json({ error: "Only retryable failed submissions can be retried", code: "retry_not_available" }, { status: 422 });
-      if (packet.destination.supportsSubmission) {
-        const application = repositories.applications.get(packet.applicationId);
-        if (!application) return NextResponse.json({ error: "application not found", applicationId: packet.applicationId }, { status: 404 });
-        if (application.consentStatus !== "granted" || application.consentActor !== packet.candidateId || !application.consentSource?.trim() || !application.consentReason?.trim() || !application.consentAt) return NextResponse.json({ error: "Current candidate consent evidence is required before submission", code: "candidate_consent_required" }, { status: 422 });
-      }
+      const application = repositories.applications.get(packet.applicationId);
+      if (!application) return NextResponse.json({ error: "application not found", applicationId: packet.applicationId }, { status: 404 });
+      if (validateConsentEvidence(application).length > 0) return NextResponse.json({ error: "Current candidate consent evidence is required before submission", code: "candidate_consent_required" }, { status: 422 });
       const provider = getApplicationDestinationProvider(packet.destination);
       const result = provider.submit(packet);
       const updated = updatePacketSubmission(packet, result.status, timestamp, result.status === "failed" ? result.message : undefined, result.retryable);

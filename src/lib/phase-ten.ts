@@ -2,7 +2,7 @@ import type { AuthSession, DocumentKind, DocumentStatus, Invoice, PaymentPlan, P
 import { createDemoPaymentProvider, getPaymentCapability } from "@/lib/integrations";
 import { assertValidDateTime } from "@/lib/validation";
 import type { DemoRepositories } from "@/lib/repositories";
-import { canEmployerAccessApplication, canRecruiterAccessApplication, hasAuthorizedSubmission } from "@/lib/auth";
+import { canEmployerAccessApplication, canRecruiterAccessApplication, canRecruiterAccessJob, canRecruiterAccessJobOrder, hasAuthorizedSubmission } from "@/lib/auth";
 
 export const documentKindLabels: Record<DocumentKind, string> = {
   "candidate-submission-consent": "Candidate submission consent",
@@ -105,6 +105,20 @@ export function assertWorkflowDocumentLinkage(input: {
   };
 }
 
+export function canRecruiterAccessWorkflowDocument(session: AuthSession, document: Pick<WorkflowDocument, "employerId" | "jobId" | "applicationId" | "placementId" | "invoiceId">, repositories: DemoRepositories): boolean {
+  if (session.actor.role !== "recruiter") return false;
+  if (document.applicationId) {
+    const application = repositories.applications.get(document.applicationId);
+    return Boolean(application && canRecruiterAccessApplication(session, application, repositories));
+  }
+  if (document.jobId) {
+    const job = repositories.jobs.get(document.jobId);
+    return Boolean(job && (!document.employerId || job.employerId === document.employerId) && canRecruiterAccessJob(session, job, repositories));
+  }
+  if (document.employerId) return repositories.jobOrders.list().some((order) => order.employerId === document.employerId && canRecruiterAccessJobOrder(session, order, repositories));
+  return false;
+}
+
 export function reviewWorkflowDocument(document: WorkflowDocument, decision: "approve" | "reject", note: string, reviewedAt: string): WorkflowDocument {
   assertValidDateTime(reviewedAt, "Attorney review timestamp");
   if (!note.trim()) throw new Error("Review note is required");
@@ -150,15 +164,12 @@ export async function recordDemoPayment(input: {
 }
 
 export function visibleWorkflowDocuments(session: AuthSession, repositories: DemoRepositories): WorkflowDocument[] {
-  if (session.actor.role === "recruiter") return repositories.documents.list().filter((document) => {
-    if (!document.applicationId) return false;
-    const application = repositories.applications.get(document.applicationId);
-    return Boolean(application && canRecruiterAccessApplication(session, application, repositories));
-  });
+  if (session.actor.role === "recruiter") return repositories.documents.list().filter((document) => canRecruiterAccessWorkflowDocument(session, document, repositories));
   if (session.actor.role === "candidate") return repositories.documents.list().filter((document) => document.candidateId === session.actor.candidateId && document.kind === "candidate-submission-consent");
   if (session.actor.role !== "employer") return [];
   return repositories.documents.list().filter((document) => {
-    if (document.employerId !== session.actor.employerId || !document.applicationId) return false;
+    if (document.employerId !== session.actor.employerId) return false;
+    if (!document.applicationId) return true;
     const application = repositories.applications.get(document.applicationId);
     return Boolean(application && canEmployerAccessApplication(session, application, repositories).allowed);
   });

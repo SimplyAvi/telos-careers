@@ -82,6 +82,19 @@ describe("Phase 14 assisted application pipeline", () => {
     expect(body.guide.checklist.join(" ")).toContain("CAPTCHA");
   });
 
+  it("blocks assisted readiness when application consent is revoked", async () => {
+    const created = await applicationsPOST(request("candidate", { action: "create-packet", candidateId: "cand-demo", jobId: "job-2", occurredAt: "2026-09-06T12:00:00.000Z" }));
+    const packet = (await created.json()).packet;
+    await applicationsPOST(request("candidate", { action: "approve", packetId: packet.id, approvalSource: "candidate_review", approvedAt: "2026-09-06T12:01:00.000Z" }));
+    const repositories = resetDemoRepositories();
+    const application = repositories.applications.get(packet.applicationId)!;
+    repositories.applications.save({ ...application, consentStatus: "expired" });
+
+    const blocked = await applicationsPOST(request("candidate", { action: "submit", packetId: packet.id, submittedAt: "2026-09-06T12:02:00.000Z" }));
+    expect(blocked.status).toBe(422);
+    expect((await blocked.json()).code).toBe("candidate_consent_required");
+  });
+
   it("supports recruiter preparation while keeping approval candidate-owned", async () => {
     const created = await applicationsPOST(request("recruiter", { action: "create-packet", candidateId: "cand-demo", jobId: "job-3", occurredAt: "2026-09-06T12:00:00.000Z" }));
     const packet = (await created.json()).packet;

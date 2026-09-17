@@ -3,7 +3,7 @@ import { financeDocumentRequestSchema } from "@/lib/contracts";
 import { authErrorResponse, canRecruiterAccessApplication, getAuthSession, hasAuthorizedSubmission, requireRole } from "@/lib/auth";
 import { getRepositoryBackend, repositoryErrorResponse, repositoryUnavailableResponse, withRepositoryErrorBoundary } from "@/lib/repository-factory";
 import { createDemoPaymentProvider } from "@/lib/integrations";
-import { assertWorkflowDocumentLinkage, createWorkflowDocument, paymentCapability, recordDemoPayment, reviewWorkflowDocument, visibleInvoices, visibleWorkflowDocuments } from "@/lib/phase-ten";
+import { assertWorkflowDocumentLinkage, canRecruiterAccessWorkflowDocument, createWorkflowDocument, paymentCapability, recordDemoPayment, reviewWorkflowDocument, visibleInvoices, visibleWorkflowDocuments } from "@/lib/phase-ten";
 import { newActivityOperationId, recordActivityEvent } from "@/lib/observability";
 
 function denied(session: ReturnType<typeof getAuthSession>, roles: Parameters<typeof requireRole>[1]): NextResponse | undefined {
@@ -113,11 +113,7 @@ async function postFinanceDocument(request: Request) {
       if (data.placementId && !repositories.placements.get(data.placementId)) return failed(NextResponse.json({ error: "placement not found", placementId: data.placementId }, { status: 404 }));
       if (data.invoiceId && !repositories.invoices.get(data.invoiceId)) return failed(NextResponse.json({ error: "invoice not found", invoiceId: data.invoiceId }, { status: 404 }));
       const linkage = assertWorkflowDocumentLinkage(data, repositories);
-      if (!linkage.applicationId) return failed(NextResponse.json({ error: "document workflow records require an application-linked consent or placement context", code: "application_context_required" }, { status: 422 }));
-      if (linkage.applicationId) {
-        const linkedApplication = repositories.applications.get(linkage.applicationId);
-        if (!linkedApplication || !canRecruiterAccessApplication(session!, linkedApplication, repositories)) return failed(NextResponse.json({ error: "document context is outside this recruiter workspace", code: "recruiter_document_authorization_required" }, { status: 403 }));
-      }
+      if (!canRecruiterAccessWorkflowDocument(session!, linkage, repositories)) return failed(NextResponse.json({ error: "document context is outside this recruiter workspace", code: "recruiter_document_authorization_required" }, { status: 403 }));
       const document = createWorkflowDocument({ id: `document-${data.kind}-${linkage.applicationId ?? linkage.invoiceId ?? Date.now()}`, kind: data.kind, generatedAt: data.generatedAt ?? new Date().toISOString(), versionLabel: data.versionLabel, ...linkage });
       repositories.documents.save(document);
       notify("success", "Document workflow record generated", "The demo document record is ready, with attorney review still required.", "document_workflow_generated", "Review the attorney-review requirement before any production use.");
