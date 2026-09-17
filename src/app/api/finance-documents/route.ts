@@ -83,6 +83,7 @@ async function postFinanceDocument(request: Request) {
   const isDemo = backend.config.mode === "demo";
   try {
     if (data.action === "initiate-payment") {
+      if (!isDemo) return failed(NextResponse.json({ error: "Payment initiation is available only in demo mode", code: "payment_initiation_demo_mode_only", dataMode: backend.config.mode }, { status: 422 }));
       const invoice = repositories.invoices.get(data.invoiceId);
       if (!invoice) return failed(NextResponse.json({ error: "invoice not found", invoiceId: data.invoiceId }, { status: 404 }));
       if (!visibleInvoices(session!, repositories).some((item) => item.id === invoice.id)) return failed(NextResponse.json({ error: "invoice is outside this recruiter workspace", code: "recruiter_invoice_authorization_required" }, { status: 403 }));
@@ -120,7 +121,7 @@ async function postFinanceDocument(request: Request) {
       if (data.invoiceId && !repositories.invoices.get(data.invoiceId)) return failed(NextResponse.json({ error: "invoice not found", invoiceId: data.invoiceId }, { status: 404 }));
       const linkage = assertWorkflowDocumentLinkage(data, repositories);
       if (!canRecruiterAccessWorkflowDocument(session!, linkage, repositories)) return failed(NextResponse.json({ error: "document context is outside this recruiter workspace", code: "recruiter_document_authorization_required" }, { status: 403 }));
-      const document = createWorkflowDocument({ id: `document-${data.kind}-${linkage.applicationId ?? linkage.invoiceId ?? Date.now()}`, kind: data.kind, generatedAt: data.generatedAt ?? new Date().toISOString(), versionLabel: data.versionLabel, ...linkage });
+      const document = createWorkflowDocument({ id: `document-${data.kind}-${linkage.applicationId ?? linkage.invoiceId ?? Date.now()}`, kind: data.kind, generatedAt: data.generatedAt ?? new Date().toISOString(), versionLabel: data.versionLabel, mode: isDemo ? "demo" : "live", ...linkage });
       repositories.documents.save(document);
       notify("success", isDemo ? "Document workflow record generated" : "Durable document workflow record generated", isDemo ? "The demo document record is ready, with attorney review still required." : "The durable document workflow record is ready; attorney review is still required and no signing occurred.", "document_workflow_generated", "Review the attorney-review requirement before any production use.");
       return NextResponse.json({ document, dataMode: backend.config.mode, message: isDemo ? "Demo document workflow record generated. Attorney review is still required." : "Durable document workflow record generated. Attorney review is still required and no signing occurred." }, { status: 201 });
@@ -131,7 +132,7 @@ async function postFinanceDocument(request: Request) {
     const updated = reviewWorkflowDocument(document, data.decision, data.note, data.reviewedAt ?? new Date().toISOString());
     repositories.documents.save(updated);
     notify("success", "Document review recorded", isDemo ? "The demo document workflow now reflects the selected review decision." : "The durable document workflow now reflects the selected review decision; counsel approval and signing remain separate.", "document_review_recorded", "Keep counsel approval separate from this workflow action.");
-    return NextResponse.json({ document: updated, dataMode: backend.config.mode, message: data.decision === "approve" ? "Workflow review recorded; counsel approval is not represented by this demo action." : "Document marked rejected for follow-up before production use." });
+    return NextResponse.json({ document: updated, dataMode: backend.config.mode, message: data.decision === "approve" ? isDemo ? "Workflow review recorded; counsel approval is not represented by this demo action." : "Workflow review recorded; counsel approval and signing remain separate." : "Document marked rejected for follow-up before production use." });
   } catch (error) {
     const unavailable = repositoryErrorResponse(error);
     if (unavailable) return unavailable;

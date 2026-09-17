@@ -244,6 +244,11 @@ function employerMatchesOrganization(session: AuthSession, employerId: string, r
   return Boolean(session.actor.organizationId && employer?.organizationId && employer.organizationId === session.actor.organizationId);
 }
 
+export function canEmployerAccessEmployer(session: AuthSession | null, employerId: string, repositories: DemoRepositories): boolean {
+  if (!session || session.actor.role !== "employer" || session.actor.employerId !== employerId) return false;
+  return employerMatchesOrganization(session, employerId, repositories);
+}
+
 function recruiterAgencyMatches(session: AuthSession, recruiterId: string | undefined, repositories?: DemoRepositories): boolean {
   const actor = session.actor.recruiterId ? repositories?.recruiters.get(session.actor.recruiterId) : undefined;
   if (session.mode === "provider" && (!session.actor.organizationId || !actor?.organizationId || actor.organizationId !== session.actor.organizationId)) return false;

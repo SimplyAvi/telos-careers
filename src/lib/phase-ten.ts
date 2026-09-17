@@ -2,7 +2,7 @@ import type { AuthSession, DocumentKind, DocumentStatus, Invoice, PaymentPlan, P
 import { createDemoPaymentProvider, getPaymentCapability } from "@/lib/integrations";
 import { assertValidDateTime } from "@/lib/validation";
 import type { DemoRepositories } from "@/lib/repositories";
-import { canEmployerAccessApplication, canRecruiterAccessApplication, canRecruiterAccessJob, canRecruiterAccessJobOrder, hasAuthorizedSubmission } from "@/lib/auth";
+import { canEmployerAccessApplication, canEmployerAccessEmployer, canRecruiterAccessApplication, canRecruiterAccessJob, canRecruiterAccessJobOrder, hasAuthorizedSubmission } from "@/lib/auth";
 
 export const documentKindLabels: Record<DocumentKind, string> = {
   "candidate-submission-consent": "Candidate submission consent",
@@ -32,6 +32,7 @@ export function createWorkflowDocument(input: {
   kind: DocumentKind;
   generatedAt: string;
   versionLabel: string;
+  mode?: "demo" | "live";
   candidateId?: string;
   employerId?: string;
   jobId?: string;
@@ -51,7 +52,7 @@ export function createWorkflowDocument(input: {
     versionLabel: input.versionLabel.trim(),
     generatedAt: input.generatedAt,
     requiredSignerRole: documentSignerRoles[input.kind],
-    templateLabel: `Demo ${documentKindLabels[input.kind]} placeholder - attorney review required`,
+    templateLabel: `${input.mode === "live" ? "" : "Demo "}${documentKindLabels[input.kind]} placeholder - attorney review required`,
     candidateId: input.candidateId,
     employerId: input.employerId,
     jobId: input.jobId,
@@ -169,7 +170,7 @@ export function visibleWorkflowDocuments(session: AuthSession, repositories: Dem
   if (session.actor.role === "candidate") return repositories.documents.list().filter((document) => document.candidateId === session.actor.candidateId && document.kind === "candidate-submission-consent");
   if (session.actor.role !== "employer") return [];
   return repositories.documents.list().filter((document) => {
-    if (document.employerId !== session.actor.employerId) return false;
+    if (document.employerId !== session.actor.employerId || !canEmployerAccessEmployer(session, document.employerId, repositories)) return false;
     if (!document.applicationId) return true;
     const application = repositories.applications.get(document.applicationId);
     return Boolean(application && canEmployerAccessApplication(session, application, repositories).allowed);
