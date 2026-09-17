@@ -36,7 +36,11 @@ function getFinanceDocuments(request: Request) {
     documents: queryDocumentId ? documents.filter((document) => document.id === queryDocumentId) : documents,
     dataMode: backend.config.mode,
     auth: { mode: session.mode, role: session.actor.role },
-    message: session.actor.role === "candidate" ? "Candidate view includes only your submission-consent document; employer billing is private." : "Payment records are demo workflow state until a live processor is approved.",
+    message: session.actor.role === "candidate"
+      ? "Candidate view includes only your submission-consent document; employer billing is private."
+      : backend.config.mode === "demo"
+        ? "Payment records are demo workflow state until a live processor is approved."
+        : "Payment and document records are durable workflow state; no processor charge or document signing occurred.",
   });
 }
 
@@ -76,14 +80,15 @@ async function postFinanceDocument(request: Request) {
     notify("failed", "Payment or document workflow needs attention", "The workflow could not be completed with the information provided.", "finance_workflow_failed", "Review the required links and try again.", true);
     return response;
   };
+  const isDemo = backend.config.mode === "demo";
   try {
     if (data.action === "initiate-payment") {
       const invoice = repositories.invoices.get(data.invoiceId);
       if (!invoice) return failed(NextResponse.json({ error: "invoice not found", invoiceId: data.invoiceId }, { status: 404 }));
       if (!visibleInvoices(session!, repositories).some((item) => item.id === invoice.id)) return failed(NextResponse.json({ error: "invoice is outside this recruiter workspace", code: "recruiter_invoice_authorization_required" }, { status: 403 }));
       const provider = await createDemoPaymentProvider().createInvoice(invoice);
-      notify("success", "Demo payment workflow ready", "The payment workflow was recorded without creating a processor charge.", "payment_demo_ready", "Review the demo status before connecting a live processor.");
-      return NextResponse.json({ invoice, initiation: provider, paymentCapability: paymentCapability(), dataMode: backend.config.mode, message: "Demo payment initiation recorded; no processor charge was created." }, { status: 201 });
+      notify("success", isDemo ? "Demo payment workflow ready" : "Payment workflow readiness recorded", isDemo ? "The payment workflow was recorded without creating a processor charge." : "The durable payment workflow is ready; no processor charge was created.", isDemo ? "payment_demo_ready" : "payment_workflow_ready", isDemo ? "Review the demo status before connecting a live processor." : "Review readiness before approving a processor integration.");
+      return NextResponse.json({ invoice, initiation: provider, paymentCapability: paymentCapability(), dataMode: backend.config.mode, message: isDemo ? "Demo payment initiation recorded; no processor charge was created." : "Payment workflow readiness recorded; no processor charge was created." }, { status: 201 });
     }
     if (data.action === "record-demo-payment") {
       if (backend.config.mode !== "demo") return failed(NextResponse.json({ error: "Demo payment recording is available only in demo mode", code: "demo_payment_demo_mode_only", dataMode: backend.config.mode }, { status: 422 }));
@@ -117,15 +122,15 @@ async function postFinanceDocument(request: Request) {
       if (!canRecruiterAccessWorkflowDocument(session!, linkage, repositories)) return failed(NextResponse.json({ error: "document context is outside this recruiter workspace", code: "recruiter_document_authorization_required" }, { status: 403 }));
       const document = createWorkflowDocument({ id: `document-${data.kind}-${linkage.applicationId ?? linkage.invoiceId ?? Date.now()}`, kind: data.kind, generatedAt: data.generatedAt ?? new Date().toISOString(), versionLabel: data.versionLabel, ...linkage });
       repositories.documents.save(document);
-      notify("success", "Document workflow record generated", "The demo document record is ready, with attorney review still required.", "document_workflow_generated", "Review the attorney-review requirement before any production use.");
-      return NextResponse.json({ document, dataMode: backend.config.mode, message: "Demo document workflow record generated. Attorney review is still required." }, { status: 201 });
+      notify("success", isDemo ? "Document workflow record generated" : "Durable document workflow record generated", isDemo ? "The demo document record is ready, with attorney review still required." : "The durable document workflow record is ready; attorney review is still required and no signing occurred.", "document_workflow_generated", "Review the attorney-review requirement before any production use.");
+      return NextResponse.json({ document, dataMode: backend.config.mode, message: isDemo ? "Demo document workflow record generated. Attorney review is still required." : "Durable document workflow record generated. Attorney review is still required and no signing occurred." }, { status: 201 });
     }
     const document = repositories.documents.get(data.documentId);
     if (!document) return failed(NextResponse.json({ error: "document not found", documentId: data.documentId }, { status: 404 }));
     if (!visibleWorkflowDocuments(session!, repositories).some((item) => item.id === document.id)) return failed(NextResponse.json({ error: "document is outside this recruiter workspace", code: "recruiter_document_authorization_required" }, { status: 403 }));
     const updated = reviewWorkflowDocument(document, data.decision, data.note, data.reviewedAt ?? new Date().toISOString());
     repositories.documents.save(updated);
-    notify("success", "Document review recorded", "The demo document workflow now reflects the selected review decision.", "document_review_recorded", "Keep counsel approval separate from this demo workflow action.");
+    notify("success", "Document review recorded", isDemo ? "The demo document workflow now reflects the selected review decision." : "The durable document workflow now reflects the selected review decision; counsel approval and signing remain separate.", "document_review_recorded", "Keep counsel approval separate from this workflow action.");
     return NextResponse.json({ document: updated, dataMode: backend.config.mode, message: data.decision === "approve" ? "Workflow review recorded; counsel approval is not represented by this demo action." : "Document marked rejected for follow-up before production use." });
   } catch (error) {
     const unavailable = repositoryErrorResponse(error);
