@@ -124,6 +124,15 @@ describe("Phase 14 assisted application pipeline", () => {
     expect((await admin.json()).packets).toBeUndefined();
   });
 
+  it("filters recruiter jobs by organization authorization", async () => {
+    const repositories = resetDemoRepositories();
+    repositories.jobs.save({ ...repositories.jobs.get("job-3")!, id: "job-cross-org", organizationId: "org-other", recruiterId: "rec-1" });
+
+    const response = await applicationsGET(request("recruiter"));
+    expect(response.status).toBe(200);
+    expect((await response.json()).jobs.map((job: { id: string }) => job.id)).not.toContain("job-cross-org");
+  });
+
   it("honors the application pipeline feature flag", async () => {
     vi.stubEnv("TELOS_ENABLE_APPLICATION_PIPELINE", "false");
     const response = await applicationsGET(request("candidate"));
