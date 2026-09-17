@@ -169,8 +169,10 @@ export function visibleWorkflowDocuments(session: AuthSession, repositories: Dem
   if (session.actor.role === "recruiter") return repositories.documents.list().filter((document) => canRecruiterAccessWorkflowDocument(session, document, repositories));
   if (session.actor.role === "candidate") return repositories.documents.list().filter((document) => document.candidateId === session.actor.candidateId && document.kind === "candidate-submission-consent");
   if (session.actor.role !== "employer") return [];
+  const employerId = session.actor.employerId;
+  if (!employerId) return [];
   return repositories.documents.list().filter((document) => {
-    if (document.employerId !== session.actor.employerId || !canEmployerAccessEmployer(session, document.employerId, repositories)) return false;
+    if (document.employerId !== employerId || !canEmployerAccessEmployer(session, document.employerId, repositories)) return false;
     if (!document.applicationId) return true;
     const application = repositories.applications.get(document.applicationId);
     return Boolean(application && canEmployerAccessApplication(session, application, repositories).allowed);
