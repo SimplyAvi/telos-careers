@@ -40,6 +40,7 @@ async function postSession(request: Request) {
   if (!result.ok) {
     audit("deny", result.code);
     if (result.code === "one_time_code_required") return NextResponse.json({ error: "Enter the one-time code to finish signing in.", code: result.code, ...(result.demoCode ? { demoCode: result.demoCode } : {}) }, { status: 401, headers: noStore });
+    if (result.code === "one_time_code_invalid") return NextResponse.json({ error: "That one-time code is not valid or was already used. Enter a current code.", code: result.code, ...(result.demoCode ? { demoCode: result.demoCode } : {}) }, { status: 401, headers: noStore });
     // One message for unknown email and wrong password, so the form cannot be used to discover accounts.
     return NextResponse.json(result.code === "account_locked"
       ? { error: "Too many failed attempts. Try again later.", code: result.code, retryAfterSeconds: result.retryAfterSeconds }

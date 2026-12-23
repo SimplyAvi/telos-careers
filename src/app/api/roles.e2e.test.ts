@@ -115,11 +115,19 @@ describe("role walk: real sessions, role limits and access audit", () => {
     expect(code).toBe("one_time_code_required");
     expect(challenge.headers.get("set-cookie")).toBeNull();
     const wrongCode = demoCode === "000000" ? "111111" : "000000";
-    expect((await signIn(accounts.admin, DEMO_PASSWORD, wrongCode)).response.status).toBe(401);
+    const rejected = await send(sessionPOST, "/api/session", { method: "POST", body: { email: accounts.admin, password: DEMO_PASSWORD, code: wrongCode } });
+    expect(rejected.status).toBe(401);
+    // Source: review finding F14, a rejected code gets its own message and the demo offers a code the server will accept.
+    expect((await rejected.json()).code).toBe("one_time_code_invalid");
     const accepted = await signIn(accounts.admin, DEMO_PASSWORD, demoCode);
     expect(accepted.response.status).toBe(200);
     expect((await send(databaseStatusGET, "/api/database/status", { cookie: accepted.cookie })).status).toBe(200);
-    expect((await signIn(accounts.admin, DEMO_PASSWORD, demoCode)).response.status).toBe(401);
+    const reused = await send(sessionPOST, "/api/session", { method: "POST", body: { email: accounts.admin, password: DEMO_PASSWORD, code: demoCode } });
+    expect(reused.status).toBe(401);
+    const reusedBody = await reused.json();
+    expect(reusedBody.code).toBe("one_time_code_invalid");
+    expect(reusedBody.demoCode).not.toBe(demoCode);
+    expect((await signIn(accounts.admin, DEMO_PASSWORD, reusedBody.demoCode)).response.status).toBe(200);
   });
 
   // Source: review finding F4, a cross-site sign-up must not log a visitor into an attacker's account.

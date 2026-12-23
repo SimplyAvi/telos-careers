@@ -52,7 +52,7 @@ export function guarded<Args extends unknown[]>(key: string, handler: Handler<Ar
     }
     if (policy.public) return handler(request, ...args);
     // No database means no session store to read, so a protected route fails closed here rather than in each handler;
-    // only the status routes listed with answersWhenUnavailable report that state themselves.
+    // only the status routes listed with answersWhenUnavailable keep the answers they gave before the guard existed.
     if (unavailable) return policy.answersWhenUnavailable ? handler(request, ...args) : unavailable;
     const repositories = backend.repositories;
     const auth = resolveAuth(request, repositories);

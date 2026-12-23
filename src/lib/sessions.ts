@@ -10,7 +10,7 @@ export const LOCKOUT_MS = 15 * 60 * 1000;
 const SERVICE_KEY_PREFIX = "telos_svc";
 const SESSION_TOKEN_PREFIX = "telos_sess";
 
-export type SignInFailure = { ok: false; code: "invalid_credentials" | "account_locked" | "one_time_code_required"; status: 401 | 423; retryAfterSeconds?: number; demoCode?: string };
+export type SignInFailure = { ok: false; code: "invalid_credentials" | "account_locked" | "one_time_code_required" | "one_time_code_invalid"; status: 401 | 423; retryAfterSeconds?: number; demoCode?: string };
 export type SignInSuccess = { ok: true; token: string; session: AuthSession; expiresAt: string };
 
 /** Session secrets are only ever held by the browser; the store keeps the SHA-256 digest as the record id. */
@@ -73,23 +73,27 @@ export async function signIn(repositories: DemoRepositories, input: { email: str
   const lateLock = user ? lockedFailure(user, nowMs) : undefined;
   if (lateLock) return lateLock;
   const resolved = user && passwordOk && user.platformRole !== "service" ? resolveRole(repositories, user) : undefined;
-  const fail = (): SignInFailure => {
+  const fail = (code: "invalid_credentials" | "one_time_code_invalid" = "invalid_credentials", demoCode?: string): SignInFailure => {
     if (user) {
       const failures = (user.failedSignIns ?? 0) + 1;
       const locked = failures >= MAX_FAILED_SIGN_INS;
       repositories.authUsers.save({ ...user, failedSignIns: locked ? 0 : failures, ...(locked ? { lockedUntil: new Date(nowMs + LOCKOUT_MS).toISOString() } : {}), updatedAt: new Date(nowMs).toISOString() });
     }
-    recordAuthEvent(repositories, { type: "sign-in", ...(user ? { userId: user.id } : {}), outcome: "failed", metadata: { reason: "invalid_credentials" } });
-    return { ok: false, code: "invalid_credentials", status: 401 };
+    recordAuthEvent(repositories, { type: "sign-in", ...(user ? { userId: user.id } : {}), outcome: "failed", metadata: { reason: code } });
+    return { ok: false, code, status: 401, ...(demoCode ? { demoCode } : {}) };
   };
   if (!user || !passwordOk || !resolved) return fail();
   let totpLastStep = user.totpLastStep;
   if (resolved.role === "admin") {
     // Platform admins need a second factor; an admin without an enrolled secret cannot sign in.
     if (!user.totpSecret) return fail();
-    if (!input.code) return { ok: false, code: "one_time_code_required", status: 401, ...(options.exposeDemoCode ? { demoCode: totpCode(user.totpSecret, totpStep(nowMs)) } : {}) };
+    // The demo shows only a code the server would accept now: the current step, or the next one once the current one is spent.
+    const demoStep = Math.max(totpStep(nowMs), (user.totpLastStep ?? -1) + 1);
+    const demoCode = options.exposeDemoCode && demoStep <= totpStep(nowMs) + 1 ? totpCode(user.totpSecret, demoStep) : undefined;
+    if (!input.code) return { ok: false, code: "one_time_code_required", status: 401, ...(demoCode ? { demoCode } : {}) };
     const step = matchTotp(user.totpSecret, input.code, nowMs);
-    if (step === undefined || (user.totpLastStep !== undefined && step <= user.totpLastStep)) return fail();
+    // The password was already proven, so a distinct message reveals nothing new; the failure still counts toward the lockout.
+    if (step === undefined || (user.totpLastStep !== undefined && step <= user.totpLastStep)) return fail("one_time_code_invalid", demoCode);
     totpLastStep = step;
   }
   repositories.authUsers.save({ ...user, failedSignIns: 0, ...(totpLastStep !== undefined ? { totpLastStep } : {}), updatedAt: new Date(nowMs).toISOString() });

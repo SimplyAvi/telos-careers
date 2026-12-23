@@ -45,6 +45,22 @@ describe("SignIn", () => {
     expect(JSON.parse(String((fetchMock.mock.calls[1] as unknown as [string, RequestInit])[1].body))).toEqual({ email: "operations@example.test", password: "telos-demo-passphrase", code: "123456" });
   });
 
+  // Source: review finding F14, a rejected one-time code is not reported as a wrong password and the shown code refreshes.
+  it("explains a rejected one-time code and shows the code the server will accept next", async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ code: "one_time_code_required", demoCode: "123456" }), { status: 401 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ code: "one_time_code_invalid", error: "That one-time code is not valid or was already used. Enter a current code.", demoCode: "654321" }), { status: 401 }));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<SignIn />);
+    fill("operations@example.test", "telos-demo-passphrase");
+    await screen.findByText("123456");
+    fireEvent.change(screen.getByLabelText("One-time code"), { target: { value: "123456" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Sign in/ }));
+    expect((await screen.findByRole("alert")).textContent).toContain("one-time code");
+    expect(screen.queryByText(/email and password do not match/i)).toBeNull();
+    expect(screen.getByText("654321")).toBeTruthy();
+  });
+
   it("posts only email and password to the session route", async () => {
     const fetchMock = vi.fn(() => Promise.resolve(new Response(JSON.stringify({ error: "nope" }), { status: 401 })));
     vi.stubGlobal("fetch", fetchMock);

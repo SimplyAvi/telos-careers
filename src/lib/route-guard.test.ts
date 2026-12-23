@@ -18,7 +18,7 @@ describe("guarded with an unavailable database", () => {
     expect(handler).not.toHaveBeenCalled();
   });
 
-  it("still lets a status route report the unavailable state itself", async () => {
+  it("still hands a status route to its own handler while the database is unavailable", async () => {
     vi.stubEnv("DATABASE_URL", "configured-database-placeholder");
     const handler = vi.fn(() => new Response("status", { status: 401 }));
     const response = await guarded("GET /api/database/status", handler)(new Request("http://localhost/api/database/status"));

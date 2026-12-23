@@ -5,7 +5,7 @@ export interface RoutePolicy {
   permission: string;
   /** No credential required; the handler must not return private data. */
   public?: true;
-  /** Status routes whose job is to report an unavailable database; their handlers authenticate and answer themselves. */
+  /** Status routes that keep their own pre-guard answer (401 or 500) while the database is unavailable; they cannot authenticate anyone then. */
   answersWhenUnavailable?: true;
   /** Roles allowed to reach the handler. Finer row-level checks stay in the handler. */
   roles?: readonly AuthRole[];

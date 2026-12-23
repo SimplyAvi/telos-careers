@@ -9,7 +9,7 @@ import type { AuthUser, Agency, Recruiter, Agreement, DemoAccount, EmployerRevie
 
 /** Local demo accounts share one passphrase. It exists only in the in-memory demo store, never in a production runtime. */
 export const DEMO_PASSWORD = "telos-demo-passphrase";
-/** Seeded demo admin only; real admins enroll their own secret. The local sign-in page shows the current code instead of sending email. */
+/** Seeded demo admin only; secret enrollment is not built yet, so only this seeded admin can sign in. The local sign-in page shows the current code instead of sending email. */
 const DEMO_ADMIN_TOTP_SECRET = createHash("sha256").update("telos-demo-admin-one-time-code").digest("hex").slice(0, 40);
 let cachedDemoHash: string | undefined;
 function demoPasswordHash(): string {
