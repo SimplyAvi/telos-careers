@@ -1,3 +1,4 @@
+import { guarded } from "@/lib/route-guard";
 import { NextResponse } from "next/server";
 import { verificationRequestSchema } from "@/lib/contracts";
 import { getAuthSession, requireSession } from "@/lib/auth";
@@ -29,5 +30,5 @@ async function postVerification(request: Request) {
   return NextResponse.json({ verification: { status: result.status, delivery: result.delivery, requestedAt: result.requestedAt }, readiness: authReadiness(), dataMode: backend.config.mode }, { status: result.delivery === "not-configured" ? 503 : 201 });
 }
 
-export const GET = withRepositoryErrorBoundary(getVerification);
-export const POST = withRepositoryErrorBoundary(postVerification);
+export const GET = guarded("GET /api/verification", withRepositoryErrorBoundary(getVerification));
+export const POST = guarded("POST /api/verification", withRepositoryErrorBoundary(postVerification));

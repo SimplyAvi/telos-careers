@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { guarded } from "@/lib/route-guard";
 import { NextResponse } from "next/server";
 import { crmTransitionRequestSchema } from "@/lib/contracts";
 import type { Submission } from "@/types/domain";
@@ -53,7 +54,7 @@ function getCrmPipeline(request: Request) {
   });
 }
 
-export const GET = withRepositoryErrorBoundary(getCrmPipeline);
+export const GET = guarded("GET /api/crm-pipeline", withRepositoryErrorBoundary(getCrmPipeline));
 
 async function postCrmPipeline(request: Request) {
   const body = await request.json().catch(() => null);
@@ -198,4 +199,4 @@ async function postCrmPipeline(request: Request) {
   }
 }
 
-export const POST = withRepositoryErrorBoundary(postCrmPipeline);
+export const POST = guarded("POST /api/crm-pipeline", withRepositoryErrorBoundary(postCrmPipeline));

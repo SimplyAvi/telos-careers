@@ -25,6 +25,7 @@ function createUnimplementedPostgresRepositories(): DemoRepositories {
     organizationInvitations: new UnimplementedPostgresRepository("organization invitations"),
     verificationRequests: new UnimplementedPostgresRepository("verification requests"),
     authEvents: new UnimplementedPostgresRepository("auth events"),
+    accessAudit: new UnimplementedPostgresRepository("access audit"),
     candidates: new UnimplementedPostgresRepository("candidates"), resumes: new UnimplementedPostgresRepository("resumes"), resumeVersions: new UnimplementedPostgresRepository("resume versions"), resumeSkillEvidence: new UnimplementedPostgresRepository("resume skill evidence"), jobs: new UnimplementedPostgresRepository("jobs"),
     employers: new UnimplementedPostgresRepository("employers"), recruiters: new UnimplementedPostgresRepository("recruiters"), agencies: new UnimplementedPostgresRepository("agencies"),
     jobOrders: new UnimplementedPostgresRepository("job orders"), applications: new UnimplementedPostgresRepository("applications"), submissions: new UnimplementedPostgresRepository("submissions"),

@@ -1,7 +1,6 @@
 import { handleHealthRequest } from "@/lib/health";
+import { guarded } from "@/lib/route-guard";
 
 export const dynamic = "force-dynamic";
 
-export async function GET(request: Request) {
-  return handleHealthRequest(request, new URL(request.url).searchParams.get("detail") === "true");
-}
+export const GET = guarded("GET /api/health", (request: Request) => handleHealthRequest(request, new URL(request.url).searchParams.get("detail") === "true"));

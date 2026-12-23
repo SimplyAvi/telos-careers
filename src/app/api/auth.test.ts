@@ -22,7 +22,7 @@ describe("protected API paths", () => {
 
     const recruiterResume = await candidateResumePOST(new Request("http://localhost/api/candidates/cand-demo/resume", { method: "POST", headers: { [DEMO_PERSONA_HEADER]: "recruiter", "content-type": "application/json" }, body: JSON.stringify({ text: "resume text", skills: ["support"] }) }), { params: Promise.resolve({ candidateId: "cand-demo" }) });
     expect(recruiterResume.status).toBe(403);
-    expect((await recruiterResume.json()).code).toBe("candidate_ownership_required");
+    expect((await recruiterResume.json()).code).toBe("role_required");
   });
 
   it("returns only the consented employer submission and no resume text", async () => {

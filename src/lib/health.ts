@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { authErrorResponse, getAuthSession, isRecruiterWorkflow } from "@/lib/auth";
+import { authErrorResponse, getAuthSession, canReadOperationalStatus } from "@/lib/auth";
 import { getRepositoryBackend } from "@/lib/repository-factory";
 import { getBuildVersion, getRuntimeMode } from "@/lib/runtime-config";
 import { getReadinessStatus } from "@/lib/readiness";
@@ -16,7 +16,7 @@ export async function handleHealthRequest(request: Request, detailed = false): P
       }, { status: 503, headers: noStoreHeaders });
     }
     const backend = getRepositoryBackend();
-    const access = isRecruiterWorkflow(getAuthSession(request, backend.repositories));
+    const access = canReadOperationalStatus(getAuthSession(request, backend.repositories));
     if (!access.allowed) {
       const denied = authErrorResponse(access);
       return NextResponse.json(denied.body, { status: denied.status, headers: noStoreHeaders });

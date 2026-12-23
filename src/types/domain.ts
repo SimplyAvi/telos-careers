@@ -30,16 +30,18 @@ export type DocumentSignerRole = "candidate" | "employer" | "recruiter" | "attor
 export type ProviderDataMode = "demo" | "live";
 export type ProviderReadiness = "ready" | "missing" | "disabled";
 export type ProviderCredentialStatus = "ready" | "missing" | "not-required";
-export type AuthRole = "candidate" | "recruiter" | "admin" | "employer";
+export type AuthRole = "candidate" | "recruiter" | "admin" | "employer" | "auditor" | "service";
+/** Roles that belong to the platform itself rather than to a candidate or an organization. */
+export type PlatformRole = Extract<AuthRole, "admin" | "auditor" | "service">;
 export type AuthMode = "demo" | "provider";
 export type DemoAccountSource = "seeded" | "created";
 export type AccountType = "candidate" | "organization";
 export type OrganizationType = "employer" | "recruiter";
 export type OrganizationRole = "owner" | "admin" | "member";
 export type VerificationStatus = "unverified" | "pending" | "verified" | "not-configured";
-export type CredentialMode = "demo-placeholder" | "provider-managed" | "not-configured";
+export type CredentialMode = "password" | "demo-placeholder" | "provider-managed" | "not-configured";
 export type InvitationStatus = "pending" | "accepted" | "revoked" | "expired";
-export type AuthEventType = "sign-up" | "sign-in" | "sign-out" | "session-recovery" | "verification-requested" | "invitation-created" | "organization-created" | "access-denied";
+export type AuthEventType = "sign-up" | "sign-in" | "sign-in-locked" | "sign-out" | "session-recovery" | "verification-requested" | "invitation-created" | "organization-created" | "access-denied";
 
 export type ActivityStatus = "started" | "waiting" | "success" | "warning" | "failed" | "blocked";
 export type ActivitySeverity = "info" | "success" | "warning" | "error";
@@ -118,11 +120,40 @@ export interface AuthUser {
   email: string;
   emailVerificationStatus: VerificationStatus;
   credentialMode: CredentialMode;
+  /** scrypt hash string; the plain password is never stored or logged. */
+  passwordHash?: string;
+  /** Set for platform admin, auditor and service accounts, which have no candidate or organization scope. */
+  platformRole?: PlatformRole;
+  /** SHA-256 of a service account's API key; the key itself is shown once at creation. */
+  apiKeyHash?: string;
+  failedSignIns?: number;
+  lockedUntil?: string;
   candidateId?: string;
   employerId?: string;
   recruiterId?: string;
   createdAt: string;
   updatedAt: string;
+}
+
+/** Append-only, hash-chained record of an access decision. Holds identifiers only, never emails or record contents. */
+export interface AccessAuditRecord {
+  id: string;
+  sequence: number;
+  occurredAt: string;
+  decision: "allow" | "deny";
+  reason: string;
+  permission: string;
+  method: string;
+  path: string;
+  actorUserId?: string;
+  actorRole?: AuthRole;
+  organizationId?: string;
+  organizationRole?: OrganizationRole;
+  authMethod?: "session" | "api-key" | "demo-persona";
+  resourceType?: string;
+  resourceId?: string;
+  previousHash: string;
+  hash: string;
 }
 
 export interface AuthAccount {

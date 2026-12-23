@@ -1,3 +1,4 @@
+import { guarded } from "@/lib/route-guard";
 import { NextResponse } from "next/server";
 import { createProviderRegistry, invokeProvider } from "@/lib/integrations";
 import { getRepositoryBackend, repositoryUnavailableResponse, withRepositoryErrorBoundary } from "@/lib/repository-factory";
@@ -75,4 +76,4 @@ async function getMarketIntelligence(request: Request) {
   });
 }
 
-export const GET = withRepositoryErrorBoundary(getMarketIntelligence);
+export const GET = guarded("GET /api/market-intelligence", withRepositoryErrorBoundary(getMarketIntelligence));

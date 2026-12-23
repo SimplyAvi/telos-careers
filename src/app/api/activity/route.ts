@@ -1,3 +1,4 @@
+import { guarded } from "@/lib/route-guard";
 import { NextResponse } from "next/server";
 import { activityEventRequestSchema } from "@/lib/contracts";
 import { authErrorResponse, getAuthSession, requireRole } from "@/lib/auth";
@@ -75,7 +76,7 @@ async function postActivity(request: Request) {
   return NextResponse.json({ event, dataMode: access.backend.config.mode, persistence: access.backend.persistence }, { status: 201 });
 }
 
-export const GET = withRepositoryErrorBoundary(getActivity);
-export const POST = withRepositoryErrorBoundary(postActivity);
+export const GET = guarded("GET /api/activity", withRepositoryErrorBoundary(getActivity));
+export const POST = guarded("POST /api/activity", withRepositoryErrorBoundary(postActivity));
 
 export type ActivityFilter = ActivityStatus | "all";

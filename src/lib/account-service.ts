@@ -7,7 +7,6 @@ import type {
   AuthEvent,
   AuthRole,
   AuthSession,
-  AuthSessionRecord,
   AuthUser,
   Organization,
   OrganizationInvitation,
@@ -27,7 +26,6 @@ export interface AccountServiceError {
 export interface IdentityResult {
   user: AuthUser;
   authAccount: AuthAccount;
-  session: AuthSessionRecord;
   verification: VerificationRequest;
   organization?: Organization;
   membership?: OrganizationMembership;
@@ -37,7 +35,8 @@ export interface IdentityInput {
   displayName: string;
   email: string;
   type: AccountType;
-  role: Exclude<AuthRole, "admin">;
+  role: Extract<AuthRole, "candidate" | "employer" | "recruiter">;
+  passwordHash: string;
   candidateId?: string;
   employerId?: string;
   recruiterId?: string;
@@ -99,7 +98,8 @@ export function provisionIdentity(repositories: DemoRepositories, input: Identit
     displayName: input.displayName,
     email,
     emailVerificationStatus: input.mode === "demo" ? "pending" : "not-configured",
-    credentialMode: input.mode === "demo" ? "demo-placeholder" : "provider-managed",
+    credentialMode: "password",
+    passwordHash: input.passwordHash,
     ...(input.candidateId ? { candidateId: input.candidateId } : {}),
     ...(input.employerId ? { employerId: input.employerId } : {}),
     ...(input.recruiterId ? { recruiterId: input.recruiterId } : {}),
@@ -138,8 +138,6 @@ export function provisionIdentity(repositories: DemoRepositories, input: Identit
     createdAt,
   };
   repositories.authAccounts.save(authAccount);
-  const session: AuthSessionRecord = { id: `session-${suffix()}`, userId, ...(organizationId ? { organizationId } : {}), role: input.role, ...(membership ? { organizationRole: membership.role } : {}), mode: input.mode === "demo" ? "demo" : "provider", createdAt, expiresAt: new Date(Date.parse(createdAt) + 30 * 24 * 60 * 60 * 1000).toISOString() };
-  repositories.authSessions.save(session);
   const verification: VerificationRequest = {
     id: `verification-${suffix()}`,
     userId,
@@ -152,7 +150,7 @@ export function provisionIdentity(repositories: DemoRepositories, input: Identit
   repositories.verificationRequests.save(verification);
   recordAuthEvent(repositories, { type: input.organization ? "organization-created" : "sign-up", userId, ...(organizationId ? { organizationId } : {}), outcome: "success", metadata: { accountType: input.type, organizationType: input.organization?.type ?? "candidate", verification: verification.status } });
   recordAuthEvent(repositories, { type: "verification-requested", userId, outcome: verification.status === "not-configured" ? "not-configured" : "success", metadata: { delivery: verification.delivery, status: verification.status } });
-  return { user, authAccount, session, verification, ...(organization ? { organization } : {}), ...(membership ? { membership } : {}) };
+  return { user, authAccount, verification, ...(organization ? { organization } : {}), ...(membership ? { membership } : {}) };
 }
 
 export function createOrganizationInvitation(repositories: DemoRepositories, input: { organizationId: string; email: string; role: Exclude<OrganizationRole, "owner">; invitedByUserId: string; mode: "demo" | "provider" }): OrganizationInvitation | AccountServiceError {
@@ -226,7 +224,7 @@ export function authReadiness(environment: Readonly<Record<string, string | unde
     mode: status.demoOnly ? "demo" as const : "provider" as const,
     configured: status.configured && status.state !== "missing-credentials",
     state: status.state,
-    message: status.demoOnly ? "Demo personas and simulated verification are active. No production credentials are used." : status.state === "unimplemented" ? "An auth provider is configured, but the provider adapter is not implemented in this build." : "Production authentication is not configured; live sign-in is unavailable.",
+    message: status.demoOnly ? "Password sign-in with server-side sessions is active. Email verification is simulated and no email is sent." : status.state === "unimplemented" ? "An auth provider is configured, but the provider adapter is not implemented in this build." : "Production authentication is not configured; live sign-in is unavailable.",
   };
 }
 

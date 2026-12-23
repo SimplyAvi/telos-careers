@@ -4,9 +4,10 @@ import { POST as organizationPOST } from "@/app/api/organizations/route";
 import { POST as invitationPOST } from "@/app/api/invitations/route";
 import { GET as sessionGET, POST as sessionPOST } from "@/app/api/session/route";
 import { GET as verificationGET, POST as verificationPOST } from "@/app/api/verification/route";
+import { DEMO_PASSWORD } from "@/data/seed";
 import { getDemoRepositories, resetDemoRepositories } from "@/lib/demo-store";
 
-const jsonRequest = (url: string, body: unknown, persona?: string) => new Request(url, { method: "POST", headers: { "content-type": "application/json", ...(persona ? { "x-telos-demo-persona": persona } : {}) }, body: JSON.stringify(body) });
+const jsonRequest = (url: string, body: unknown, persona?: string) => new Request(url, { method: "POST", headers: { "content-type": "application/json", ...(persona ? { "x-telos-demo-persona": persona } : {}) }, body: JSON.stringify(url.endsWith("/api/accounts") ? { password: "correct-horse-battery", ...(body as object) } : body) });
 
 describe("account and organization API seams", () => {
   beforeEach(() => {
@@ -25,7 +26,7 @@ describe("account and organization API seams", () => {
     expect(employer.status).toBe(201);
     expect(recruiter.status).toBe(201);
     const repositories = getDemoRepositories();
-    expect(repositories.authUsers.list()).toEqual(expect.arrayContaining([expect.objectContaining({ email: "candidate-api@example.test", credentialMode: "demo-placeholder" })]));
+    expect(repositories.authUsers.list()).toEqual(expect.arrayContaining([expect.objectContaining({ email: "candidate-api@example.test", credentialMode: "password" })]));
     expect(repositories.organizations.list().filter((organization) => organization.type === "employer" || organization.type === "recruiter")).toHaveLength(4);
     expect(repositories.organizationMemberships.list().filter((membership) => membership.role === "owner")).toHaveLength(4);
   });
@@ -44,11 +45,12 @@ describe("account and organization API seams", () => {
     ]));
   });
 
-  it("recovers a selected demo session and reports simulated verification readiness", async () => {
-    const session = await sessionPOST(jsonRequest("http://localhost/api/session", { persona: "employer" }));
+  it("signs in with a password, resolves the session from its cookie and reports simulated verification readiness", async () => {
+    const session = await sessionPOST(jsonRequest("http://localhost/api/session", { email: "maya@example.test", password: DEMO_PASSWORD }));
     expect(session.status).toBe(200);
-    expect((await session.json()).session.actor).toMatchObject({ role: "employer", organizationId: "org-employer-demo", organizationRole: "owner" });
-    const current = await sessionGET(new Request("http://localhost/api/session", { headers: { "x-telos-demo-persona": "candidate" } }));
+    expect((await session.json()).session.actor).toMatchObject({ role: "employer", organizationRole: "owner" });
+    const cookie = session.headers.get("set-cookie")!.split(";")[0]!;
+    const current = await sessionGET(new Request("http://localhost/api/session", { headers: { cookie } }));
     expect(current.status).toBe(200);
     const verification = await verificationGET(new Request("http://localhost/api/verification", { headers: { "x-telos-demo-persona": "candidate" } }));
     expect(verification.status).toBe(200);

@@ -6,6 +6,16 @@ import { createPaymentPlan } from "@/lib/billing";
 import { employerApplicationView } from "@/lib/employer-review";
 import { createWorkflowDocument, recordDemoPayment } from "@/lib/phase-ten";
 import { createPostgresRepositoriesFromStore, type DbRow, type PostgresStore } from "@/lib/postgres-repositories";
+import { issueSession, resolveRole, SESSION_COOKIE } from "@/lib/sessions";
+import { hashPassword } from "@/lib/credentials";
+
+const testPasswordHash = hashPassword("correct-horse-battery");
+
+function signedInRequest(repositories: Parameters<typeof getAuthSession>[1], identity: { user: Parameters<typeof issueSession>[1] }): Request {
+  const resolved = resolveRole(repositories, identity.user)!;
+  const started = issueSession(repositories, identity.user, resolved.role, resolved.membership);
+  return new Request("http://localhost", { headers: { cookie: `${SESSION_COOKIE}=${started.token}` } });
+}
 import type { CandidateProfile, Employer, JobPosting, Recruiter, Resume } from "@/types/domain";
 
 class MemoryPostgresStore implements PostgresStore {
@@ -52,6 +62,7 @@ describe("PostgreSQL live repository slice", () => {
     const first = createPostgresRepositoriesFromStore(store);
     first.candidates.save(candidate);
     const identity = provisionIdentity(first, {
+      passwordHash: testPasswordHash,
       displayName: candidate.name,
       email: candidate.email!,
       type: "candidate",
@@ -75,8 +86,10 @@ describe("PostgreSQL live repository slice", () => {
       createdAt: "2026-09-15T00:00:00.000Z",
     })).toThrow("Demo account records are disabled");
     expect(second.candidates.get(candidate.id)).toMatchObject({ targetRoles: candidate.targetRoles, notes: candidate.notes });
-    expect(second.authUsers.get(identity.user.id)).toMatchObject({ credentialMode: "provider-managed", emailVerificationStatus: "not-configured", candidateId: candidate.id });
-    expect(second.authSessions.get(identity.session.id)).toMatchObject({ mode: "provider", role: "candidate", userId: identity.user.id });
+    expect(second.authUsers.get(identity.user.id)).toMatchObject({ credentialMode: "password", emailVerificationStatus: "not-configured", candidateId: candidate.id });
+    const started = issueSession(second, identity.user, "candidate");
+    expect(second.authSessions.list()).toEqual([expect.objectContaining({ mode: "provider", role: "candidate", userId: identity.user.id })]);
+    expect(second.authSessions.list()[0]!.id).not.toContain(started.token);
     expect(second.verificationRequests.list()).toEqual(expect.arrayContaining([expect.objectContaining({ delivery: "not-configured", status: "not-configured" })]));
   });
 
@@ -84,6 +97,7 @@ describe("PostgreSQL live repository slice", () => {
     const store = new MemoryPostgresStore();
     const repositories = createPostgresRepositoriesFromStore(store);
     const owner = provisionIdentity(repositories, {
+      passwordHash: testPasswordHash,
       displayName: "Employer Owner",
       email: "owner@example.test",
       type: "organization",
@@ -102,6 +116,7 @@ describe("PostgreSQL live repository slice", () => {
     });
     expect(invitation).toMatchObject({ delivery: "not-configured", status: "pending" });
     const outsider = provisionIdentity(repositories, {
+      passwordHash: testPasswordHash,
       displayName: "Outsider Candidate",
       email: "outsider@example.test",
       type: "candidate",
@@ -124,6 +139,7 @@ describe("PostgreSQL live repository slice", () => {
     const store = new MemoryPostgresStore();
     const repositories = createPostgresRepositoriesFromStore(store);
     const employer = provisionIdentity(repositories, {
+      passwordHash: testPasswordHash,
       displayName: "Employer Owner",
       email: "linked-employer@example.test",
       type: "organization",
@@ -135,6 +151,7 @@ describe("PostgreSQL live repository slice", () => {
     expect("code" in employer).toBe(false);
     if ("code" in employer) return;
     const recruiter = provisionIdentity(repositories, {
+      passwordHash: testPasswordHash,
       displayName: "Recruiter Owner",
       email: "linked-recruiter@example.test",
       type: "organization",
@@ -145,8 +162,8 @@ describe("PostgreSQL live repository slice", () => {
     });
     expect("code" in recruiter).toBe(false);
     if ("code" in recruiter) return;
-    expect(getAuthSession(new Request("http://localhost", { headers: { "x-telos-live-session": employer.session.id } }), repositories)?.actor.employerId).toBe("employer-linked");
-    expect(getAuthSession(new Request("http://localhost", { headers: { "x-telos-live-session": recruiter.session.id } }), repositories)?.actor.recruiterId).toBe("recruiter-linked");
+    expect(getAuthSession(signedInRequest(repositories, employer), repositories)?.actor.employerId).toBe("employer-linked");
+    expect(getAuthSession(signedInRequest(repositories, recruiter), repositories)?.actor.recruiterId).toBe("recruiter-linked");
   });
 
   it("persists resume versions and candidate-reviewed skill evidence", () => {
@@ -197,6 +214,7 @@ describe("PostgreSQL live repository slice", () => {
     const store = new MemoryPostgresStore();
     const first = createPostgresRepositoriesFromStore(store);
     const employerIdentity = provisionIdentity(first, {
+      passwordHash: testPasswordHash,
       displayName: "Hiring Owner",
       email: "hiring-owner@example.test",
       type: "organization",
@@ -206,6 +224,7 @@ describe("PostgreSQL live repository slice", () => {
       mode: "provider",
     });
     const recruiterA = provisionIdentity(first, {
+      passwordHash: testPasswordHash,
       displayName: "Agency A Owner",
       email: "agency-a@example.test",
       type: "organization",
@@ -215,6 +234,7 @@ describe("PostgreSQL live repository slice", () => {
       mode: "provider",
     });
     const recruiterB = provisionIdentity(first, {
+      passwordHash: testPasswordHash,
       displayName: "Agency B Owner",
       email: "agency-b@example.test",
       type: "organization",
@@ -282,9 +302,9 @@ describe("PostgreSQL live repository slice", () => {
     first.employerReviews.save({ id: "review-live-org-a", applicationId: "application-live-org-a", employerId: employer.id, action: "interested", actor: employer.id, reason: "Relevant support experience.", createdAt: "2026-09-15T03:00:00.000Z" });
 
     const second = createPostgresRepositoriesFromStore(store);
-    const recruiterASession = getAuthSession(new Request("http://localhost", { headers: { "x-telos-live-session": recruiterA.session.id } }), second);
-    const recruiterBSession = getAuthSession(new Request("http://localhost", { headers: { "x-telos-live-session": recruiterB.session.id } }), second);
-    const employerSession = getAuthSession(new Request("http://localhost", { headers: { "x-telos-live-session": employerIdentity.session.id } }), second);
+    const recruiterASession = getAuthSession(signedInRequest(second, recruiterA), second);
+    const recruiterBSession = getAuthSession(signedInRequest(second, recruiterB), second);
+    const employerSession = getAuthSession(signedInRequest(second, employerIdentity), second);
     expect(second.jobs.get("job-live-org-a")).toMatchObject({ organizationId: recruiterA.organization!.id, status: "active", employerId: employer.id });
     expect(second.jobOrders.get("order-live-org-a")).toMatchObject({ organizationId: recruiterA.organization!.id, creatorUserId: recruiterA.user.id });
     expect(canRecruiterAccessApplication(recruiterASession, second.applications.get("application-live-org-a")!, second)).toBe(true);

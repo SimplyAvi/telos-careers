@@ -121,6 +121,7 @@ export const candidateIntakeSchema = z.object({
 const onboardingBaseSchema = z.object({
   role: z.enum(["candidate", "employer", "recruiter"]),
   email: z.string().trim().refine(isValidEmail, "Enter a valid work email address").max(254),
+  password: z.string().min(12, "Use at least 12 characters").max(128, "Use at most 128 characters"),
 }).strict();
 
 export const onboardingRequestSchema = z.discriminatedUnion("role", [
@@ -183,8 +184,9 @@ export const employerJobPostingUpdateSchema = employerJobPostingBaseSchema.parti
   status: z.enum(["draft", "active", "paused", "archived"]).optional(),
 }).strict().refine((value) => value.salaryMin === undefined || value.salaryMax === undefined || value.salaryMax >= value.salaryMin, "Maximum salary must be greater than or equal to minimum salary");
 
-export const sessionSelectionRequestSchema = z.object({
-  persona: z.string().trim().min(1).max(160),
+export const signInRequestSchema = z.object({
+  email: z.string().trim().max(254),
+  password: z.string().min(1).max(128),
 }).strict();
 
 export const verificationRequestSchema = z.object({

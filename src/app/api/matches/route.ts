@@ -1,3 +1,4 @@
+import { guarded } from "@/lib/route-guard";
 import { NextResponse } from "next/server";
 import { rankJobs } from "@/lib/matching";
 import { getRepositoryBackend, repositoryUnavailableResponse, withRepositoryErrorBoundary } from "@/lib/repository-factory";
@@ -24,4 +25,4 @@ function getMatches(request: Request) {
   return NextResponse.json({ candidate, matches: rankJobs(candidate, selectedJobs), source: "rules-based", dataMode: backend.kind === "demo" ? "demo" : "live", auth: { role: session!.actor.role } });
 }
 
-export const GET = withRepositoryErrorBoundary(getMatches);
+export const GET = guarded("GET /api/matches", withRepositoryErrorBoundary(getMatches));

@@ -1,10 +1,11 @@
+import { guarded } from "@/lib/route-guard";
 import { NextResponse } from "next/server";
 import { createProviderRegistry, invokeProvider } from "@/lib/integrations";
 import { discoverEventsNear, searchResourcesNear } from "@/lib/discovery";
 import { eventActionSchema, resourceSearchQuerySchema } from "@/lib/contracts";
 import { createFollowUps, rsvpToEvent } from "@/lib/workflows";
 import { getRepositoryBackend, repositoryUnavailableResponse, withRepositoryErrorBoundary } from "@/lib/repository-factory";
-import { authErrorResponse, getAuthSession, requireCandidateOwnership, isRecruiterWorkflow, requireRole } from "@/lib/auth";
+import { authErrorResponse, getAuthSession, requireCandidateOwnership, isRecruiterPrivateWorkflow, requireRole } from "@/lib/auth";
 import { newActivityOperationId, recordActivityEvent } from "@/lib/observability";
 
 const supportedQueryKeys = new Set(["location", "radiusMiles", "type", "category", "keyword", "provider", "tag"]);
@@ -102,7 +103,7 @@ async function getResourcesEvents(request: Request) {
   const eventResponse = { ...eventSearch, dataMode: "demo" as const };
   const visibleRsvps = session!.actor.role === "candidate"
     ? repositories.rsvps.list().filter((rsvp) => rsvp.candidateId === session!.actor.candidateId)
-    : ["recruiter", "admin"].includes(session!.actor.role) ? repositories.rsvps.list() : [];
+    : session!.actor.role === "recruiter" ? repositories.rsvps.list() : [];
   const displayedDataModes = [
     geocode.metadata.dataMode,
     ...(includeResources ? [resources.metadata.dataMode] : []),
@@ -146,7 +147,7 @@ async function getResourcesEvents(request: Request) {
     rsvps: visibleRsvps,
     followUps: session!.actor.role === "candidate"
       ? repositories.eventFollowUps.list().filter((followUp) => followUp.contactType === "candidate" && followUp.contactId === session!.actor.candidateId)
-      : ["recruiter", "admin"].includes(session!.actor.role) ? repositories.eventFollowUps.list() : [],
+      : session!.actor.role === "recruiter" ? repositories.eventFollowUps.list() : [],
     providerReadiness: {
       maps: geocode.metadata,
       ...(includeResources ? { resources: resources.metadata } : {}),
@@ -180,7 +181,7 @@ async function postResourcesEvent(request: Request) {
     repositories.rsvps.save(rsvp);
     return NextResponse.json({ event, rsvp, dataMode: "demo", message: "RSVP recorded in the demo repository." }, { status: 201 });
   }
-  const workflowAccess = isRecruiterWorkflow(session);
+  const workflowAccess = isRecruiterPrivateWorkflow(session);
   if (!workflowAccess.allowed) {
     const denied = authErrorResponse(workflowAccess);
     return NextResponse.json(denied.body, { status: denied.status });
@@ -194,5 +195,5 @@ async function postResourcesEvent(request: Request) {
   return NextResponse.json({ event, followUps, dataMode: "demo", message: "Follow-up work items created in the demo repository." }, { status: 201 });
 }
 
-export const GET = withRepositoryErrorBoundary(getResourcesEvents);
-export const POST = withRepositoryErrorBoundary(postResourcesEvent);
+export const GET = guarded("GET /api/resources-events", withRepositoryErrorBoundary(getResourcesEvents));
+export const POST = guarded("POST /api/resources-events", withRepositoryErrorBoundary(postResourcesEvent));

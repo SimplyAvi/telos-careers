@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { guarded } from "@/lib/route-guard";
 import { NextResponse } from "next/server";
 import { resumeSaveSchema } from "@/lib/contracts";
 import { getRepositoryBackend, repositoryUnavailableResponse, withRepositoryErrorBoundary } from "@/lib/repository-factory";
@@ -115,4 +116,4 @@ async function postResume(request: Request, { params }: ResumeRouteContext) {
   }, { status: 201 });
 }
 
-export const POST = withRepositoryErrorBoundary(postResume);
+export const POST = guarded("POST /api/candidates/[candidateId]/resume", withRepositoryErrorBoundary(postResume));

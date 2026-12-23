@@ -1,38 +1,78 @@
 import { NextResponse } from "next/server";
-import { sessionSelectionRequestSchema } from "@/lib/contracts";
-import { getAuthSession, requireSession } from "@/lib/auth";
+import { signInRequestSchema } from "@/lib/contracts";
+import { recordAccessDecision } from "@/lib/access-audit";
 import { authReadiness } from "@/lib/account-service";
+import { resolveAuth } from "@/lib/auth";
 import { getRepositoryBackend, repositoryUnavailableResponse, withRepositoryErrorBoundary } from "@/lib/repository-factory";
+import { guarded } from "@/lib/route-guard";
+import { clearedSessionCookie, isSecureContext, sessionCookie, sessionTokenFromRequest, signIn, signOut } from "@/lib/sessions";
+import type { AuthSession } from "@/types/domain";
 
-function safeSession(session: ReturnType<typeof getAuthSession>) {
-  if (!session) return null;
-  return { mode: session.mode, persona: session.persona, actor: { id: session.actor.id, displayName: session.actor.displayName, role: session.actor.role, organizationId: session.actor.organizationId, organizationRole: session.actor.organizationRole } };
+const noStore = { "Cache-Control": "no-store" };
+
+/** The browser needs the role and workspace labels, never identifiers that grant reach beyond the session. */
+function safeSession(session: AuthSession) {
+  const { actor } = session;
+  return { mode: session.mode, actor: { displayName: actor.displayName, role: actor.role, organizationRole: actor.organizationRole } };
 }
 
 async function getSession(request: Request) {
   const backend = getRepositoryBackend();
   const unavailable = repositoryUnavailableResponse(backend);
   if (unavailable) return unavailable;
-  const readiness = authReadiness();
-  if (backend.kind !== "demo") {
-    const session = safeSession(getAuthSession(request, backend.repositories));
-    return NextResponse.json({ session, readiness, dataMode: backend.config.mode, persistence: backend.persistence }, { status: session ? 200 : 503 });
+  const auth = resolveAuth(request, backend.repositories);
+  const body = { session: auth ? safeSession(auth.session) : null, readiness: authReadiness(), dataMode: backend.config.mode, persistence: backend.persistence };
+  return NextResponse.json(body, { status: auth ? 200 : 401, headers: noStore });
+}
+
+function sameOrigin(request: Request): boolean {
+  const origin = request.headers.get("origin");
+  if (!origin) return true;
+  try {
+    return new URL(origin).host === new URL(request.url).host;
+  } catch {
+    return false;
   }
-  return NextResponse.json({ session: safeSession(getAuthSession(request, backend.repositories)), readiness, dataMode: backend.config.mode, persistence: backend.persistence });
 }
 
 async function postSession(request: Request) {
   const backend = getRepositoryBackend();
-  if (backend.kind !== "demo") return NextResponse.json({ error: "Production session recovery requires a configured auth provider and database adapter.", code: "provider_not_configured", readiness: authReadiness() }, { status: 503 });
-  const parsed = sessionSelectionRequestSchema.safeParse(await request.json().catch(() => null));
-  if (!parsed.success) return NextResponse.json({ error: "Session selection is invalid", details: parsed.error.flatten() }, { status: 400 });
-  const headers = new Headers(request.headers);
-  headers.set("x-telos-demo-persona", parsed.data.persona);
-  const session = getAuthSession(new Request(request.url, { headers }), backend.repositories);
-  const access = requireSession(session);
-  if (!access.allowed) return NextResponse.json({ error: "That session could not be recovered.", code: "authentication_required" }, { status: 401 });
-  return NextResponse.json({ session: safeSession(session), readiness: authReadiness(), dataMode: backend.config.mode, persistence: backend.persistence });
+  const unavailable = repositoryUnavailableResponse(backend);
+  if (unavailable) return unavailable;
+  const audit = (decision: "allow" | "deny", reason: string, actor?: AuthSession["actor"]) => recordAccessDecision(backend.repositories, {
+    permission: "session.sign-in", method: "POST", path: "/api/session", decision, reason,
+    ...(actor?.userId ? { actorUserId: actor.userId } : {}), actorRole: actor?.role, ...(actor?.organizationId ? { organizationId: actor.organizationId } : {}),
+  });
+  if (!sameOrigin(request)) {
+    audit("deny", "cross_site_request");
+    return NextResponse.json({ error: "This request did not come from this site.", code: "cross_site_request" }, { status: 403, headers: noStore });
+  }
+  const parsed = signInRequestSchema.safeParse(await request.json().catch(() => null));
+  if (!parsed.success) return NextResponse.json({ error: "Enter your email and password.", code: "invalid_request" }, { status: 400, headers: noStore });
+  const result = await signIn(backend.repositories, parsed.data);
+  if (!result.ok) {
+    audit("deny", result.code);
+    // One message for unknown email and wrong password, so the form cannot be used to discover accounts.
+    return NextResponse.json(result.code === "account_locked"
+      ? { error: "Too many failed attempts. Try again later.", code: result.code, retryAfterSeconds: result.retryAfterSeconds }
+      : { error: "That email and password do not match.", code: result.code }, { status: result.status, headers: { ...noStore, ...(result.retryAfterSeconds ? { "Retry-After": String(result.retryAfterSeconds) } : {}) } });
+  }
+  audit("allow", "credentials_verified", result.session.actor);
+  const response = NextResponse.json({ session: safeSession(result.session), readiness: authReadiness(), dataMode: backend.config.mode, persistence: backend.persistence }, { headers: noStore });
+  response.headers.append("Set-Cookie", sessionCookie(result.token, result.expiresAt, isSecureContext(request)));
+  return response;
 }
 
-export const GET = withRepositoryErrorBoundary(getSession);
-export const POST = withRepositoryErrorBoundary(postSession);
+async function deleteSession(request: Request) {
+  const backend = getRepositoryBackend();
+  const unavailable = repositoryUnavailableResponse(backend);
+  if (unavailable) return unavailable;
+  signOut(backend.repositories, sessionTokenFromRequest(request));
+  const response = NextResponse.json({ session: null }, { headers: noStore });
+  response.headers.append("Set-Cookie", clearedSessionCookie(isSecureContext(request)));
+  return response;
+}
+
+export const GET = guarded("GET /api/session", withRepositoryErrorBoundary(getSession));
+export const POST = guarded("POST /api/session", withRepositoryErrorBoundary(postSession));
+export const DELETE = guarded("DELETE /api/session", withRepositoryErrorBoundary(deleteSession));

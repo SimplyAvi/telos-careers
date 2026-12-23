@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { guarded } from "@/lib/route-guard";
 import { NextResponse } from "next/server";
 import { employerJobPostingSchema, employerJobPostingUpdateSchema } from "@/lib/contracts";
 import { authErrorResponse, canEmployerAccessJob, canEmployerAccessJobOrder, getAuthSession, requireRole } from "@/lib/auth";
@@ -186,6 +187,6 @@ async function patchEmployerJobPosting(request: Request) {
   return NextResponse.json({ job: updated, order: updatedOrder, dataMode: backend.config.mode, persistence: backend.persistence, message: "Hiring need updated for this employer organization." });
 }
 
-export const GET = withRepositoryErrorBoundary(getEmployerJobPostings);
-export const POST = withRepositoryErrorBoundary(postEmployerJobPosting);
-export const PATCH = withRepositoryErrorBoundary(patchEmployerJobPosting);
+export const GET = guarded("GET /api/employer-job-postings", withRepositoryErrorBoundary(getEmployerJobPostings));
+export const POST = guarded("POST /api/employer-job-postings", withRepositoryErrorBoundary(postEmployerJobPosting));
+export const PATCH = guarded("PATCH /api/employer-job-postings", withRepositoryErrorBoundary(patchEmployerJobPosting));

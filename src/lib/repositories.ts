@@ -37,6 +37,7 @@ import type {
   OrganizationInvitation,
   VerificationRequest,
   AuthEvent,
+  AccessAuditRecord,
   ResumeVersion,
   ResumeSkillEvidence,
 } from "@/types/domain";
@@ -80,6 +81,7 @@ export interface DemoRepositories {
   organizationInvitations: Repository<OrganizationInvitation>;
   verificationRequests: Repository<VerificationRequest>;
   authEvents: Repository<AuthEvent>;
+  accessAudit: Repository<AccessAuditRecord>;
   candidates: Repository<CandidateProfile>;
   resumes: Repository<Resume>;
   resumeVersions: Repository<ResumeVersion>;
@@ -125,6 +127,7 @@ export function createRepositories(): DemoRepositories {
     organizationInvitations: new InMemoryRepository(),
     verificationRequests: new InMemoryRepository(),
     authEvents: new InMemoryRepository(),
+    accessAudit: new InMemoryRepository(),
     candidates: new InMemoryRepository(), resumes: new InMemoryRepository(), resumeVersions: new InMemoryRepository(), resumeSkillEvidence: new InMemoryRepository(), jobs: new InMemoryRepository(),
     employers: new InMemoryRepository(), recruiters: new InMemoryRepository(), agencies: new InMemoryRepository(),
     jobOrders: new InMemoryRepository(), applications: new InMemoryRepository(), submissions: new InMemoryRepository(),
