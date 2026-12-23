@@ -49,14 +49,14 @@ describe("SignIn", () => {
   it("explains a rejected one-time code and shows the code the server will accept next", async () => {
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(new Response(JSON.stringify({ code: "one_time_code_required", demoCode: "123456" }), { status: 401 }))
-      .mockResolvedValueOnce(new Response(JSON.stringify({ code: "one_time_code_invalid", error: "That one-time code is not valid or was already used. Enter a current code.", demoCode: "654321" }), { status: 401 }));
+      .mockResolvedValueOnce(new Response(JSON.stringify({ code: "one_time_code_invalid", demoCode: "654321" }), { status: 401 }));
     vi.stubGlobal("fetch", fetchMock);
     render(<SignIn />);
     fill("operations@example.test", "telos-demo-passphrase");
     await screen.findByText("123456");
     fireEvent.change(screen.getByLabelText("One-time code"), { target: { value: "123456" } });
     fireEvent.click(screen.getByRole("button", { name: /^Sign in/ }));
-    expect((await screen.findByRole("alert")).textContent).toContain("one-time code");
+    expect((await screen.findByRole("alert")).textContent).toBe("That one-time code is not valid or was already used.");
     expect(screen.queryByText(/email and password do not match/i)).toBeNull();
     expect(screen.getByText("654321")).toBeTruthy();
   });
