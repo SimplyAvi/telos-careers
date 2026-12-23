@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { createOrganizationInvitation, canAccessOrganization, provisionIdentity } from "@/lib/account-service";
 import { getAuthSession } from "@/lib/auth";
+import { hashPassword } from "@/lib/credentials";
+
+const testPasswordHash = hashPassword("correct-horse-battery");
 import { getDemoRepositories, resetDemoRepositories } from "@/lib/demo-store";
 
 describe("production-shaped account service", () => {
@@ -8,10 +11,10 @@ describe("production-shaped account service", () => {
 
   it("creates an individual candidate identity with simulated verification", () => {
     const repositories = getDemoRepositories();
-    const result = provisionIdentity(repositories, { displayName: "Candidate Test", email: "candidate-service@example.test", type: "candidate", role: "candidate", candidateId: "cand-demo", mode: "demo" });
+    const result = provisionIdentity(repositories, { passwordHash: testPasswordHash, displayName: "Candidate Test", email: "candidate-service@example.test", type: "candidate", role: "candidate", candidateId: "cand-demo", mode: "demo" });
     expect("code" in result).toBe(false);
     if ("code" in result) return;
-    expect(result.user.credentialMode).toBe("demo-placeholder");
+    expect(result.user.credentialMode).toBe("password");
     expect(result.user.emailVerificationStatus).toBe("pending");
     expect(result.verification.delivery).toBe("simulated");
     expect(result.organization).toBeUndefined();
@@ -50,7 +53,7 @@ describe("production-shaped account service", () => {
 
   it("audits duplicate identity attempts without retaining the submitted email", () => {
     const repositories = getDemoRepositories();
-    const result = provisionIdentity(repositories, { displayName: "Duplicate Candidate", email: "JORDAN@example.test", type: "candidate", role: "candidate", candidateId: "cand-demo", mode: "demo" });
+    const result = provisionIdentity(repositories, { passwordHash: testPasswordHash, displayName: "Duplicate Candidate", email: "JORDAN@example.test", type: "candidate", role: "candidate", candidateId: "cand-demo", mode: "demo" });
     expect(result).toMatchObject({ code: "duplicate_email", status: 409 });
     expect(repositories.authEvents.list()).toEqual(expect.arrayContaining([
       expect.objectContaining({ type: "sign-up", outcome: "failed", metadata: expect.objectContaining({ reason: "duplicate_email", accountType: "candidate" }) }),
@@ -60,7 +63,7 @@ describe("production-shaped account service", () => {
 
   it("audits invalid identity attempts without retaining the submitted email", () => {
     const repositories = getDemoRepositories();
-    const result = provisionIdentity(repositories, { displayName: "Invalid Candidate", email: "not-an-email", type: "candidate", role: "candidate", candidateId: "cand-demo", mode: "demo" });
+    const result = provisionIdentity(repositories, { passwordHash: testPasswordHash, displayName: "Invalid Candidate", email: "not-an-email", type: "candidate", role: "candidate", candidateId: "cand-demo", mode: "demo" });
     expect(result).toMatchObject({ code: "invalid_email", status: 400 });
     expect(repositories.authEvents.list()).toEqual(expect.arrayContaining([
       expect.objectContaining({ type: "sign-up", outcome: "failed", metadata: expect.objectContaining({ reason: "invalid_email", validation: "email", accountType: "candidate", organizationType: "candidate" }) }),

@@ -1,9 +1,23 @@
+import { createHash } from "node:crypto";
 import { demoCandidate, demoJobs, demoResources } from "@/data/demo";
 import { demoApplications, demoEvents, demoInvoice, demoPlacement, demoEmployer, demoEmployerTwo, demoEmployerThree, demoRecruiter } from "@/data/workflows";
 import { createRepositories, type DemoRepositories } from "@/lib/repositories";
 import { createFollowUps, rsvpToEvent } from "@/lib/workflows";
 import { createPaymentPlan } from "@/lib/billing";
-import type { Agency, Agreement, DemoAccount, EmployerReview, EventAttendee, FeeTerms, FollowUpTask, JobOrder, PaymentPlan, Resume, Submission, TrainingProgram, WorkflowDocument } from "@/types/domain";
+import { hashPassword } from "@/lib/credentials";
+import type { AuthUser, Agency, Recruiter, Agreement, DemoAccount, EmployerReview, EventAttendee, FeeTerms, FollowUpTask, JobOrder, PaymentPlan, Resume, Submission, TrainingProgram, WorkflowDocument } from "@/types/domain";
+
+/** Local demo accounts share one passphrase. It exists only in the in-memory demo store, never in a production runtime. */
+export const DEMO_PASSWORD = "telos-demo-passphrase";
+/** Seeded demo admin only; secret enrollment is not built yet, so only this seeded admin can sign in. The local sign-in page shows the current code instead of sending email. */
+const DEMO_ADMIN_TOTP_SECRET = createHash("sha256").update("telos-demo-admin-one-time-code").digest("hex").slice(0, 40);
+let cachedDemoHash: string | undefined;
+function demoPasswordHash(): string {
+  cachedDemoHash ??= hashPassword(DEMO_PASSWORD);
+  return cachedDemoHash;
+}
+
+const demoRecruiterMember: Recruiter = { id: "rec-2", name: "Riley Stone", email: "riley@example.test", agencyId: "agency-1", active: true };
 
 const seededDemoAccounts: DemoAccount[] = [
   { id: "account-candidate-demo", persona: "candidate", role: "candidate", displayName: demoCandidate.name, initials: "JC", source: "seeded", createdAt: "2026-09-04T00:00:00Z", email: "jordan@example.test", candidateId: demoCandidate.id, authAccountId: "auth-account-candidate-demo" },
@@ -23,7 +37,7 @@ export const demoResume: Resume = {
   source: "demo",
 };
 
-export const demoAgency: Agency = { id: "agency-1", name: "Telos Careers Recruiting", recruiters: [demoRecruiter.id], placementFeePercent: 15 };
+export const demoAgency: Agency = { id: "agency-1", name: "Telos Careers Recruiting", recruiters: [demoRecruiter.id, "rec-2"], placementFeePercent: 15 };
 export const demoJobOrder: JobOrder = {
   id: "order-1", employerId: demoEmployer.id, recruiterId: demoRecruiter.id, jobId: demoJobs[0]?.id, title: "IT Support Specialist", openings: 1, status: "active",
   feeTermsId: "fee-1", requiredSkills: demoJobs[0]?.requiredSkills, salaryMin: 52000, salaryMax: 68000, workMode: "hybrid",
@@ -86,21 +100,27 @@ export function createDemoRepositories(): DemoRepositories {
   const repositories = createRepositories();
   seededDemoAccounts.forEach((account) => repositories.demoAccounts.save(account));
   const seededAt = "2026-09-04T00:00:00.000Z";
-  repositories.authUsers.save({ id: "user-candidate-demo", displayName: demoCandidate.name, email: "jordan@example.test", emailVerificationStatus: "verified", credentialMode: "demo-placeholder", candidateId: demoCandidate.id, createdAt: seededAt, updatedAt: seededAt });
-  repositories.authUsers.save({ id: "user-employer-demo", displayName: demoEmployer.contactName, email: "maya@example.test", emailVerificationStatus: "verified", credentialMode: "demo-placeholder", createdAt: seededAt, updatedAt: seededAt });
-  repositories.authUsers.save({ id: "user-recruiter-demo", displayName: demoRecruiter.name, email: demoRecruiter.email, emailVerificationStatus: "verified", credentialMode: "demo-placeholder", createdAt: seededAt, updatedAt: seededAt });
-  repositories.authUsers.save({ id: "user-admin-demo", displayName: "Telos operations", email: "operations@example.test", emailVerificationStatus: "verified", credentialMode: "demo-placeholder", createdAt: seededAt, updatedAt: seededAt });
+  const passwordHash = demoPasswordHash();
+  const seededUser = (id: string, displayName: string, email: string, links: Partial<AuthUser> = {}): AuthUser => ({ id, displayName, email, emailVerificationStatus: "verified", credentialMode: "password", passwordHash, createdAt: seededAt, updatedAt: seededAt, ...links });
+  [
+    seededUser("user-candidate-demo", demoCandidate.name, "jordan@example.test", { candidateId: demoCandidate.id }),
+    seededUser("user-employer-demo", demoEmployer.contactName, "maya@example.test", { employerId: demoEmployer.id }),
+    seededUser("user-employer-member-demo", "Noah Kim", "noah@example.test", { employerId: demoEmployer.id }),
+    seededUser("user-recruiter-demo", demoRecruiter.name, demoRecruiter.email, { recruiterId: demoRecruiter.id }),
+    seededUser("user-recruiter-member-demo", "Riley Stone", "riley@example.test", { recruiterId: demoRecruiterMember.id }),
+    seededUser("user-admin-demo", "Telos operations", "operations@example.test", { platformRole: "admin", totpSecret: DEMO_ADMIN_TOTP_SECRET }),
+    seededUser("user-auditor-demo", "Telos audit", "audit@example.test", { platformRole: "auditor" }),
+  ].forEach((user) => repositories.authUsers.save(user));
+  repositories.recruiters.save(demoRecruiterMember);
   repositories.authAccounts.save({ id: "auth-account-candidate-demo", userId: "user-candidate-demo", type: "candidate", provider: "demo", createdAt: seededAt });
   repositories.authAccounts.save({ id: "auth-account-employer-demo", userId: "user-employer-demo", type: "organization", organizationId: "org-employer-demo", provider: "demo", createdAt: seededAt });
   repositories.authAccounts.save({ id: "auth-account-recruiter-demo", userId: "user-recruiter-demo", type: "organization", organizationId: "org-recruiter-demo", provider: "demo", createdAt: seededAt });
   repositories.organizations.save({ id: "org-employer-demo", type: "employer", name: demoEmployer.name, ownerUserId: "user-employer-demo", hiringIntent: demoEmployer.hiringNeed, geography: demoEmployer.location, createdAt: seededAt, updatedAt: seededAt });
   repositories.organizations.save({ id: "org-recruiter-demo", type: "recruiter", name: demoAgency.name, ownerUserId: "user-recruiter-demo", recruitingFocus: demoRecruiter.focus, geography: demoRecruiter.geography, createdAt: seededAt, updatedAt: seededAt });
   repositories.organizationMemberships.save({ id: "membership-employer-demo-owner", organizationId: "org-employer-demo", userId: "user-employer-demo", role: "owner", status: "active", createdAt: seededAt });
+  repositories.organizationMemberships.save({ id: "membership-employer-demo-member", organizationId: "org-employer-demo", userId: "user-employer-member-demo", role: "member", status: "active", createdAt: seededAt });
+  repositories.organizationMemberships.save({ id: "membership-recruiter-demo-member", organizationId: "org-recruiter-demo", userId: "user-recruiter-member-demo", role: "member", status: "active", createdAt: seededAt });
   repositories.organizationMemberships.save({ id: "membership-recruiter-demo-owner", organizationId: "org-recruiter-demo", userId: "user-recruiter-demo", role: "owner", status: "active", createdAt: seededAt });
-  repositories.authSessions.save({ id: "session-candidate-demo", userId: "user-candidate-demo", role: "candidate", mode: "demo", createdAt: seededAt, expiresAt: "2026-10-04T00:00:00.000Z" });
-  repositories.authSessions.save({ id: "session-employer-demo", userId: "user-employer-demo", organizationId: "org-employer-demo", role: "employer", organizationRole: "owner", mode: "demo", createdAt: seededAt, expiresAt: "2026-10-04T00:00:00.000Z" });
-  repositories.authSessions.save({ id: "session-recruiter-demo", userId: "user-recruiter-demo", organizationId: "org-recruiter-demo", role: "recruiter", organizationRole: "owner", mode: "demo", createdAt: seededAt, expiresAt: "2026-10-04T00:00:00.000Z" });
-  repositories.authSessions.save({ id: "session-admin-demo", userId: "user-admin-demo", role: "admin", mode: "demo", createdAt: seededAt, expiresAt: "2026-10-04T00:00:00.000Z" });
   repositories.verificationRequests.save({ id: "verification-candidate-demo", userId: "user-candidate-demo", email: "jordan@example.test", status: "verified", delivery: "simulated", requestedAt: seededAt, expiresAt: "2026-10-04T00:00:00.000Z" });
   repositories.verificationRequests.save({ id: "verification-employer-demo", userId: "user-employer-demo", email: "maya@example.test", status: "verified", delivery: "simulated", requestedAt: seededAt, expiresAt: "2026-10-04T00:00:00.000Z" });
   repositories.verificationRequests.save({ id: "verification-recruiter-demo", userId: "user-recruiter-demo", email: demoRecruiter.email, status: "verified", delivery: "simulated", requestedAt: seededAt, expiresAt: "2026-10-04T00:00:00.000Z" });

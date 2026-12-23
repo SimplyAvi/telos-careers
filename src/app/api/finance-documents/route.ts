@@ -1,3 +1,4 @@
+import { guarded } from "@/lib/route-guard";
 import { NextResponse } from "next/server";
 import { financeDocumentRequestSchema } from "@/lib/contracts";
 import { authErrorResponse, canRecruiterAccessApplication, getAuthSession, hasAuthorizedSubmission, requireRole } from "@/lib/auth";
@@ -141,5 +142,5 @@ async function postFinanceDocument(request: Request) {
   }
 }
 
-export const GET = withRepositoryErrorBoundary(getFinanceDocuments);
-export const POST = withRepositoryErrorBoundary(postFinanceDocument);
+export const GET = guarded("GET /api/finance-documents", withRepositoryErrorBoundary(getFinanceDocuments));
+export const POST = guarded("POST /api/finance-documents", withRepositoryErrorBoundary(postFinanceDocument));

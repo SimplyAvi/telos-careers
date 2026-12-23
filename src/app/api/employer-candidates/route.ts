@@ -1,3 +1,4 @@
+import { guarded } from "@/lib/route-guard";
 import { NextResponse } from "next/server";
 import { employerReviewActionSchema } from "@/lib/contracts";
 import { authErrorResponse, canEmployerAccessApplication, getAuthSession } from "@/lib/auth";
@@ -81,5 +82,5 @@ async function postEmployerCandidate(request: Request) {
   return NextResponse.json({ application: employerApplicationView(application.id, repositories), review: { action: review.action, reason: review.reason, createdAt: review.createdAt }, dataMode: backend.config.mode, message: parsed.data.action === "interested" ? "Interest recorded for this submitted candidate." : "Rejection recorded for this submitted candidate." }, { status: 201 });
 }
 
-export const GET = withRepositoryErrorBoundary(getEmployerCandidates);
-export const POST = withRepositoryErrorBoundary(postEmployerCandidate);
+export const GET = guarded("GET /api/employer-candidates", withRepositoryErrorBoundary(getEmployerCandidates));
+export const POST = guarded("POST /api/employer-candidates", withRepositoryErrorBoundary(postEmployerCandidate));

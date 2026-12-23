@@ -29,7 +29,8 @@ describe("demo auth and authorization boundary", () => {
     const recruiter = getAuthSession(new Request("http://localhost", { headers: { "x-telos-demo-persona": "recruiter" } }), repositories);
     expect(requireCandidateOwnership(candidate, "cand-demo").allowed).toBe(true);
     expect(requireCandidateOwnership(candidate, "another-candidate").allowed).toBe(false);
-    expect(canReadCandidate(recruiter, "cand-demo").allowed).toBe(true);
+    expect(canReadCandidate(recruiter, "cand-demo", repositories).allowed).toBe(true);
+    expect(canReadCandidate(recruiter, "cand-not-on-any-application", repositories).allowed).toBe(false);
     expect(isRecruiterWorkflow(candidate).allowed).toBe(false);
     expect(isRecruiterWorkflow(recruiter).allowed).toBe(true);
   });

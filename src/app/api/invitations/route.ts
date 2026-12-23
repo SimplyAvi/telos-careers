@@ -1,3 +1,4 @@
+import { guarded } from "@/lib/route-guard";
 import { NextResponse } from "next/server";
 import { invitationCreateRequestSchema } from "@/lib/contracts";
 import { authErrorResponse, getAuthSession, requireRole } from "@/lib/auth";
@@ -25,4 +26,4 @@ async function postInvitation(request: Request) {
   return NextResponse.json({ invitation: result, readiness: result.delivery === "simulated" ? "simulated" : "provider-required", dataMode: backend.config.mode }, { status: 201 });
 }
 
-export const POST = withRepositoryErrorBoundary(postInvitation);
+export const POST = guarded("POST /api/invitations", withRepositoryErrorBoundary(postInvitation));

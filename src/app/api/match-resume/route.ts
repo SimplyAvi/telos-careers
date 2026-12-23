@@ -1,3 +1,4 @@
+import { guarded } from "@/lib/route-guard";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { rankJobs } from "@/lib/matching";
@@ -66,4 +67,4 @@ async function postMatchResume(request: Request) {
   return NextResponse.json({ matches, source: live ? "rules-based-live" : "rules-based-demo", dataMode: live ? "live" : "demo", disclaimer: "Scores are explainable heuristics, not a guarantee of job fit or hiring outcome." });
 }
 
-export const POST = withRepositoryErrorBoundary(postMatchResume);
+export const POST = guarded("POST /api/match-resume", withRepositoryErrorBoundary(postMatchResume));

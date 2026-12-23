@@ -2,7 +2,10 @@ import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { onboardingRequestSchema } from "@/lib/contracts";
 import { getRepositoryBackend, repositoryErrorResponse, repositoryUnavailableResponse } from "@/lib/repository-factory";
-import { getAuthSession, authErrorResponse, requireSession, LIVE_SESSION_HEADER } from "@/lib/auth";
+import { getAuthSession, authErrorResponse, requireSession } from "@/lib/auth";
+import { hashPassword, passwordPolicyError } from "@/lib/credentials";
+import { guarded } from "@/lib/route-guard";
+import { isSecureContext, issueSession, resolveRole, sessionCookie } from "@/lib/sessions";
 import { newActivityOperationId, recordActivityEvent } from "@/lib/observability";
 import { isAccountServiceError, provisionIdentity, recordAuthEvent } from "@/lib/account-service";
 import type { DemoAccount, Employer, Recruiter } from "@/types/domain";
@@ -69,7 +72,7 @@ function onboardingFailure(repositories: Parameters<typeof recordActivityEvent>[
   });
 }
 
-export async function GET(request: Request) {
+async function getOnboarding(request: Request) {
   const backend = getRepositoryBackend();
   const unavailable = repositoryUnavailableResponse(backend);
   if (unavailable) return unavailable;
@@ -88,7 +91,9 @@ export async function GET(request: Request) {
     const denied = authErrorResponse(access);
     return NextResponse.json(denied.body, { status: denied.status });
   }
-  return NextResponse.json({ accounts: backend.repositories.demoAccounts.list().map(safeAccount), dataMode: backend.config.mode, persistence: backend.persistence });
+  // Only the caller's own account is listed: the account list is no longer a persona picker.
+  const own = backend.repositories.demoAccounts.list().filter((account) => account.role === session!.actor.role && Boolean(session!.actor.userId) && backend.repositories.authAccounts.get(account.authAccountId ?? "")?.userId === session!.actor.userId);
+  return NextResponse.json({ accounts: own.map(safeAccount), dataMode: backend.config.mode, persistence: backend.persistence });
 }
 
 async function postOnboarding(request: Request) {
@@ -105,6 +110,9 @@ async function postOnboarding(request: Request) {
   }
 
   const email = parsed.data.email.toLowerCase();
+  const weakPassword = passwordPolicyError(parsed.data.password, email);
+  if (weakPassword) return NextResponse.json({ error: "Choose a stronger password", details: { fieldErrors: { password: [weakPassword] } } }, { status: 400 });
+  const passwordHash = hashPassword(parsed.data.password);
   if (reservedIdentityEmails(backend.repositories).has(email)) {
     recordAuthEvent(backend.repositories, {
       type: parsed.data.role === "candidate" ? "sign-up" : "organization-created",
@@ -130,6 +138,16 @@ async function postOnboarding(request: Request) {
   let identity: ReturnType<typeof provisionIdentity> | undefined;
   let liveEntity: { candidateId?: string; employerId?: string; recruiterId?: string } = {};
 
+  /** The new account is signed in at once; the session secret travels only in the HttpOnly cookie. */
+  const withSession = (response: NextResponse): NextResponse => {
+    if (!identity || isAccountServiceError(identity)) return response;
+    const resolved = resolveRole(backend.repositories, identity.user);
+    if (!resolved) return response;
+    const started = issueSession(backend.repositories, identity.user, resolved.role, resolved.membership);
+    response.headers.append("Set-Cookie", sessionCookie(started.token, started.expiresAt, isSecureContext(request)));
+    return response;
+  };
+
   const persistOnboarding = () => {
   if (parsed.data.role === "candidate") {
     const candidateId = `candidate-${suffix}`;
@@ -146,7 +164,7 @@ async function postOnboarding(request: Request) {
       salaryTarget: 0,
       notes: "",
     });
-    identity = provisionIdentity(backend.repositories, { displayName: parsed.data.name, email, type: "candidate", role: "candidate", candidateId, mode: identityMode });
+    identity = provisionIdentity(backend.repositories, { displayName: parsed.data.name, email, type: "candidate", role: "candidate", passwordHash, candidateId, mode: identityMode });
     if (backend.kind === "demo") account = { id: `account-${suffix}`, persona: `candidate:${candidateId}`, role: "candidate", displayName: parsed.data.name, initials: initialsFor(parsed.data.name), source: "created", createdAt, email, candidateId };
     liveEntity = { candidateId };
     workspaceLabel = "candidate home";
@@ -156,7 +174,7 @@ async function postOnboarding(request: Request) {
     backend.repositories.employers.save(employer);
     const orderId = `order-${suffix}`;
     backend.repositories.jobOrders.save({ id: orderId, employerId, title: parsed.data.hiringNeed, openings: 1, status: "draft" });
-    identity = provisionIdentity(backend.repositories, { displayName: parsed.data.contactName, email, type: "organization", role: "employer", employerId, organization: { type: "employer", name: parsed.data.companyName, hiringIntent: parsed.data.hiringNeed, geography: parsed.data.location }, mode: identityMode });
+    identity = provisionIdentity(backend.repositories, { displayName: parsed.data.contactName, email, type: "organization", role: "employer", passwordHash, employerId, organization: { type: "employer", name: parsed.data.companyName, hiringIntent: parsed.data.hiringNeed, geography: parsed.data.location }, mode: identityMode });
     if (identity && !isAccountServiceError(identity) && identity.organization) {
       backend.repositories.employers.save({ ...employer, organizationId: identity.organization.id });
       backend.repositories.jobOrders.save({ id: orderId, organizationId: identity.organization.id, creatorUserId: identity.user.id, employerId, title: parsed.data.hiringNeed, openings: 1, status: "draft", createdAt, updatedAt: createdAt });
@@ -170,7 +188,7 @@ async function postOnboarding(request: Request) {
     const recruiter: Recruiter = { id: recruiterId, name: parsed.data.name, email, agencyId, active: true, focus: parsed.data.focus, geography: parsed.data.geography, connectionNeeds: parsed.data.connectionNeeds, notes: parsed.data.notes };
     backend.repositories.agencies.save({ id: agencyId, name: parsed.data.name, recruiters: [recruiterId], placementFeePercent: 15 });
     backend.repositories.recruiters.save(recruiter);
-    identity = provisionIdentity(backend.repositories, { displayName: parsed.data.name, email, type: "organization", role: "recruiter", recruiterId, organization: { type: "recruiter", name: parsed.data.name, recruitingFocus: parsed.data.focus, geography: parsed.data.geography }, mode: identityMode });
+    identity = provisionIdentity(backend.repositories, { displayName: parsed.data.name, email, type: "organization", role: "recruiter", passwordHash, recruiterId, organization: { type: "recruiter", name: parsed.data.name, recruitingFocus: parsed.data.focus, geography: parsed.data.geography }, mode: identityMode });
     if (identity && !isAccountServiceError(identity) && identity.organization) {
       backend.repositories.agencies.save({ id: agencyId, organizationId: identity.organization.id, name: parsed.data.name, recruiters: [recruiterId], placementFeePercent: 15 });
       backend.repositories.recruiters.save({ ...recruiter, organizationId: identity.organization.id });
@@ -198,7 +216,7 @@ async function postOnboarding(request: Request) {
     return NextResponse.json({ error: identity.message, code: identity.code }, { status: identity.status });
   }
   if (backend.kind !== "demo") {
-    return NextResponse.json({
+    return withSession(NextResponse.json({
       account: {
         id: identity.authAccount.id,
         role: parsed.data.role,
@@ -219,14 +237,12 @@ async function postOnboarding(request: Request) {
         verificationDelivery: identity.verification.delivery,
         organizationId: identity.organization?.id,
         organizationRole: identity.membership?.role,
-        sessionId: identity.session.id,
-        sessionHeader: LIVE_SESSION_HEADER,
       },
       readiness: {
         mode: "provider-required",
         message: "Live database records were saved. Production sign-in, secure session delivery, and email delivery still require configured providers.",
       },
-    }, { status: 201 });
+    }, { status: 201 }));
   }
 
   account!.authAccountId = identity.authAccount.id;
@@ -261,10 +277,10 @@ async function postOnboarding(request: Request) {
     metadata: { accountType: account!.role, createdCount: 1, result: "created" },
   });
 
-  return NextResponse.json({ account: safeAccount(account!), demoPersona: account!.persona, workspace: workspaceLabel, dataMode: backend.config.mode, persistence: backend.persistence, auth: { mode: "demo", role: account!.role, credentialMode: identity.user.credentialMode, emailVerificationStatus: identity.user.emailVerificationStatus, verificationDelivery: identity.verification.delivery, organizationId: identity.organization?.id, organizationRole: identity.membership?.role }, readiness: { mode: "demo", message: "Demo account created with a simulated verification state. Production sign-in, email delivery, and durable storage require configured providers." } }, { status: 201 });
+  return withSession(NextResponse.json({ account: safeAccount(account!), demoPersona: account!.persona, workspace: workspaceLabel, dataMode: backend.config.mode, persistence: backend.persistence, auth: { mode: "demo", role: account!.role, credentialMode: identity.user.credentialMode, emailVerificationStatus: identity.user.emailVerificationStatus, verificationDelivery: identity.verification.delivery, organizationId: identity.organization?.id, organizationRole: identity.membership?.role }, readiness: { mode: "demo", message: "Demo account created with a simulated verification state. Production sign-in, email delivery, and durable storage require configured providers." } }, { status: 201 }));
 }
 
-export async function POST(request: Request) {
+async function postOnboardingGuarded(request: Request) {
   try {
     return await postOnboarding(request);
   } catch (error) {
@@ -273,3 +289,6 @@ export async function POST(request: Request) {
     throw error;
   }
 }
+
+export const GET = guarded("GET /api/onboarding", getOnboarding);
+export const POST = guarded("POST /api/onboarding", postOnboardingGuarded);

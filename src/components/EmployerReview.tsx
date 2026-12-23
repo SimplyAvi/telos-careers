@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { getDemoAuthHeaders } from "@/lib/demo-auth-client";
 import type { EmployerReviewItem } from "@/lib/employer-review";
 export type { EmployerReviewItem } from "@/lib/employer-review";
 
@@ -14,8 +13,8 @@ export function EmployerReview({ applications: initialApplications }: { applicat
 
   const load = async () => {
     const [response, financeResponse] = await Promise.all([
-      fetch("/api/employer-candidates", { headers: getDemoAuthHeaders() }),
-      fetch("/api/finance-documents", { headers: getDemoAuthHeaders() }),
+      fetch("/api/employer-candidates", { cache: "no-store" }),
+      fetch("/api/finance-documents", { cache: "no-store" }),
     ]);
     const body = await response.json();
     const financeBody = await financeResponse.json();
@@ -29,7 +28,7 @@ export function EmployerReview({ applications: initialApplications }: { applicat
   const recordReview = async (applicationId: string, action: "interested" | "rejected") => {
     setBusy(applicationId); setError(""); setNotice("");
     try {
-      const response = await fetch("/api/employer-candidates", { method: "POST", headers: { "Content-Type": "application/json", ...getDemoAuthHeaders() }, body: JSON.stringify({ action, applicationId, reason: action === "interested" ? "Employer requested next-step coordination." : "Employer declined this submission for the current opening." }) });
+      const response = await fetch("/api/employer-candidates", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, applicationId, reason: action === "interested" ? "Employer requested next-step coordination." : "Employer declined this submission for the current opening." }) });
       const body = await response.json();
       if (!response.ok) throw new Error(body.error || "Employer decision was not recorded.");
       setNotice(body.message || "Employer decision recorded.");

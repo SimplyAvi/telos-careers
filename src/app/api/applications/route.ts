@@ -1,3 +1,4 @@
+import { guarded } from "@/lib/route-guard";
 import { NextResponse } from "next/server";
 import { applicationPipelineRequestSchema } from "@/lib/contracts";
 import { getRepositoryBackend, repositoryErrorResponse, repositoryUnavailableResponse, withRepositoryErrorBoundary } from "@/lib/repository-factory";
@@ -265,5 +266,5 @@ async function postApplication(request: Request) {
   }
 }
 
-export const GET = withRepositoryErrorBoundary(getApplications);
-export const POST = withRepositoryErrorBoundary(postApplication);
+export const GET = guarded("GET /api/applications", withRepositoryErrorBoundary(getApplications));
+export const POST = guarded("POST /api/applications", withRepositoryErrorBoundary(postApplication));

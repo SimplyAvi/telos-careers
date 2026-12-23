@@ -1,3 +1,4 @@
+import { guarded } from "@/lib/route-guard";
 import { NextResponse } from "next/server";
 import { resumeAnalysisRequestSchema } from "@/lib/contracts";
 import { analyzeAndRankResume } from "@/lib/resume-matching";
@@ -75,4 +76,4 @@ async function postResumeAnalysis(request: Request) {
   return NextResponse.json({ analysis, matches, candidateId: candidate.id, jobId: job.id, source: live ? "rules-based-live" : "rules-based-demo", dataMode: live ? "live" : "demo", persistence: backend.persistence, disclaimer: "Guidance is a transparent heuristic, not a guarantee of job fit or AI accuracy." });
 }
 
-export const POST = withRepositoryErrorBoundary(postResumeAnalysis);
+export const POST = guarded("POST /api/resume-analysis", withRepositoryErrorBoundary(postResumeAnalysis));

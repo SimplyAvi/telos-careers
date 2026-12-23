@@ -1,3 +1,4 @@
+import { guarded } from "@/lib/route-guard";
 import { NextResponse } from "next/server";
 import { rankJobs } from "@/lib/matching";
 import { getRepositoryBackend, repositoryUnavailableResponse, withRepositoryErrorBoundary } from "@/lib/repository-factory";
@@ -13,7 +14,7 @@ function getMatches(request: Request) {
   const candidateId = query.get("candidateId") ?? (backend.kind === "demo" ? "cand-demo" : session?.actor.candidateId);
   const candidate = candidateId ? repositories.candidates.get(candidateId) : undefined;
   if (!candidate) return NextResponse.json({ error: "candidate not found" }, { status: 404 });
-  const access = canReadCandidate(session, candidate.id);
+  const access = canReadCandidate(session, candidate.id, repositories);
   if (!access.allowed) {
     const denied = authErrorResponse(access);
     return NextResponse.json(denied.body, { status: denied.status });
@@ -24,4 +25,4 @@ function getMatches(request: Request) {
   return NextResponse.json({ candidate, matches: rankJobs(candidate, selectedJobs), source: "rules-based", dataMode: backend.kind === "demo" ? "demo" : "live", auth: { role: session!.actor.role } });
 }
 
-export const GET = withRepositoryErrorBoundary(getMatches);
+export const GET = guarded("GET /api/matches", withRepositoryErrorBoundary(getMatches));

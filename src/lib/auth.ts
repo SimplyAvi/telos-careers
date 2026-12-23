@@ -1,9 +1,10 @@
 import type { Application, AuthSession, AuthRole, CandidateProfile, JobOrder, JobPosting } from "@/types/domain";
 import type { DemoRepositories } from "@/lib/repositories";
-import { DEMO_PERSONA_COOKIE, DEMO_PERSONA_HEADER, LIVE_SESSION_HEADER } from "@/lib/auth-shared";
+import { DEMO_PERSONA_COOKIE, DEMO_PERSONA_HEADER } from "@/lib/auth-shared";
+import { authenticateRequest } from "@/lib/sessions";
+import { getRuntimeMode } from "@/lib/runtime-mode";
 
 export { DEMO_PERSONA_HEADER } from "@/lib/auth-shared";
-export { LIVE_SESSION_HEADER } from "@/lib/auth-shared";
 
 export interface AuthProvider {
   getSession(request: Request, repositories: DemoRepositories): AuthSession | null;
@@ -11,15 +12,17 @@ export interface AuthProvider {
 
 export interface AccessDecision {
   allowed: boolean;
-  code?: "authentication_required" | "candidate_ownership_required" | "role_required" | "authorized_submission_required";
+  code?: "authentication_required" | "candidate_ownership_required" | "role_required" | "organization_role_required" | "authorized_submission_required";
   message?: string;
 }
 
 const roleLabels: Record<AuthRole, string> = {
   candidate: "Candidate",
   recruiter: "Recruiter",
-  admin: "Admin",
+  admin: "Platform admin",
   employer: "Employer",
+  auditor: "Auditor",
+  service: "Service",
 };
 
 function safeGet<T>(read: () => T | undefined): T | undefined {
@@ -119,38 +122,30 @@ export const demoAuthProvider: AuthProvider = {
   },
 };
 
-function liveSessionFromHeader(request: Request, repositories: DemoRepositories): AuthSession | null {
-  const sessionId = (request.headers.get(LIVE_SESSION_HEADER) ?? request.headers.get("x-telos-live-session"))?.trim();
-  if (!sessionId) return null;
-  const read = <T>(operation: () => T | undefined): T | undefined => repositories.authMode === "live" ? operation() : safeGet(operation);
-  const session = read(() => repositories.authSessions.get(sessionId));
-  if (!session || Date.parse(session.expiresAt) <= Date.now()) return null;
-  const user = read(() => repositories.authUsers.get(session.userId));
-  if (!user) return null;
-  const membership = session.organizationId ? read(() => repositories.organizationMemberships.list().find((item) => item.organizationId === session.organizationId && item.userId === user.id && item.status === "active")) : undefined;
-  if (session.organizationId && !membership) return null;
-  return {
-    mode: "provider",
-    persona: "live-session",
-    actor: {
-      id: user.candidateId ?? user.id,
-      displayName: user.displayName,
-      role: session.role,
-      ...(user.candidateId ? { candidateId: user.candidateId } : {}),
-      ...(user.employerId ? { employerId: user.employerId } : {}),
-      ...(user.recruiterId ? { recruiterId: user.recruiterId } : {}),
-      userId: user.id,
-      ...(session.organizationId ? { organizationId: session.organizationId } : {}),
-      ...(membership?.role ?? session.organizationRole ? { organizationRole: membership?.role ?? session.organizationRole } : {}),
-    },
-  };
+/**
+ * The persona selector is a development fixture, not a credential. It is off unless
+ * TELOS_ALLOW_DEMO_PERSONAS=1 and is refused outright in a production runtime.
+ */
+export function demoPersonasEnabled(environment: Readonly<Record<string, string | undefined>> = process.env): boolean {
+  return environment.TELOS_ALLOW_DEMO_PERSONAS === "1" && getRuntimeMode(environment) !== "production";
 }
 
-/** Production integration seam. A real provider should validate a session before returning an actor. */
+export interface ResolvedAuth {
+  session: AuthSession;
+  method: "session" | "api-key" | "demo-persona";
+}
+
+export function resolveAuth(request: Request, repositories: DemoRepositories, provider: AuthProvider = demoAuthProvider): ResolvedAuth | null {
+  const authenticated = authenticateRequest(request, repositories);
+  if (authenticated) return { session: authenticated.session, method: authenticated.source };
+  if (repositories.authMode === "live" || !demoPersonasEnabled()) return null;
+  const persona = provider.getSession(request, repositories);
+  return persona ? { session: persona, method: "demo-persona" } : null;
+}
+
+/** Resolves the caller from a signed-in session cookie or a service API key. */
 export function getAuthSession(request: Request, repositories: DemoRepositories, provider: AuthProvider = demoAuthProvider): AuthSession | null {
-  const liveSession = liveSessionFromHeader(request, repositories);
-  if (repositories.authMode === "live") return liveSession;
-  return liveSession ?? provider.getSession(request, repositories);
+  return resolveAuth(request, repositories, provider)?.session ?? null;
 }
 
 export function roleLabel(role: AuthRole): string {
@@ -161,7 +156,7 @@ export function requireSession(session: AuthSession | null): AccessDecision {
   return session ? { allowed: true } : {
     allowed: false,
     code: "authentication_required",
-    message: "Choose a valid demo persona to continue. Production authentication is not enabled in this environment.",
+    message: "Sign in to continue.",
   };
 }
 
@@ -186,15 +181,35 @@ export function requireCandidateOwnership(session: AuthSession | null, candidate
   };
 }
 
-export function canReadCandidate(session: AuthSession | null, candidateId: string): AccessDecision {
+/** A recruiter reaches a candidate only through an application the recruiter's agency can access. */
+export function recruiterVisibleCandidateIds(session: AuthSession | null, repositories: DemoRepositories): Set<string> {
+  return new Set(repositories.applications.list().filter((application) => canRecruiterAccessApplication(session, application, repositories)).map((application) => application.candidateId));
+}
+
+/** Employers whose jobs sit on applications the recruiter can access. */
+export function recruiterVisibleEmployerIds(session: AuthSession | null, repositories: DemoRepositories): Set<string> {
+  const ids = repositories.applications.list().filter((application) => canRecruiterAccessApplication(session, application, repositories)).map((application) => repositories.jobs.get(application.jobId)?.employerId);
+  return new Set(ids.filter((id): id is string => Boolean(id)));
+}
+
+export function canReadCandidate(session: AuthSession | null, candidateId: string, repositories: DemoRepositories): AccessDecision {
   const authenticated = requireSession(session);
   if (!authenticated.allowed) return authenticated;
-  if (["recruiter", "admin"].includes(session!.actor.role)) return { allowed: true };
+  if (session!.actor.role === "recruiter") return recruiterVisibleCandidateIds(session, repositories).has(candidateId) ? { allowed: true } : {
+    allowed: false,
+    code: "candidate_ownership_required",
+    message: "Recruiters can read only candidates on applications their agency can access.",
+  };
   return requireCandidateOwnership(session, candidateId);
 }
 
 export function isRecruiterWorkflow(session: AuthSession | null): AccessDecision {
   return requireRole(session, ["recruiter", "admin"]);
+}
+
+/** Platform status (database, providers, readiness) for operators and monitoring, never for candidate or employer roles. */
+export function canReadOperationalStatus(session: AuthSession | null): AccessDecision {
+  return requireRole(session, ["recruiter", "admin", "service"]);
 }
 
 export function isRecruiterPrivateWorkflow(session: AuthSession | null): AccessDecision {
@@ -249,6 +264,14 @@ export function canEmployerAccessEmployer(session: AuthSession | null, employerI
   return employerMatchesOrganization(session, employerId, repositories);
 }
 
+/** Demo seed records carry no organization id, so teammates in one agency are matched through the recruiter's agency. */
+function sameDemoAgency(session: AuthSession, recruiterId: string | undefined, repositories?: DemoRepositories): boolean {
+  if (!recruiterId || !session.actor.recruiterId) return false;
+  const me = repositories?.recruiters.get(session.actor.recruiterId);
+  const owner = repositories?.recruiters.get(recruiterId);
+  return Boolean(me?.agencyId && owner?.agencyId && me.agencyId === owner.agencyId);
+}
+
 function recruiterAgencyMatches(session: AuthSession, recruiterId: string | undefined, repositories?: DemoRepositories): boolean {
   const actor = session.actor.recruiterId ? repositories?.recruiters.get(session.actor.recruiterId) : undefined;
   if (session.mode === "provider" && (!session.actor.organizationId || !actor?.organizationId || actor.organizationId !== session.actor.organizationId)) return false;
@@ -275,14 +298,14 @@ export function canRecruiterAccessJob(session: AuthSession | null, job: JobPosti
   if (!session || session.actor.role !== "recruiter") return false;
   if (session.mode === "provider") return Boolean(session.actor.organizationId && job.organizationId && job.organizationId === session.actor.organizationId && recruiterAgencyMatches(session, job.recruiterId, repositories));
   if (job.organizationId && session.actor.organizationId) return job.organizationId === session.actor.organizationId;
-  return Boolean(job.recruiterId && job.recruiterId === session.actor.recruiterId);
+  return Boolean(job.recruiterId && (job.recruiterId === session.actor.recruiterId || sameDemoAgency(session, job.recruiterId, repositories)));
 }
 
 export function canRecruiterAccessJobOrder(session: AuthSession | null, order: JobOrder, repositories?: DemoRepositories): boolean {
   if (!session || session.actor.role !== "recruiter") return false;
   if (session.mode === "provider") return Boolean(session.actor.organizationId && order.organizationId && order.organizationId === session.actor.organizationId && recruiterAgencyMatches(session, order.recruiterId, repositories));
   if (order.organizationId && session.actor.organizationId) return order.organizationId === session.actor.organizationId;
-  return Boolean(order.recruiterId && order.recruiterId === session.actor.recruiterId);
+  return Boolean(order.recruiterId && (order.recruiterId === session.actor.recruiterId || sameDemoAgency(session, order.recruiterId, repositories)));
 }
 
 export function canRecruiterAccessApplication(session: AuthSession | null, application: Application, repositories: DemoRepositories): boolean {
@@ -290,7 +313,7 @@ export function canRecruiterAccessApplication(session: AuthSession | null, appli
   const job = repositories.jobs.get(application.jobId);
   if (session.mode === "provider") return Boolean(session.actor.organizationId && application.organizationId && job?.organizationId && application.organizationId === session.actor.organizationId && job.organizationId === session.actor.organizationId && application.organizationId === job.organizationId && recruiterAgencyMatches(session, application.ownerId, repositories) && recruiterAgencyMatches(session, job.recruiterId, repositories));
   if (application.organizationId && session.actor.organizationId && application.organizationId === session.actor.organizationId) return Boolean(job && (!job.organizationId || job.organizationId === session.actor.organizationId));
-  return application.ownerId === session.actor.recruiterId || Boolean(job && canRecruiterAccessJob(session, job));
+  return application.ownerId === session.actor.recruiterId || sameDemoAgency(session, application.ownerId, repositories) || Boolean(job && canRecruiterAccessJob(session, job, repositories));
 }
 
 export function authErrorResponse(decision: AccessDecision): { status: 401 | 403; body: { error: string; code: string } } {

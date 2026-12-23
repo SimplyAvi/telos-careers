@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { guarded } from "@/lib/route-guard";
 import { NextResponse } from "next/server";
 import { candidateIntakeSchema } from "@/lib/contracts";
 import { getRepositoryBackend, repositoryUnavailableResponse, withRepositoryErrorBoundary } from "@/lib/repository-factory";
@@ -87,4 +88,4 @@ async function postCandidate(request: Request) {
   }, { status: 201 });
 }
 
-export const POST = withRepositoryErrorBoundary(postCandidate);
+export const POST = guarded("POST /api/candidates", withRepositoryErrorBoundary(postCandidate));

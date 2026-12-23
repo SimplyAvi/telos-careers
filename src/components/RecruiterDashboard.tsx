@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { getDemoAuthHeaders } from "@/lib/demo-auth-client";
 import type { PipelineStage } from "@/types/domain";
 
 type ApplicationRow = {
@@ -46,8 +45,8 @@ export function RecruiterDashboard() {
 
   const load = async () => {
     const [crmResponse, financeResponse] = await Promise.all([
-      fetch("/api/crm-pipeline", { headers: getDemoAuthHeaders() }),
-      fetch("/api/finance-documents", { headers: getDemoAuthHeaders() }),
+      fetch("/api/crm-pipeline", { cache: "no-store" }),
+      fetch("/api/finance-documents", { cache: "no-store" }),
     ]);
     const body = await crmResponse.json();
     const financeBody = await financeResponse.json();
@@ -64,7 +63,7 @@ export function RecruiterDashboard() {
   const act = async (key: string, payload: Record<string, unknown>) => {
     setBusy(key); setError(""); setNotice("");
     try {
-      const response = await fetch("/api/crm-pipeline", { method: "POST", headers: { "Content-Type": "application/json", ...getDemoAuthHeaders() }, body: JSON.stringify(payload) });
+      const response = await fetch("/api/crm-pipeline", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
       const body = await response.json();
       if (!response.ok) throw new Error(body.error || "That CRM action was not accepted.");
       setNotice(body.message || "CRM action recorded.");
@@ -76,7 +75,7 @@ export function RecruiterDashboard() {
   const financeAct = async (key: string, payload: Record<string, unknown>) => {
     setBusy(key); setError(""); setNotice("");
     try {
-      const response = await fetch("/api/finance-documents", { method: "POST", headers: { "Content-Type": "application/json", ...getDemoAuthHeaders() }, body: JSON.stringify(payload) });
+      const response = await fetch("/api/finance-documents", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
       const body = await response.json();
       if (!response.ok) throw new Error(body.error || "Payment or document action was not accepted.");
       setNotice(body.message || "Finance or document action recorded.");

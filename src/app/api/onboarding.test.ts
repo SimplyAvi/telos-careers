@@ -9,7 +9,7 @@ import { GET as activityGET } from "@/app/api/activity/route";
 const request = (body: unknown, persona?: string) => new Request("http://localhost/api/onboarding", {
   method: "POST",
   headers: { "content-type": "application/json", ...(persona ? { [DEMO_PERSONA_HEADER]: persona } : {}) },
-  body: JSON.stringify(body),
+  body: JSON.stringify({ password: "correct-horse-battery", ...(body as object) }),
 });
 
 describe("demo account onboarding", () => {
@@ -91,7 +91,7 @@ describe("demo account onboarding", () => {
     const response = await POST(request({ role: "recruiter", name: "Another Recruiter", email: "AVERY@EXAMPLE.TEST", focus: "Operations", geography: "Chicago", connectionNeeds: "Connect candidates" }, "candidate"));
     expect(response.status).toBe(409);
     expect(getDemoRepositories().demoAccounts.list().filter((account) => account.source === "created")).toHaveLength(0);
-    expect(getDemoRepositories().recruiters.list()).toHaveLength(1);
+    expect(getDemoRepositories().recruiters.list()).toHaveLength(2);
   });
 
   it("lists safe seeded and created accounts, and resolves a created session after refresh", async () => {

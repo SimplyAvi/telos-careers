@@ -1,3 +1,4 @@
+import { guarded } from "@/lib/route-guard";
 import { NextResponse } from "next/server";
 import { organizationCreateRequestSchema } from "@/lib/contracts";
 import { authErrorResponse, getAuthSession, requireRole } from "@/lib/auth";
@@ -22,4 +23,4 @@ async function postOrganization(request: Request) {
   return NextResponse.json({ organization: result.organization, membership: result.membership, readiness: backend.kind === "demo" ? "simulated" : "provider-required", dataMode: backend.config.mode, persistence: backend.persistence }, { status: 201 });
 }
 
-export const POST = withRepositoryErrorBoundary(postOrganization);
+export const POST = guarded("POST /api/organizations", withRepositoryErrorBoundary(postOrganization));
