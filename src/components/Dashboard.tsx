@@ -37,7 +37,7 @@ export async function Dashboard() {
 
   const activityEvents = visibleActivityEvents(session, repositories);
   const commonActivity = <ActivityHub initialEvents={activityEvents} dataMode={databaseStatus.mode} persistence={databaseStatus.persistence} />;
-  const modeNote = <p className="mutedNote"><strong>Demo workspace.</strong> This preview uses process-scoped records and is not production authentication or durable storage.</p>;
+  const modeNote = <p className="mutedNote"><strong>Demo workspace.</strong> This preview uses process-scoped records and is not durable storage.</p>;
 
   if (session.actor.role === "candidate") {
     const candidate = repositories.candidates.get(session.actor.candidateId ?? "");
