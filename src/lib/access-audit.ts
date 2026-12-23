@@ -18,8 +18,7 @@ function chain(repositories: DemoRepositories): AccessAuditRecord[] {
 /** Appends one decision. Each record commits to its predecessor, so an edit or deletion breaks verification. */
 export function recordAccessDecision(repositories: DemoRepositories, input: AuditInput): AccessAuditRecord {
   const append = () => {
-    const records = chain(repositories);
-    const last = records.at(-1);
+    const last = repositories.accessAudit.last?.() ?? chain(repositories).at(-1);
     const sequence = (last?.sequence ?? 0) + 1;
     const unsigned: Omit<AccessAuditRecord, "hash"> = {
       ...input,

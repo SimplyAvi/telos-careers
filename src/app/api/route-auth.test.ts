@@ -1,7 +1,7 @@
 import { readdirSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { resetDemoRepositories } from "@/lib/demo-store";
+import { getDemoRepositories, resetDemoRepositories } from "@/lib/demo-store";
 import { ROUTE_POLICIES } from "@/lib/route-policy";
 
 const apiRoot = join(process.cwd(), "src", "app", "api");
@@ -41,6 +41,7 @@ describe("every API route requires authentication", () => {
     expect(exported.length).toBeGreaterThan(0);
     for (const method of exported) {
       const key = `${method} /api/${reExports[name] ?? name}`;
+      const auditedBefore = getDemoRepositories().accessAudit.list().length;
       const response = await (module[method] as (request: Request, context: unknown) => Promise<Response>)(
         // The persona header is a forged identity: it must not authenticate anyone.
         new Request(`http://localhost/api/${name}`, { method, headers: { "content-type": "application/json", "x-telos-demo-persona": "admin" }, ...(method === "GET" ? {} : { body: "{}" }) }),
@@ -51,8 +52,15 @@ describe("every API route requires authentication", () => {
         expect(response.status, key).not.toBe(403);
       } else {
         expect(response.status, key).toBe(401);
+        // Only guarded() records the denial, so a handler that checks auth itself but skips the guard fails here.
+        expect(getDemoRepositories().accessAudit.list().length, `${key} audit`).toBe(auditedBefore + 1);
       }
     }
+  });
+
+  // Source: the captain's ask for "auth on every route"; adding a public route is a decision that must change this list.
+  it("declares only health, session sign-in and sign-up as public", () => {
+    expect(Object.entries(ROUTE_POLICIES).filter(([, policy]) => policy.public).map(([key]) => key).sort()).toEqual(["GET /api/health", "GET /api/session", "POST /api/onboarding", "POST /api/session"]);
   });
 
   it("registers a policy for every handler that is not a re-export", async () => {

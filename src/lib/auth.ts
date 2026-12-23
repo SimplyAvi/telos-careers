@@ -181,10 +181,25 @@ export function requireCandidateOwnership(session: AuthSession | null, candidate
   };
 }
 
-export function canReadCandidate(session: AuthSession | null, candidateId: string): AccessDecision {
+/** A recruiter reaches a candidate only through an application the recruiter's agency can access. */
+export function recruiterVisibleCandidateIds(session: AuthSession | null, repositories: DemoRepositories): Set<string> {
+  return new Set(repositories.applications.list().filter((application) => canRecruiterAccessApplication(session, application, repositories)).map((application) => application.candidateId));
+}
+
+/** Employers whose jobs sit on applications the recruiter can access. */
+export function recruiterVisibleEmployerIds(session: AuthSession | null, repositories: DemoRepositories): Set<string> {
+  const ids = repositories.applications.list().filter((application) => canRecruiterAccessApplication(session, application, repositories)).map((application) => repositories.jobs.get(application.jobId)?.employerId);
+  return new Set(ids.filter((id): id is string => Boolean(id)));
+}
+
+export function canReadCandidate(session: AuthSession | null, candidateId: string, repositories: DemoRepositories): AccessDecision {
   const authenticated = requireSession(session);
   if (!authenticated.allowed) return authenticated;
-  if (session!.actor.role === "recruiter") return { allowed: true };
+  if (session!.actor.role === "recruiter") return recruiterVisibleCandidateIds(session, repositories).has(candidateId) ? { allowed: true } : {
+    allowed: false,
+    code: "candidate_ownership_required",
+    message: "Recruiters can read only candidates on applications their agency can access.",
+  };
   return requireCandidateOwnership(session, candidateId);
 }
 
@@ -249,6 +264,14 @@ export function canEmployerAccessEmployer(session: AuthSession | null, employerI
   return employerMatchesOrganization(session, employerId, repositories);
 }
 
+/** Demo seed records carry no organization id, so teammates in one agency are matched through the recruiter's agency. */
+function sameDemoAgency(session: AuthSession, recruiterId: string | undefined, repositories?: DemoRepositories): boolean {
+  if (!recruiterId || !session.actor.recruiterId) return false;
+  const me = repositories?.recruiters.get(session.actor.recruiterId);
+  const owner = repositories?.recruiters.get(recruiterId);
+  return Boolean(me?.agencyId && owner?.agencyId && me.agencyId === owner.agencyId);
+}
+
 function recruiterAgencyMatches(session: AuthSession, recruiterId: string | undefined, repositories?: DemoRepositories): boolean {
   const actor = session.actor.recruiterId ? repositories?.recruiters.get(session.actor.recruiterId) : undefined;
   if (session.mode === "provider" && (!session.actor.organizationId || !actor?.organizationId || actor.organizationId !== session.actor.organizationId)) return false;
@@ -275,14 +298,14 @@ export function canRecruiterAccessJob(session: AuthSession | null, job: JobPosti
   if (!session || session.actor.role !== "recruiter") return false;
   if (session.mode === "provider") return Boolean(session.actor.organizationId && job.organizationId && job.organizationId === session.actor.organizationId && recruiterAgencyMatches(session, job.recruiterId, repositories));
   if (job.organizationId && session.actor.organizationId) return job.organizationId === session.actor.organizationId;
-  return Boolean(job.recruiterId && job.recruiterId === session.actor.recruiterId);
+  return Boolean(job.recruiterId && (job.recruiterId === session.actor.recruiterId || sameDemoAgency(session, job.recruiterId, repositories)));
 }
 
 export function canRecruiterAccessJobOrder(session: AuthSession | null, order: JobOrder, repositories?: DemoRepositories): boolean {
   if (!session || session.actor.role !== "recruiter") return false;
   if (session.mode === "provider") return Boolean(session.actor.organizationId && order.organizationId && order.organizationId === session.actor.organizationId && recruiterAgencyMatches(session, order.recruiterId, repositories));
   if (order.organizationId && session.actor.organizationId) return order.organizationId === session.actor.organizationId;
-  return Boolean(order.recruiterId && order.recruiterId === session.actor.recruiterId);
+  return Boolean(order.recruiterId && (order.recruiterId === session.actor.recruiterId || sameDemoAgency(session, order.recruiterId, repositories)));
 }
 
 export function canRecruiterAccessApplication(session: AuthSession | null, application: Application, repositories: DemoRepositories): boolean {
@@ -290,7 +313,7 @@ export function canRecruiterAccessApplication(session: AuthSession | null, appli
   const job = repositories.jobs.get(application.jobId);
   if (session.mode === "provider") return Boolean(session.actor.organizationId && application.organizationId && job?.organizationId && application.organizationId === session.actor.organizationId && job.organizationId === session.actor.organizationId && application.organizationId === job.organizationId && recruiterAgencyMatches(session, application.ownerId, repositories) && recruiterAgencyMatches(session, job.recruiterId, repositories));
   if (application.organizationId && session.actor.organizationId && application.organizationId === session.actor.organizationId) return Boolean(job && (!job.organizationId || job.organizationId === session.actor.organizationId));
-  return application.ownerId === session.actor.recruiterId || Boolean(job && canRecruiterAccessJob(session, job));
+  return application.ownerId === session.actor.recruiterId || sameDemoAgency(session, application.ownerId, repositories) || Boolean(job && canRecruiterAccessJob(session, job, repositories));
 }
 
 export function authErrorResponse(decision: AccessDecision): { status: 401 | 403; body: { error: string; code: string } } {

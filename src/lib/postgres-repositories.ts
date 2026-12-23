@@ -51,6 +51,8 @@ function jsonLiteral(value: unknown): string {
 
 export interface PostgresStore {
   list(table: string, orderBy?: string): DbRow[];
+  /** Newest row; `readFunction` names a SECURITY DEFINER function when the caller's role may not select the table itself. */
+  last?(table: string, orderBy: string, readFunction?: string): DbRow | undefined;
   get(table: string, id: string): DbRow | undefined;
   upsert(table: string, row: DbRow): void;
   nextResumeVersion(resumeId: string): number;
@@ -96,34 +98,8 @@ function safePostgresError(error: unknown): LiveRepositoryUnavailableError {
   return new LiveRepositoryUnavailableError(duplicateEmail ? "That email is already linked to a Telos account." : withoutConnections || "PostgreSQL adapter is unavailable.", { cause: error, ...(duplicateEmail ? { code: "duplicate_email" as const } : {}) });
 }
 
-export interface RequestContext {
-  role: string;
-  userId?: string;
-  organizationId?: string;
-  organizationRole?: string;
-  candidateId?: string;
-  employerId?: string;
-  recruiterId?: string;
-}
-
-const contextValuePattern = /^[A-Za-z0-9_-]{1,160}$/;
-
-/**
- * Builds the libpq options that run every statement as the restricted telos_app role with the
- * telos.* settings the row-security policies read. Values are limited to identifier characters so
- * nothing can add a second option.
- */
-export function rowSecurityOptions(context: RequestContext): string {
-  const settings: Array<[string, string | undefined]> = [
-    ["role", context.role], ["user_id", context.userId], ["org_id", context.organizationId], ["org_role", context.organizationRole],
-    ["candidate_id", context.candidateId], ["employer_id", context.employerId], ["recruiter_id", context.recruiterId],
-  ];
-  for (const [name, value] of settings) if (value !== undefined && !contextValuePattern.test(value)) throw new LiveRepositoryUnavailableError(`Row-security context ${name} is not a safe identifier.`);
-  return ["-c role=telos_app", ...settings.filter(([, value]) => value !== undefined).map(([name, value]) => `-c telos.${name}=${value}`)].join(" ");
-}
-
 export class PsqlPostgresStore implements PostgresStore {
-  constructor(private readonly databaseUrl: string, private readonly context?: RequestContext) {}
+  constructor(private readonly databaseUrl: string) {}
   private transactionCommands: string[] | undefined;
 
   private run(command: string): string {
@@ -135,7 +111,7 @@ export class PsqlPostgresStore implements PostgresStore {
         "--tuples-only",
         "--no-align",
         "--command", command,
-      ], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], ...(this.context ? { env: { ...process.env, PGOPTIONS: rowSecurityOptions(this.context) } } : {}) });
+      ], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
     } catch (error) {
       throw safePostgresError(error);
     }
@@ -172,6 +148,11 @@ export class PsqlPostgresStore implements PostgresStore {
 
   list(table: string, orderBy = "id"): DbRow[] {
     return this.queryRows(`SELECT * FROM ${assertSafeSqlIdentifier(table)} ORDER BY ${assertSafeSqlIdentifier(orderBy)}`);
+  }
+
+  last(table: string, orderBy: string, readFunction?: string): DbRow | undefined {
+    const source = readFunction ? `${assertSafeSqlIdentifier(readFunction)}()` : assertSafeSqlIdentifier(table);
+    return this.queryRows(`SELECT * FROM ${source} ORDER BY ${assertSafeSqlIdentifier(orderBy)} DESC LIMIT 1`)[0];
   }
 
   get(table: string, id: string): DbRow | undefined {
@@ -242,6 +223,8 @@ class EmptyLiveDemoAccountRepository implements Repository<DemoAccount> {
 interface TableMapping<T extends { id: string }> {
   table: string;
   orderBy?: string;
+  /** Function that returns the newest row for roles without SELECT on the table. */
+  tailFunction?: string;
   toRow(record: T): DbRow;
   fromRow(row: DbRow): T;
 }
@@ -345,6 +328,12 @@ class PostgresTableRepository<T extends { id: string }> implements Repository<T>
 
   list(): T[] {
     return this.store.list(this.mapping.table, this.mapping.orderBy).map((row) => this.mapping.fromRow(row));
+  }
+
+  last(): T | undefined {
+    if (!this.store.last) return this.list().at(-1);
+    const row = this.store.last(this.mapping.table, this.mapping.orderBy ?? "id", this.mapping.tailFunction);
+    return row ? this.mapping.fromRow(row) : undefined;
   }
 
   get(id: string): T | undefined {
@@ -568,6 +557,8 @@ const authUserMapping: TableMapping<AuthUser> = {
     api_key_hash: optional(record.apiKeyHash),
     failed_sign_ins: record.failedSignIns ?? 0,
     locked_until: optional(record.lockedUntil),
+    totp_secret: optional(record.totpSecret),
+    totp_last_step: record.totpLastStep ?? null,
     candidate_id: optional(record.candidateId),
     employer_id: optional(record.employerId),
     recruiter_id: optional(record.recruiterId),
@@ -585,6 +576,8 @@ const authUserMapping: TableMapping<AuthUser> = {
     ...(asOptionalString(row, "api_key_hash") ? { apiKeyHash: asOptionalString(row, "api_key_hash") } : {}),
     failedSignIns: Number(row.failed_sign_ins ?? 0),
     ...(asOptionalString(row, "locked_until") ? { lockedUntil: timestamp(asOptionalString(row, "locked_until")!) } : {}),
+    ...(asOptionalString(row, "totp_secret") ? { totpSecret: asOptionalString(row, "totp_secret") } : {}),
+    ...(row.totp_last_step !== null && row.totp_last_step !== undefined ? { totpLastStep: Number(row.totp_last_step) } : {}),
     ...(asOptionalString(row, "candidate_id") ? { candidateId: asOptionalString(row, "candidate_id") } : {}),
     ...(asOptionalString(row, "employer_id") ? { employerId: asOptionalString(row, "employer_id") } : {}),
     ...(asOptionalString(row, "recruiter_id") ? { recruiterId: asOptionalString(row, "recruiter_id") } : {}),
@@ -760,6 +753,7 @@ const authEventMapping: TableMapping<AuthEvent> = {
 const accessAuditMapping: TableMapping<AccessAuditRecord> = {
   table: "access_audit",
   orderBy: "sequence",
+  tailFunction: "telos_access_audit_tail",
   toRow: (record) => ({
     id: record.id,
     sequence: record.sequence,
@@ -1528,8 +1522,8 @@ export function createPostgresRepositoriesFromStore(store: PostgresStore): DemoR
   };
 }
 
-export function createPostgresRepositories(databaseUrl: string, context?: RequestContext): DemoRepositories {
-  return createPostgresRepositoriesFromStore(new PsqlPostgresStore(databaseUrl, context));
+export function createPostgresRepositories(databaseUrl: string): DemoRepositories {
+  return createPostgresRepositoriesFromStore(new PsqlPostgresStore(databaseUrl));
 }
 
 const requiredLiveTables = [
@@ -1554,7 +1548,7 @@ const requiredLiveColumns: Record<string, readonly string[]> = {
   placements: ["id", "application_id", "event_id", "start_date", "salary", "fee_amount", "guarantee_days", "status", "updated_at"],
   follow_up_tasks: ["id", "application_id", "contact_id", "contact_type", "due_at", "channel", "status", "note", "created_by", "created_at", "updated_at"],
   employer_reviews: ["id", "application_id", "employer_id", "action", "reason", "actor", "created_at", "updated_at"],
-  auth_users: ["id", "display_name", "email", "email_verification_status", "credential_mode", "password_hash", "platform_role", "api_key_hash", "failed_sign_ins", "locked_until", "candidate_id", "employer_id", "recruiter_id", "created_at", "updated_at"],
+  auth_users: ["id", "display_name", "email", "email_verification_status", "credential_mode", "password_hash", "platform_role", "api_key_hash", "failed_sign_ins", "locked_until", "totp_secret", "totp_last_step", "candidate_id", "employer_id", "recruiter_id", "created_at", "updated_at"],
   auth_accounts: ["id", "user_id", "type", "organization_id", "provider", "provider_subject", "created_at"],
   auth_sessions: ["id", "user_id", "organization_id", "role", "organization_role", "mode", "created_at", "expires_at"],
   organizations: ["id", "type", "name", "owner_user_id", "hiring_intent", "recruiting_focus", "geography", "created_at", "updated_at"],

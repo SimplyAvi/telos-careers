@@ -18,6 +18,8 @@ export function SignIn({ demoPassword, demoAccounts }: { demoPassword?: string; 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
+  const [code, setCode] = useState("");
+  const [codeStep, setCodeStep] = useState<{ demoCode?: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
 
@@ -27,12 +29,16 @@ export function SignIn({ demoPassword, demoAccounts }: { demoPassword?: string; 
     setError("");
     setBusy(true);
     try {
-      const response = await fetch("/api/session", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, password }) });
+      const response = await fetch("/api/session", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, password, ...(codeStep ? { code } : {}) }) });
       if (response.ok) {
         window.location.reload();
         return;
       }
-      const body = await response.json().catch(() => ({})) as { error?: string };
+      const body = await response.json().catch(() => ({})) as { error?: string; code?: string; demoCode?: string };
+      if (body.code === "one_time_code_required") {
+        setCodeStep({ ...(body.demoCode ? { demoCode: body.demoCode } : {}) });
+        return;
+      }
       setError(response.status === 423 ? (body.error ?? "This account is paused after too many wrong tries. Try again in 15 minutes.") : (body.error ?? "That email and password do not match. Check both and try again."));
     } catch {
       setError("The sign-in service could not be reached. Check your connection and try again.");
@@ -54,8 +60,10 @@ export function SignIn({ demoPassword, demoAccounts }: { demoPassword?: string; 
         <form className="signInForm" onSubmit={submit} aria-busy={busy}>
           <h2>Sign in</h2>
           {error ? <p className="formAlert error" role="alert">{error}</p> : null}
+          {codeStep ? <div className="formAlert info" role="status"><strong>One more step for administrators</strong><span>Enter the 6-digit one-time code from your authenticator.{codeStep.demoCode ? <> Nothing is emailed in this local demo, so the code is shown here: <code>{codeStep.demoCode}</code></> : null}</span></div> : null}
           <label>Email<input type="email" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="username" placeholder="you@example.com" required /></label>
           <label>Password<input type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="current-password" required /></label>
+          {codeStep ? <label>One-time code<input value={code} onChange={(event) => setCode(event.target.value)} inputMode="numeric" autoComplete="one-time-code" maxLength={6} pattern="\d{6}" required /></label> : null}
           <small className="fieldHint">At least 12 characters. After 5 wrong tries the account pauses for 15 minutes.</small>
           <button className="primaryButton" type="submit" disabled={busy}>{busy ? "Signing in..." : "Sign in"}<span aria-hidden="true">→</span></button>
           <p className="signInAlt">No account yet? <button className="linkButton" type="button" onClick={() => setCreateOpen(true)}>Create one</button></p>

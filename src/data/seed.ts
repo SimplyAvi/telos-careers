@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { demoCandidate, demoJobs, demoResources } from "@/data/demo";
 import { demoApplications, demoEvents, demoInvoice, demoPlacement, demoEmployer, demoEmployerTwo, demoEmployerThree, demoRecruiter } from "@/data/workflows";
 import { createRepositories, type DemoRepositories } from "@/lib/repositories";
@@ -8,6 +9,8 @@ import type { AuthUser, Agency, Recruiter, Agreement, DemoAccount, EmployerRevie
 
 /** Local demo accounts share one passphrase. It exists only in the in-memory demo store, never in a production runtime. */
 export const DEMO_PASSWORD = "telos-demo-passphrase";
+/** Seeded demo admin only; real admins enroll their own secret. The local sign-in page shows the current code instead of sending email. */
+const DEMO_ADMIN_TOTP_SECRET = createHash("sha256").update("telos-demo-admin-one-time-code").digest("hex").slice(0, 40);
 let cachedDemoHash: string | undefined;
 function demoPasswordHash(): string {
   cachedDemoHash ??= hashPassword(DEMO_PASSWORD);
@@ -105,7 +108,7 @@ export function createDemoRepositories(): DemoRepositories {
     seededUser("user-employer-member-demo", "Noah Kim", "noah@example.test", { employerId: demoEmployer.id }),
     seededUser("user-recruiter-demo", demoRecruiter.name, demoRecruiter.email, { recruiterId: demoRecruiter.id }),
     seededUser("user-recruiter-member-demo", "Riley Stone", "riley@example.test", { recruiterId: demoRecruiterMember.id }),
-    seededUser("user-admin-demo", "Telos operations", "operations@example.test", { platformRole: "admin" }),
+    seededUser("user-admin-demo", "Telos operations", "operations@example.test", { platformRole: "admin", totpSecret: DEMO_ADMIN_TOTP_SECRET }),
     seededUser("user-auditor-demo", "Telos audit", "audit@example.test", { platformRole: "auditor" }),
   ].forEach((user) => repositories.authUsers.save(user));
   repositories.recruiters.save(demoRecruiterMember);

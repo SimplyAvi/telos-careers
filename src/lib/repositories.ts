@@ -47,6 +47,8 @@ export interface Repository<T extends { id: string }> {
   list(): T[];
   get(id: string): T | undefined;
   save(record: T): T;
+  /** Newest record by the table's order column without reading the rest; optional because only append-only logs need it. */
+  last?(): T | undefined;
 }
 
 export interface RepositoryFactory<T extends { id: string }> {

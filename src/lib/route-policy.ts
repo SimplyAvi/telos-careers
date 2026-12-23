@@ -5,6 +5,8 @@ export interface RoutePolicy {
   permission: string;
   /** No credential required; the handler must not return private data. */
   public?: true;
+  /** Status routes whose job is to report an unavailable database; their handlers authenticate and answer themselves. */
+  answersWhenUnavailable?: true;
   /** Roles allowed to reach the handler. Finer row-level checks stay in the handler. */
   roles?: readonly AuthRole[];
   /** For organization roles (employer, recruiter): only these membership roles may proceed. */
@@ -20,8 +22,8 @@ const orgManagers = ["owner", "admin"] as const;
  */
 export const ROUTE_POLICIES: Readonly<Record<string, RoutePolicy>> = {
   "GET /api/health": { permission: "health.read", public: true },
-  "GET /api/readiness": { permission: "readiness.read", roles: ["recruiter", "admin", "service"] },
-  "GET /api/database/status": { permission: "database.status.read", roles: ["recruiter", "admin", "service"] },
+  "GET /api/readiness": { permission: "readiness.read", roles: ["recruiter", "admin", "service"], answersWhenUnavailable: true },
+  "GET /api/database/status": { permission: "database.status.read", roles: ["recruiter", "admin", "service"], answersWhenUnavailable: true },
   "GET /api/integrations/status": { permission: "integrations.status.read", roles: ["recruiter", "admin", "service"] },
 
   "GET /api/session": { permission: "session.read", public: true },

@@ -128,6 +128,9 @@ export interface AuthUser {
   apiKeyHash?: string;
   failedSignIns?: number;
   lockedUntil?: string;
+  /** Hex secret for the admin one-time code (RFC 6238 TOTP); totpLastStep blocks reusing a code. */
+  totpSecret?: string;
+  totpLastStep?: number;
   candidateId?: string;
   employerId?: string;
   recruiterId?: string;

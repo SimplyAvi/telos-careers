@@ -5,7 +5,7 @@ import { discoverEventsNear, searchResourcesNear } from "@/lib/discovery";
 import { eventActionSchema, resourceSearchQuerySchema } from "@/lib/contracts";
 import { createFollowUps, rsvpToEvent } from "@/lib/workflows";
 import { getRepositoryBackend, repositoryUnavailableResponse, withRepositoryErrorBoundary } from "@/lib/repository-factory";
-import { authErrorResponse, getAuthSession, requireCandidateOwnership, isRecruiterPrivateWorkflow, requireRole } from "@/lib/auth";
+import { authErrorResponse, getAuthSession, requireCandidateOwnership, isRecruiterPrivateWorkflow, requireRole, recruiterVisibleCandidateIds, recruiterVisibleEmployerIds } from "@/lib/auth";
 import { newActivityOperationId, recordActivityEvent } from "@/lib/observability";
 
 const supportedQueryKeys = new Set(["location", "radiusMiles", "type", "category", "keyword", "provider", "tag"]);
@@ -103,7 +103,7 @@ async function getResourcesEvents(request: Request) {
   const eventResponse = { ...eventSearch, dataMode: "demo" as const };
   const visibleRsvps = session!.actor.role === "candidate"
     ? repositories.rsvps.list().filter((rsvp) => rsvp.candidateId === session!.actor.candidateId)
-    : session!.actor.role === "recruiter" ? repositories.rsvps.list() : [];
+    : session!.actor.role === "recruiter" ? repositories.rsvps.list().filter((rsvp) => recruiterVisibleCandidateIds(session, repositories).has(rsvp.candidateId)) : [];
   const displayedDataModes = [
     geocode.metadata.dataMode,
     ...(includeResources ? [resources.metadata.dataMode] : []),
@@ -147,7 +147,7 @@ async function getResourcesEvents(request: Request) {
     rsvps: visibleRsvps,
     followUps: session!.actor.role === "candidate"
       ? repositories.eventFollowUps.list().filter((followUp) => followUp.contactType === "candidate" && followUp.contactId === session!.actor.candidateId)
-      : session!.actor.role === "recruiter" ? repositories.eventFollowUps.list() : [],
+      : session!.actor.role === "recruiter" ? repositories.eventFollowUps.list().filter((followUp) => (followUp.contactType === "candidate" ? recruiterVisibleCandidateIds(session, repositories) : recruiterVisibleEmployerIds(session, repositories)).has(followUp.contactId)) : [],
     providerReadiness: {
       maps: geocode.metadata,
       ...(includeResources ? { resources: resources.metadata } : {}),

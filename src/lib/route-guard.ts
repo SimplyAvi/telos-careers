@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { recordAccessDecision } from "@/lib/access-audit";
 import { resolveAuth } from "@/lib/auth";
-import { getRepositoryBackend } from "@/lib/repository-factory";
+import { getRepositoryBackend, repositoryUnavailableResponse } from "@/lib/repository-factory";
 import { policyFor } from "@/lib/route-policy";
 import { sessionTokenFromRequest } from "@/lib/sessions";
 import type { AccessAuditRecord } from "@/types/domain";
@@ -14,11 +14,15 @@ function deny(status: 401 | 403, code: string, error: string): NextResponse {
   return NextResponse.json({ error, code }, { status, headers: { "Cache-Control": "no-store" } });
 }
 
-/** A cookie-authenticated write must come from this site, which blocks cross-site request forgery. */
+/**
+ * A browser write must come from this site, which blocks cross-site request forgery, including a forged
+ * sign-in or sign-up that would log a visitor into an attacker's account. Browsers always send Origin on
+ * writes; a missing one is accepted only when the request carries no session cookie to abuse.
+ */
 function crossSiteWrite(request: Request): boolean {
-  if (!unsafeMethods.has(request.method) || !sessionTokenFromRequest(request)) return false;
+  if (!unsafeMethods.has(request.method)) return false;
   const origin = request.headers.get("origin");
-  if (!origin) return true;
+  if (!origin) return Boolean(sessionTokenFromRequest(request));
   try {
     return new URL(origin).host !== new URL(request.url).host;
   } catch {
@@ -34,10 +38,22 @@ export function guarded<Args extends unknown[]>(key: string, handler: Handler<Ar
   const policy = policyFor(key);
   const [method, path] = key.split(" ") as [string, string];
   return async (request, ...args) => {
-    if (policy.public) return handler(request, ...args);
     const backend = getRepositoryBackend();
-    // An unconfigured database has no session store to read; the handler answers with its own 503.
-    if (backend.kind !== "demo" && backend.persistence === "adapter-unavailable") return handler(request, ...args);
+    const unavailable = repositoryUnavailableResponse(backend);
+    if (crossSiteWrite(request)) {
+      if (!unavailable) {
+        try {
+          recordAccessDecision(backend.repositories, { permission: policy.permission, method, path, decision: "deny", reason: "cross_site_request" });
+        } catch {
+          // The denial stands even when the audit store cannot take the record.
+        }
+      }
+      return deny(403, "cross_site_request", "This request did not come from this site.");
+    }
+    if (policy.public) return handler(request, ...args);
+    // No database means no session store to read, so a protected route fails closed here rather than in each handler;
+    // only the status routes listed with answersWhenUnavailable report that state themselves.
+    if (unavailable) return policy.answersWhenUnavailable ? handler(request, ...args) : unavailable;
     const repositories = backend.repositories;
     const auth = resolveAuth(request, repositories);
     const actor = auth?.session.actor;
@@ -62,10 +78,6 @@ export function guarded<Args extends unknown[]>(key: string, handler: Handler<Ar
     if (!auth) {
       audit("deny", "authentication_required");
       return deny(401, "authentication_required", "Sign in to continue.");
-    }
-    if (auth.method === "session" && crossSiteWrite(request)) {
-      audit("deny", "cross_site_request");
-      return deny(403, "cross_site_request", "This request did not come from this site.");
     }
     if (policy.roles && !policy.roles.includes(actor!.role)) {
       audit("deny", "role_required");

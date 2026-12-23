@@ -71,6 +71,10 @@ describe("PostgreSQL row-level security (migrations 001-006 on PGlite)", () => {
                ('app-2', 'org-r1', 'cand-b', 'job-1', 'sourced', now(), 'rec-1', '[]', 'requested', NULL);
       INSERT INTO submissions (id, application_id, employer_id, consent_at, submitted_at, status) VALUES ('sub-1', 'app-1', 'emp-1', now(), now(), 'submitted');
       INSERT INTO auth_users (id, display_name, email, email_verification_status, credential_mode, password_hash) VALUES ('user-a', 'Ada', 'ada@example.test', 'verified', 'password', 'scrypt$hash');
+      INSERT INTO events (id, name, host, starts_at, location, coordinates, capacity) VALUES ('event-1', 'Career clinic', 'Telos', now(), 'Chicago', 'POINT(0 0)', 50);
+      INSERT INTO rsvps (id, event_id, candidate_id, status) VALUES ('rsvp-a', 'event-1', 'cand-a', 'going');
+      INSERT INTO event_follow_ups (id, event_id, contact_id, contact_type, due_at, channel, status) VALUES ('fu-a', 'event-1', 'cand-a', 'candidate', now(), 'call', 'open');
+      INSERT INTO agreements (id, kind, party_id, status, terms_summary) VALUES ('agr-a', 'representation', 'cand-a', 'signed', 'Ada representation');
       INSERT INTO access_audit (id, sequence, occurred_at, decision, reason, permission, method, path, previous_hash, hash) VALUES ('audit-1', 1, now(), 'deny', 'role_required', 'crm.read', 'GET', '/api/crm-pipeline', '0', 'h1');
     `);
   });
@@ -98,6 +102,14 @@ describe("PostgreSQL row-level security (migrations 001-006 on PGlite)", () => {
     expect(await as(rivalRecruiter, "SELECT id FROM applications")).toEqual([]);
     expect(await as(rivalRecruiter, "SELECT id FROM candidates")).toEqual([]);
     expect(await as(rivalRecruiter, "SELECT id FROM resumes")).toEqual([]);
+  });
+
+  // Source: review finding F1, a recruiter outside the candidate's applications must not read the candidate's RSVPs, follow-ups or agreements.
+  it("limits a recruiter's event and agreement rows to candidates on the agency's applications", async () => {
+    for (const table of ["rsvps", "event_follow_ups", "agreements"]) {
+      expect((await as(recruiterMember, `SELECT id FROM ${table}`)).length, table).toBe(1);
+      expect(await as(rivalRecruiter, `SELECT id FROM ${table}`), table).toEqual([]);
+    }
   });
 
   it("lets only recruiter owners and admins write job postings", async () => {
@@ -136,6 +148,14 @@ describe("PostgreSQL row-level security (migrations 001-006 on PGlite)", () => {
     for (const context of [candidateB, recruiterOwner, employerOwner, admin, auditor]) expect(await as(context, "SELECT password_hash FROM auth_users")).toEqual([]);
     expect(await as(candidateA, "SELECT id FROM auth_users")).toEqual([]);
     expect(await as({ role: "system" }, "SELECT password_hash FROM auth_users WHERE id = 'user-a'")).toEqual([{ password_hash: "scrypt$hash" }]);
+  });
+
+  // Source: review finding F6, every role appends to the log, so each must find the newest sequence without reading the table.
+  it("lets any role read only the newest audit entry through the tail function", async () => {
+    for (const context of [candidateA, recruiterMember, employerMember, admin]) {
+      expect(await as(context, "SELECT id FROM access_audit"), "table").toEqual([]);
+      expect(await as(context, "SELECT sequence FROM telos_access_audit_tail()")).toEqual([{ sequence: 1 }]);
+    }
   });
 
   it("keeps the access audit append-only for the application role", async () => {

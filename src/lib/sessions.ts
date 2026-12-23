@@ -1,6 +1,6 @@
 import type { AuthActor, AuthRole, AuthSession, AuthSessionRecord, AuthUser, OrganizationMembership } from "@/types/domain";
 import type { DemoRepositories } from "@/lib/repositories";
-import { digestToken, newOpaqueToken, verifyPassword } from "@/lib/credentials";
+import { digestToken, matchTotp, newOpaqueToken, totpCode, totpStep, verifyPassword } from "@/lib/credentials";
 import { recordAuthEvent, normalizeIdentityEmail } from "@/lib/account-service";
 
 export const SESSION_COOKIE = "telos_session";
@@ -10,7 +10,7 @@ export const LOCKOUT_MS = 15 * 60 * 1000;
 const SERVICE_KEY_PREFIX = "telos_svc";
 const SESSION_TOKEN_PREFIX = "telos_sess";
 
-export type SignInFailure = { ok: false; code: "invalid_credentials" | "account_locked"; status: 401 | 423; retryAfterSeconds?: number };
+export type SignInFailure = { ok: false; code: "invalid_credentials" | "account_locked" | "one_time_code_required"; status: 401 | 423; retryAfterSeconds?: number; demoCode?: string };
 export type SignInSuccess = { ok: true; token: string; session: AuthSession; expiresAt: string };
 
 /** Session secrets are only ever held by the browser; the store keeps the SHA-256 digest as the record id. */
@@ -52,17 +52,28 @@ function sessionFor(repositories: DemoRepositories, user: AuthUser, role: AuthRo
   return { mode: repositories.authMode === "live" ? "provider" : "demo", persona, actor: actorFor(repositories, user, role, membership) };
 }
 
-export async function signIn(repositories: DemoRepositories, input: { email: string; password: string }): Promise<SignInFailure | SignInSuccess> {
+/**
+ * `exposeDemoCode` simulates delivery of the admin one-time code for local runs by returning it to the caller;
+ * a production runtime never sets it and the code comes from the admin's authenticator.
+ */
+export async function signIn(repositories: DemoRepositories, input: { email: string; password: string; code?: string }, options: { exposeDemoCode?: boolean } = {}): Promise<SignInFailure | SignInSuccess> {
   const email = normalizeIdentityEmail(input.email);
-  const user = repositories.authUsers.list().find((item) => normalizeIdentityEmail(item.email) === email);
-  const nowMs = Date.now();
-  if (user?.lockedUntil && Date.parse(user.lockedUntil) > nowMs) {
+  const found = repositories.authUsers.list().find((item) => normalizeIdentityEmail(item.email) === email);
+  const lockedFailure = (user: AuthUser, nowMs: number): SignInFailure | undefined => {
+    if (!user.lockedUntil || Date.parse(user.lockedUntil) <= nowMs) return undefined;
     recordAuthEvent(repositories, { type: "sign-in-locked", userId: user.id, outcome: "blocked", metadata: { reason: "account_locked" } });
     return { ok: false, code: "account_locked", status: 423, retryAfterSeconds: Math.ceil((Date.parse(user.lockedUntil) - nowMs) / 1000) };
-  }
-  const passwordOk = await verifyPassword(input.password, user?.passwordHash);
+  };
+  const earlyLock = found ? lockedFailure(found, Date.now()) : undefined;
+  if (earlyLock) return earlyLock;
+  const passwordOk = await verifyPassword(input.password, found?.passwordHash);
+  // Parallel guesses all pass the check above, so the record is re-read after the slow hash before counting or locking.
+  const user = found ? (repositories.authUsers.get(found.id) ?? found) : undefined;
+  const nowMs = Date.now();
+  const lateLock = user ? lockedFailure(user, nowMs) : undefined;
+  if (lateLock) return lateLock;
   const resolved = user && passwordOk && user.platformRole !== "service" ? resolveRole(repositories, user) : undefined;
-  if (!user || !passwordOk || !resolved) {
+  const fail = (): SignInFailure => {
     if (user) {
       const failures = (user.failedSignIns ?? 0) + 1;
       const locked = failures >= MAX_FAILED_SIGN_INS;
@@ -70,8 +81,18 @@ export async function signIn(repositories: DemoRepositories, input: { email: str
     }
     recordAuthEvent(repositories, { type: "sign-in", ...(user ? { userId: user.id } : {}), outcome: "failed", metadata: { reason: "invalid_credentials" } });
     return { ok: false, code: "invalid_credentials", status: 401 };
+  };
+  if (!user || !passwordOk || !resolved) return fail();
+  let totpLastStep = user.totpLastStep;
+  if (resolved.role === "admin") {
+    // Platform admins need a second factor; an admin without an enrolled secret cannot sign in.
+    if (!user.totpSecret) return fail();
+    if (!input.code) return { ok: false, code: "one_time_code_required", status: 401, ...(options.exposeDemoCode ? { demoCode: totpCode(user.totpSecret, totpStep(nowMs)) } : {}) };
+    const step = matchTotp(user.totpSecret, input.code, nowMs);
+    if (step === undefined || (user.totpLastStep !== undefined && step <= user.totpLastStep)) return fail();
+    totpLastStep = step;
   }
-  repositories.authUsers.save({ ...user, failedSignIns: 0, updatedAt: new Date(nowMs).toISOString() });
+  repositories.authUsers.save({ ...user, failedSignIns: 0, ...(totpLastStep !== undefined ? { totpLastStep } : {}), updatedAt: new Date(nowMs).toISOString() });
   return issueSession(repositories, user, resolved.role, resolved.membership);
 }
 

@@ -4,6 +4,7 @@ import { recordAccessDecision } from "@/lib/access-audit";
 import { authReadiness } from "@/lib/account-service";
 import { resolveAuth } from "@/lib/auth";
 import { getRepositoryBackend, repositoryUnavailableResponse, withRepositoryErrorBoundary } from "@/lib/repository-factory";
+import { getRuntimeMode } from "@/lib/runtime-mode";
 import { guarded } from "@/lib/route-guard";
 import { clearedSessionCookie, isSecureContext, sessionCookie, sessionTokenFromRequest, signIn, signOut } from "@/lib/sessions";
 import type { AuthSession } from "@/types/domain";
@@ -25,16 +26,6 @@ async function getSession(request: Request) {
   return NextResponse.json(body, { status: auth ? 200 : 401, headers: noStore });
 }
 
-function sameOrigin(request: Request): boolean {
-  const origin = request.headers.get("origin");
-  if (!origin) return true;
-  try {
-    return new URL(origin).host === new URL(request.url).host;
-  } catch {
-    return false;
-  }
-}
-
 async function postSession(request: Request) {
   const backend = getRepositoryBackend();
   const unavailable = repositoryUnavailableResponse(backend);
@@ -43,15 +34,12 @@ async function postSession(request: Request) {
     permission: "session.sign-in", method: "POST", path: "/api/session", decision, reason,
     ...(actor?.userId ? { actorUserId: actor.userId } : {}), actorRole: actor?.role, ...(actor?.organizationId ? { organizationId: actor.organizationId } : {}),
   });
-  if (!sameOrigin(request)) {
-    audit("deny", "cross_site_request");
-    return NextResponse.json({ error: "This request did not come from this site.", code: "cross_site_request" }, { status: 403, headers: noStore });
-  }
   const parsed = signInRequestSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "Enter your email and password.", code: "invalid_request" }, { status: 400, headers: noStore });
-  const result = await signIn(backend.repositories, parsed.data);
+  const result = await signIn(backend.repositories, parsed.data, { exposeDemoCode: backend.kind === "demo" && getRuntimeMode() !== "production" });
   if (!result.ok) {
     audit("deny", result.code);
+    if (result.code === "one_time_code_required") return NextResponse.json({ error: "Enter the one-time code to finish signing in.", code: result.code, ...(result.demoCode ? { demoCode: result.demoCode } : {}) }, { status: 401, headers: noStore });
     // One message for unknown email and wrong password, so the form cannot be used to discover accounts.
     return NextResponse.json(result.code === "account_locked"
       ? { error: "Too many failed attempts. Try again later.", code: result.code, retryAfterSeconds: result.retryAfterSeconds }

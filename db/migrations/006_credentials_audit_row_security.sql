@@ -14,7 +14,9 @@ ALTER TABLE auth_users
   ADD COLUMN IF NOT EXISTS platform_role text CHECK (platform_role IN ('admin', 'auditor', 'service')),
   ADD COLUMN IF NOT EXISTS api_key_hash text,
   ADD COLUMN IF NOT EXISTS failed_sign_ins integer NOT NULL DEFAULT 0,
-  ADD COLUMN IF NOT EXISTS locked_until timestamptz;
+  ADD COLUMN IF NOT EXISTS locked_until timestamptz,
+  ADD COLUMN IF NOT EXISTS totp_secret text,
+  ADD COLUMN IF NOT EXISTS totp_last_step bigint;
 
 CREATE TABLE access_audit (
   id text PRIMARY KEY,
@@ -277,14 +279,15 @@ CREATE POLICY payment_records_recruiter_write ON payment_records FOR INSERT
 
 ALTER TABLE fee_terms ENABLE ROW LEVEL SECURITY;
 CREATE POLICY fee_terms_system ON fee_terms FOR ALL USING (telos_is_system()) WITH CHECK (telos_is_system());
-CREATE POLICY fee_terms_recruiter_read ON fee_terms FOR SELECT USING (telos_role() = 'recruiter');
+CREATE POLICY fee_terms_recruiter_read ON fee_terms FOR SELECT
+  USING (telos_role() = 'recruiter' AND (EXISTS (SELECT 1 FROM job_orders j WHERE j.fee_terms_id = fee_terms.id) OR EXISTS (SELECT 1 FROM invoices i WHERE i.fee_terms_id = fee_terms.id)));
 
 ALTER TABLE agreements ENABLE ROW LEVEL SECURITY;
 CREATE POLICY agreements_system ON agreements FOR ALL USING (telos_is_system()) WITH CHECK (telos_is_system());
 CREATE POLICY agreements_party_read ON agreements FOR SELECT
   USING ((telos_role() = 'candidate' AND party_id = telos_ctx('candidate_id'))
       OR (telos_role() = 'employer' AND party_id = telos_ctx('employer_id'))
-      OR telos_role() = 'recruiter');
+      OR (telos_role() = 'recruiter' AND (EXISTS (SELECT 1 FROM candidates c WHERE c.id = party_id) OR EXISTS (SELECT 1 FROM job_orders j WHERE j.employer_id = party_id))));
 
 ALTER TABLE workflow_documents ENABLE ROW LEVEL SECURITY;
 CREATE POLICY workflow_documents_system ON workflow_documents FOR ALL USING (telos_is_system()) WITH CHECK (telos_is_system());
@@ -312,17 +315,22 @@ CREATE POLICY rsvps_system ON rsvps FOR ALL USING (telos_is_system()) WITH CHECK
 CREATE POLICY rsvps_candidate ON rsvps FOR ALL
   USING (telos_role() = 'candidate' AND candidate_id = telos_ctx('candidate_id'))
   WITH CHECK (telos_role() = 'candidate' AND candidate_id = telos_ctx('candidate_id'));
-CREATE POLICY rsvps_recruiter_read ON rsvps FOR SELECT USING (telos_role() = 'recruiter');
+CREATE POLICY rsvps_recruiter_read ON rsvps FOR SELECT
+  USING (telos_role() = 'recruiter' AND EXISTS (SELECT 1 FROM candidates c WHERE c.id = candidate_id));
 
 ALTER TABLE event_attendees ENABLE ROW LEVEL SECURITY;
 CREATE POLICY event_attendees_system ON event_attendees FOR ALL USING (telos_is_system()) WITH CHECK (telos_is_system());
-CREATE POLICY event_attendees_recruiter ON event_attendees FOR ALL USING (telos_role() = 'recruiter') WITH CHECK (telos_role() = 'recruiter');
+CREATE POLICY event_attendees_recruiter ON event_attendees FOR ALL
+  USING (telos_role() = 'recruiter' AND ((contact_type = 'candidate' AND EXISTS (SELECT 1 FROM candidates c WHERE c.id = contact_id)) OR (contact_type = 'employer' AND EXISTS (SELECT 1 FROM job_orders j WHERE j.employer_id = contact_id))))
+  WITH CHECK (telos_role() = 'recruiter' AND ((contact_type = 'candidate' AND EXISTS (SELECT 1 FROM candidates c WHERE c.id = contact_id)) OR (contact_type = 'employer' AND EXISTS (SELECT 1 FROM job_orders j WHERE j.employer_id = contact_id))));
 CREATE POLICY event_attendees_candidate_read ON event_attendees FOR SELECT
   USING (telos_role() = 'candidate' AND contact_type = 'candidate' AND contact_id = telos_ctx('candidate_id'));
 
 ALTER TABLE event_follow_ups ENABLE ROW LEVEL SECURITY;
 CREATE POLICY event_follow_ups_system ON event_follow_ups FOR ALL USING (telos_is_system()) WITH CHECK (telos_is_system());
-CREATE POLICY event_follow_ups_recruiter ON event_follow_ups FOR ALL USING (telos_role() = 'recruiter') WITH CHECK (telos_role() = 'recruiter');
+CREATE POLICY event_follow_ups_recruiter ON event_follow_ups FOR ALL
+  USING (telos_role() = 'recruiter' AND ((contact_type = 'candidate' AND EXISTS (SELECT 1 FROM candidates c WHERE c.id = contact_id)) OR (contact_type = 'employer' AND EXISTS (SELECT 1 FROM job_orders j WHERE j.employer_id = contact_id))))
+  WITH CHECK (telos_role() = 'recruiter' AND ((contact_type = 'candidate' AND EXISTS (SELECT 1 FROM candidates c WHERE c.id = contact_id)) OR (contact_type = 'employer' AND EXISTS (SELECT 1 FROM job_orders j WHERE j.employer_id = contact_id))));
 CREATE POLICY event_follow_ups_candidate_read ON event_follow_ups FOR SELECT
   USING (telos_role() = 'candidate' AND contact_type = 'candidate' AND contact_id = telos_ctx('candidate_id'));
 
@@ -330,6 +338,11 @@ CREATE POLICY event_follow_ups_candidate_read ON event_follow_ups FOR SELECT
 ALTER TABLE access_audit ENABLE ROW LEVEL SECURITY;
 CREATE POLICY access_audit_append ON access_audit FOR INSERT WITH CHECK (telos_role() IS NOT NULL);
 CREATE POLICY access_audit_auditor_read ON access_audit FOR SELECT USING (telos_role() IN ('auditor', 'system'));
+
+-- Appending needs only the newest entry, which every role may read through this function while the table stays auditor-only.
+CREATE FUNCTION telos_access_audit_tail() RETURNS SETOF access_audit LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS
+  $$ SELECT * FROM access_audit ORDER BY sequence DESC LIMIT 1 $$;
+REVOKE ALL ON FUNCTION telos_access_audit_tail() FROM PUBLIC;
 
 CREATE FUNCTION telos_access_audit_immutable() RETURNS trigger LANGUAGE plpgsql AS
   $$ BEGIN RAISE EXCEPTION 'access_audit is append-only'; END $$;
@@ -341,3 +354,4 @@ CREATE TRIGGER access_audit_no_truncate BEFORE TRUNCATE ON access_audit
 GRANT USAGE ON SCHEMA public TO telos_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO telos_app;
 REVOKE UPDATE, DELETE, TRUNCATE ON access_audit FROM telos_app;
+GRANT EXECUTE ON FUNCTION telos_access_audit_tail() TO telos_app;

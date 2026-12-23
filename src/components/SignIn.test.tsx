@@ -20,11 +20,29 @@ describe("SignIn", () => {
     expect(screen.queryByText(/telos-demo-passphrase/)).toBeNull();
   });
 
-  it("shows the same message for a wrong password and keeps the user on the page", async () => {
-    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(new Response(JSON.stringify({ error: "That email and password do not match." }), { status: 401 }))));
+  it("shows its own wrong-password message and does not reload the page", async () => {
+    const reload = vi.fn();
+    vi.stubGlobal("location", { ...window.location, reload });
+    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(new Response("{}", { status: 401 }))));
     render(<SignIn />);
     fill("jordan@example.test", "not-the-right-passphrase");
-    expect((await screen.findByRole("alert")).textContent).toContain("do not match");
+    expect((await screen.findByRole("alert")).textContent).toBe("That email and password do not match. Check both and try again.");
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  // Source: approved plan, admins sign in with a one-time code.
+  it("asks for the one-time code when the server requires it and sends it with the password", async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ code: "one_time_code_required", demoCode: "123456" }), { status: 401 }))
+      .mockResolvedValueOnce(new Response("{}", { status: 401 }));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<SignIn />);
+    fill("operations@example.test", "telos-demo-passphrase");
+    expect(await screen.findByText("123456")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("One-time code"), { target: { value: "123456" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Sign in/ }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(JSON.parse(String((fetchMock.mock.calls[1] as unknown as [string, RequestInit])[1].body))).toEqual({ email: "operations@example.test", password: "telos-demo-passphrase", code: "123456" });
   });
 
   it("posts only email and password to the session route", async () => {

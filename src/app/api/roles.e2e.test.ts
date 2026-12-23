@@ -41,8 +41,13 @@ function send(handler: Handler, path: string, { cookie, bearer, method = "GET", 
   }));
 }
 
-async function signIn(email: string, password = DEMO_PASSWORD): Promise<{ response: Response; cookie: string }> {
-  const response = await send(sessionPOST, "/api/session", { method: "POST", body: { email, password } });
+async function signIn(email: string, password = DEMO_PASSWORD, code?: string): Promise<{ response: Response; cookie: string }> {
+  let response = await send(sessionPOST, "/api/session", { method: "POST", body: { email, password, ...(code ? { code } : {}) } });
+  // Administrators finish with the one-time code that the local demo returns instead of emailing it.
+  if (!code && response.status === 401 && email === accounts.admin && password === DEMO_PASSWORD) {
+    const challenge = await response.clone().json();
+    if (challenge.code === "one_time_code_required") response = await send(sessionPOST, "/api/session", { method: "POST", body: { email, password, code: challenge.demoCode } });
+  }
   return { response, cookie: response.headers.get("set-cookie")?.split(";")[0] ?? "" };
 }
 
@@ -96,6 +101,36 @@ describe("role walk: real sessions, role limits and access audit", () => {
     expect((await send(crmGET, "/api/crm-pipeline", { cookie: ok.cookie })).status).toBe(200);
   });
 
+  // Source: review finding F3, parallel guesses must count toward the lockout.
+  it("counts parallel wrong passwords toward the lockout", async () => {
+    await Promise.all(Array.from({ length: MAX_FAILED_SIGN_INS + 2 }, () => signIn(accounts.candidate, "wrong-password-1")));
+    expect((await signIn(accounts.candidate)).response.status).toBe(423);
+  });
+
+  // Source: approved plan, platform admins sign in with a one-time code.
+  it("requires a one-time code for the platform admin, accepts each code once and rejects a wrong one", async () => {
+    const challenge = await send(sessionPOST, "/api/session", { method: "POST", body: { email: accounts.admin, password: DEMO_PASSWORD } });
+    expect(challenge.status).toBe(401);
+    const { code, demoCode } = await challenge.json();
+    expect(code).toBe("one_time_code_required");
+    expect(challenge.headers.get("set-cookie")).toBeNull();
+    const wrongCode = demoCode === "000000" ? "111111" : "000000";
+    expect((await signIn(accounts.admin, DEMO_PASSWORD, wrongCode)).response.status).toBe(401);
+    const accepted = await signIn(accounts.admin, DEMO_PASSWORD, demoCode);
+    expect(accepted.response.status).toBe(200);
+    expect((await send(databaseStatusGET, "/api/database/status", { cookie: accepted.cookie })).status).toBe(200);
+    expect((await signIn(accounts.admin, DEMO_PASSWORD, demoCode)).response.status).toBe(401);
+  });
+
+  // Source: review finding F4, a cross-site sign-up must not log a visitor into an attacker's account.
+  it("refuses a sign-up posted from another site", async () => {
+    const response = await onboardingPOST(new Request(`${site}/api/onboarding`, { method: "POST", headers: { "content-type": "application/json", origin: "https://evil.example" }, body: JSON.stringify({ role: "candidate", name: "Mallory", email: "mallory@evil.example", password: "another-long-passphrase", location: "Chicago, IL", targetRoles: ["Support"], workModes: ["remote"] }) }));
+    expect(response.status).toBe(403);
+    expect(response.headers.get("set-cookie")).toBeNull();
+    const foreignSignIn = await sessionPOST(new Request(`${site}/api/session`, { method: "POST", headers: { "content-type": "application/json", origin: "https://evil.example" }, body: JSON.stringify({ email: accounts.candidate, password: DEMO_PASSWORD }) }));
+    expect(foreignSignIn.status).toBe(403);
+  });
+
   it("locks an account after repeated wrong passwords, even for the right password", async () => {
     for (let attempt = 0; attempt < MAX_FAILED_SIGN_INS; attempt += 1) expect((await signIn(accounts.employerMember, "wrong-password-1")).response.status).toBe(401);
     const locked = await signIn(accounts.employerMember);
@@ -132,9 +167,11 @@ describe("role walk: real sessions, role limits and access audit", () => {
     expect((await send(auditGET, "/api/audit", { cookie: candidate })).status).toBe(403);
     expect((await send(databaseStatusGET, "/api/database/status", { cookie: candidate })).status).toBe(403);
 
-    // Recruiter owner versus member: same CRM, but only the owner handles finance and teammates.
-    expect((await send(crmGET, "/api/crm-pipeline", { cookie: recruiterOwner })).status).toBe(200);
-    expect((await send(crmGET, "/api/crm-pipeline", { cookie: recruiterMember })).status).toBe(200);
+    // Recruiter owner versus member: same agency CRM, but only the owner handles finance and teammates.
+    const idsOf = async (cookie: string) => ((await (await send(crmGET, "/api/crm-pipeline", { cookie })).json()).applications as Array<{ id?: string; application?: { id: string } }>).map((item) => item.id ?? item.application?.id).sort();
+    const ownerApplications = await idsOf(recruiterOwner);
+    expect(ownerApplications).toContain("app-1");
+    expect(await idsOf(recruiterMember)).toEqual(ownerApplications);
     expect((await send(financeGET, "/api/finance-documents", { cookie: recruiterMember })).status).toBe(200);
     const memberFinance = await send(financePOST, "/api/finance-documents", { cookie: recruiterMember, method: "POST", body: { action: "create-payment-plan" } });
     expect(memberFinance.status).toBe(403);
@@ -203,9 +240,24 @@ describe("role walk: real sessions, role limits and access audit", () => {
 
     const recruiterB = await onboardingPOST(new Request(`${site}/api/onboarding`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ role: "recruiter", name: "Rival Search", email: "ria@rival.example", password: "another-long-passphrase", focus: "Operations", geography: "Chicago", connectionNeeds: "Connect candidates" }) }));
     expect(recruiterB.status).toBe(201);
-    const crm = await (await send(crmGET, "/api/crm-pipeline", { cookie: recruiterB.headers.get("set-cookie")!.split(";")[0]! })).json();
+    const recruiterBCookie = recruiterB.headers.get("set-cookie")!.split(";")[0]!;
+    const crm = await (await send(crmGET, "/api/crm-pipeline", { cookie: recruiterBCookie })).json();
     expect(crm.applications).toEqual([]);
     expect(crm.jobs).toEqual([]);
+
+    // Source: review finding F1, a recruiter outside the candidate's applications must not read that candidate by any route.
+    const repositories = getDemoRepositories();
+    repositories.rsvps.save({ id: "rsvp-demo", eventId: "event-1", candidateId: "cand-demo", status: "going", checkedIn: false } as never);
+    repositories.eventFollowUps.save({ id: "fu-demo", eventId: "event-1", contactId: "cand-demo", contactType: "candidate", dueAt: "2026-09-20T00:00:00Z", channel: "call", status: "open" });
+    expect((await send(matchesGET, "/api/matches?candidateId=cand-demo", { cookie: recruiterBCookie })).status).toBe(403);
+    const rivalResources = await (await send(resourcesGET, "/api/resources-events", { cookie: recruiterBCookie })).json();
+    expect(rivalResources.rsvps).toEqual([]);
+    expect(rivalResources.followUps).toEqual([]);
+    const ownerCookie = (await signIn(accounts.recruiterOwner)).cookie;
+    expect((await send(matchesGET, "/api/matches?candidateId=cand-demo", { cookie: ownerCookie })).status).toBe(200);
+    const ownerResources = await (await send(resourcesGET, "/api/resources-events", { cookie: ownerCookie })).json();
+    expect(ownerResources.rsvps.map((item: { id: string }) => item.id)).toContain("rsvp-demo");
+    expect(ownerResources.followUps.map((item: { id: string }) => item.id)).toContain("fu-demo");
   });
 
   it("records every allow and deny for the auditor without personal data, and detects tampering", async () => {

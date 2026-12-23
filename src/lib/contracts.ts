@@ -187,6 +187,7 @@ export const employerJobPostingUpdateSchema = employerJobPostingBaseSchema.parti
 export const signInRequestSchema = z.object({
   email: z.string().trim().max(254),
   password: z.string().min(1).max(128),
+  code: z.string().regex(/^\d{6}$/).optional(),
 }).strict();
 
 export const verificationRequestSchema = z.object({

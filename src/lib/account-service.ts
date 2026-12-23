@@ -224,7 +224,7 @@ export function authReadiness(environment: Readonly<Record<string, string | unde
     mode: status.demoOnly ? "demo" as const : "provider" as const,
     configured: status.configured && status.state !== "missing-credentials",
     state: status.state,
-    message: status.demoOnly ? "Password sign-in with server-side sessions is active. Email verification is simulated and no email is sent." : status.state === "unimplemented" ? "An auth provider is configured, but the provider adapter is not implemented in this build." : "Production authentication is not configured; live sign-in is unavailable.",
+    message: status.demoOnly ? "Password sign-in with server-side sessions is active. Email verification is simulated and no email is sent." : status.state === "unimplemented" ? "An external auth provider is configured, but its adapter is not implemented in this build; built-in password sign-in stays active." : "Password sign-in with server-side sessions is active. Email delivery and an external identity provider are not configured.",
   };
 }
 
