@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { getDemoAuthHeaders } from "@/lib/demo-auth-client";
 import type { ApplicationAuditRecord, ApplicationDestination, ApplicationPacket, AssistedFormFillGuide, AuthRole, CoverLetterVersion, JobPosting, CandidateProfile } from "@/types/domain";
 
 type PacketView = ApplicationPacket & { coverLetter?: CoverLetterVersion; guide?: AssistedFormFillGuide };
@@ -44,7 +43,7 @@ export function ApplicationWorkspace({ role }: { role: Extract<AuthRole, "candid
   const load = async () => {
     setLoading(true);
     try {
-      const response = await fetch("/api/applications", { headers: { ...getDemoAuthHeaders(), accept: "application/json" }, cache: "no-store" });
+      const response = await fetch("/api/applications", { headers: { accept: "application/json" }, cache: "no-store" });
       const body = await response.json() as WorkspaceData & { error?: string };
       if (!response.ok) throw new Error(body.error ?? "Application workspace could not be loaded.");
       setData(body);
@@ -66,7 +65,7 @@ export function ApplicationWorkspace({ role }: { role: Extract<AuthRole, "candid
   async function act(action: Record<string, unknown>, key: string, successMessage: string) {
     setBusy(key); setError(""); setNotice("");
     try {
-      const response = await fetch("/api/applications", { method: "POST", headers: { "Content-Type": "application/json", ...getDemoAuthHeaders() }, body: JSON.stringify(action) });
+      const response = await fetch("/api/applications", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(action) });
       const body = await response.json() as { packet?: PacketView; packets?: PacketView[]; submission?: { status: string; message: string; nextAction: string }; guide?: AssistedFormFillGuide; message?: string; error?: string };
       if (!response.ok) throw new Error(body.error ?? "Application action could not be completed.");
       setNotice(body.message ?? successMessage);

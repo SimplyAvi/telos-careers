@@ -1,38 +1,45 @@
-# Authentication and authorization foundation
+# Authentication and authorization
 
-Phase 6 adds a deliberately narrow boundary for role-aware demo behavior. It is an authorization foundation, not a production identity system.
+Telos signs people in with an email and password, keeps a server-side session, checks every API route against a role policy, and records every allow or deny in a tamper-evident audit log. Everything runs locally and simulated: no email is sent and nothing is deployed.
 
-## Demo session boundary
+## Sign-in and sessions
 
-Protected route handlers resolve a typed `AuthSession` through `src/lib/auth.ts`. The default local persona is the seeded candidate. A request may select one of the named demo personas with the `x-telos-demo-persona` header:
+- Passwords need at least 12 characters and are stored only as salted `scrypt` hashes (`src/lib/credentials.ts`). An unknown email costs the same work as a wrong password, and both return the same message.
+- After 5 wrong passwords an account is locked for 15 minutes (HTTP 423).
+- A session is a random 32-byte token in an HttpOnly, SameSite=Lax cookie (`telos_session`, Secure on https). The server stores only the token's SHA-256 digest. Sessions last 8 hours, end on sign-out, and the user's role and organization membership are re-read on every request.
+- Cookie-authenticated writes must come from the same host (`Origin` check), which blocks cross-site form posts.
+- Service accounts use a bearer API key (`telos_svc_...`, stored as a SHA-256 digest). They cannot sign in with a password and are limited to health and status routes.
+- The old persona header and cookie are honored only when `TELOS_ALLOW_DEMO_PERSONAS=1` and the runtime is not production. The test setup turns it on for legacy unit tests; no deployed path does.
 
-- `candidate` or `candidate:<candidate-id>` - self-owned candidate profile and resume access.
-- `candidate:<candidate-id>` can also identify a process-scoped account created through `POST /api/onboarding`.
-- `recruiter` - recruiter CRM and candidate workflow access.
-- `recruiter:<recruiter-id>` identifies a created recruiter workspace and remains limited to the recruiter-owned workflow boundary.
-- `admin` - operational oversight with aggregate workflow health only; recruiter-private records and actions require the recruiter role.
-- `employer` - the seeded employer review surface.
-- `employer:<employer-id>` identifies a created employer workspace and remains limited to that employer's own job orders and authorized submissions.
+## Roles
 
-The browser role cockpit stores the active demo persona in local storage and labels every switch as **Demo only**. Persona selection is not a credential, session token, or proof of identity. No passwords are accepted, stored, hashed, or implied to be production-ready.
+| Role | Can see or do | Cannot |
+| --- | --- | --- |
+| Candidate | Own profile, resume, matches, applications, consent | Other candidates, CRM, finance, audit |
+| Recruiter owner | Agency CRM, applications, finance documents, invite teammates | Other agencies, employer-only data |
+| Recruiter member | Agency CRM and applications | Finance writes, inviting teammates |
+| Employer owner | Own postings, consented submissions, invite teammates | Resume text, email, other employers |
+| Employer member | Consented submissions, postings read only | Creating postings, inviting teammates |
+| Platform admin | Aggregate health and readiness | Any candidate, recruiter or employer record, the audit log |
+| Auditor | Access audit log, read only | Business records, changes of any kind |
+| Service | Health and status through an API key | Everything else; no browser sign-in |
 
-## Access rules
+The registry in `src/lib/route-policy.ts` names the allowed roles (and, for some writes, organization roles) for every route. `guarded()` in `src/lib/route-guard.ts` wraps every handler, and a test fails if a route has no policy or answers an anonymous request with anything but 401 (except the explicit public routes: health, sign-in, sign-up).
 
-- Candidate profile, resume analysis, resume writes, and resume saves require candidate-role ownership of the requested candidate ID.
-- Recruiters can use private CRM workflow endpoints. Admins can read aggregate pipeline health, but cannot read recruiter-private queue records or perform recruiter actions. Recruiter job, job-order, application, interview, follow-up, and employer-review access is scoped to the recruiter agency organization when organization ownership exists, with recruiter-owned demo records as the fallback. Pipeline transitions continue to enforce explicit candidate consent and canonical UTC audit timestamps.
-- Employers can create, list, and update their own organization hiring needs through `GET|POST|PATCH /api/employer-job-postings`. That route requires employer role plus active organization membership and returns only the employer organization's job postings and paired job orders.
-- Employer access is restricted to applications for that employer's job order with submitted status, granted candidate consent, matching consent actor/source/reason/timestamp, and an explicit `authorizedSubmission` evidence record. Employer responses use a reduced projection and do not include private resume text, notes, or email.
-- Employer review actions are limited to interest or rejection for an authorized submitted application. Each action is stored with the employer actor, application and employer context, reason, and canonical UTC timestamp.
-- Unknown candidate, job, and application IDs return clear 404 responses. An invalid persona or wrong role returns a 401/403 response without falling back to another persona.
-- Configured database mode remains fail-closed. The auth layer does not turn the unimplemented PostgreSQL adapter into demo persistence or expose seeded data as live data.
-- Demo account onboarding stores only process-scoped records when the repository backend is in demo mode. The account list endpoint returns display name, role, source, initials, and persona for safe demo switching; it does not return email, notes, resume data, recruiter data, or employer candidate projections.
+## Access audit log
 
-## Production provider seam
+Every allow and deny writes an `AccessAuditRecord` with the actor, role, route, permission, reason and time. Records are hash-chained (each includes the hash of the one before), so editing or deleting one breaks `verifyAccessAudit`. Passwords, tokens and request bodies are never recorded. `GET /api/audit` and the auditor workspace are the only readers.
 
-`AuthProvider` is the provider interface. A future provider should validate an external session and return the same typed `AuthSession`; route-level authorization checks can remain unchanged. Phase 16 adds provider-neutral `AuthUser`, `AuthAccount`, `AuthSessionRecord`, `Organization`, `OrganizationMembership`, `OrganizationInvitation`, `VerificationRequest`, and `AuthEvent` records plus repository seams. The demo provider can then be replaced through dependency wiring without adding password storage to this application.
+## Row-level security
 
-Candidates use individual accounts. Employer and recruiter sign-up creates an organization owner membership, and additional teammates use expiring invitation records with explicit `owner`, `admin`, or `member` roles. Membership checks are server-side and additive to existing employer job-order and recruiter workflow checks; an organization does not grant broad candidate visibility. Admin oversight remains aggregate-first and excludes identity email, invitation targets, organization names, and private workflow scope.
+`db/migrations/006_credentials_audit_row_security.sql` enables PostgreSQL row-level security on tenant, identity, finance and reference tables. Policies read `telos.role`, `telos.user_id`, `telos.org_id`, `telos.org_role`, `telos.candidate_id`, `telos.employer_id` and `telos.recruiter_id`, set per transaction. The application connects as the non-owner role `telos_app`; the `access_audit` table is append-only (trigger plus revoked update and delete). `src/lib/rls.pglite.test.ts` applies migrations 001 to 006 in PGlite (free WebAssembly Postgres) and checks each role's reads and writes. `PsqlPostgresStore` can be given a context (`rowSecurityOptions`) that sets the role and settings on each connection; the request path still relies on the route guard and per-row checks until that context is passed from the session.
 
-The demo path uses a simulated verification state and in-memory records. `GET|POST /api/verification` exposes readiness without sending email. `POST /api/invitations` exposes simulated or not-configured delivery without storing an invitation token. `GET|POST /api/session` is a demo recovery seam. A live auth provider, secure session transport, email delivery provider, and live migration runner are still required before production sign-in can be enabled.
+## Data rules that still apply
 
-Before production launch, replace the demo provider with a reviewed authentication provider, add secure session transport and rotation, enforce provider-backed tenant and employer membership, audit access decisions, and review the candidate/employer data minimization policy with counsel.
+- Candidate profile and resume routes are self-owned. Admins do not read them.
+- Employers see only submitted applications with granted consent and an `authorizedSubmission` record, in a reduced projection without resume text, notes or email.
+- Unknown candidate, job and application IDs return 404. Configured database mode stays fail-closed and never shows demo data as live data.
+
+## Not built yet
+
+Email delivery and invitation acceptance (members are seeded), password reset, multi-factor sign-in, and passing the request context into every Postgres statement. Before launch, have counsel review the candidate and employer data minimization policy.

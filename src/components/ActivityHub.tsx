@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { getDemoAuthHeaders } from "@/lib/demo-auth-client";
 import { latestActivityStates } from "@/lib/activity-state";
 import type { ApplicationEvent } from "@/types/domain";
 
@@ -40,7 +39,7 @@ export function ActivityHub({ initialEvents, dataMode, persistence }: { initialE
   const refresh = useCallback(async (nextFilter: ActivityFilter = filter) => {
     setLoading(true);
     try {
-      const response = await fetch(`/api/activity?filter=${nextFilter}`, { headers: { ...getDemoAuthHeaders(), accept: "application/json" }, cache: "no-store" });
+      const response = await fetch(`/api/activity?filter=${nextFilter}`, { headers: { accept: "application/json" }, cache: "no-store" });
       const body = await response.json() as { events?: ApplicationEvent[]; error?: string };
       if (!response.ok) throw new Error(body.error ?? "Activity could not be loaded.");
       setEvents(mergeEvents(body.events ?? []));

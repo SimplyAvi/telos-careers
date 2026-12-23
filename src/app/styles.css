@@ -816,3 +816,20 @@ button, input, select, textarea { font-family: inherit; }
   .activityItemHeader { display: grid; }
   .activityItemHeader time { order: -1; }
 }
+
+.signInCard { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: clamp(22px, 4vw, 44px); width: min(100%, 960px); }
+.signInSteps { display: grid; gap: 14px; margin: 22px 0 0; padding: 0; list-style: none; }
+.signInSteps li { display: flex; gap: 12px; align-items: flex-start; }
+.signInSteps small { display: block; color: var(--muted, #5b6b78); }
+.stepNumber { display: grid; place-items: center; flex: none; width: 26px; height: 26px; border-radius: 50%; background: var(--navy, #23425a); color: #fff; font-size: .8rem; font-weight: 700; }
+.signInForm { display: grid; align-content: start; gap: 12px; padding: 24px; border: 1px solid var(--border); border-radius: 16px; background: #f8fbfb; }
+.signInForm label { display: grid; gap: 5px; font-weight: 600; }
+.signInForm input { padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; font: inherit; }
+.signInAlt { margin: 0; }
+.linkButton { padding: 0; border: 0; background: none; color: var(--teal, #0f766e); font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
+.accountMenuSummary { padding: 10px 12px; border-bottom: 1px solid var(--border); }
+.accountMenuSummary small, .accountMenuSummary p { display: block; margin: 4px 0 0; color: var(--muted, #5b6b78); }
+.auditTable { width: 100%; border-collapse: collapse; font-size: .9rem; }
+.auditTable th, .auditTable td { padding: 9px 10px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+.passwordField { display: grid; gap: 5px; margin-top: 12px; font-weight: 600; }
+@media (max-width: 760px) { .signInCard { grid-template-columns: 1fr; } }

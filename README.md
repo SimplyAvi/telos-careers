@@ -29,7 +29,7 @@ New visitors can select `Create demo account` from the account-first shell. Cand
 - Candidates provide name, email, location or ZIP, target roles, and work preferences. After the account is created, the candidate workspace guides them to add and review resume text, inspect matches, build application packets, and review activity.
 - Employers provide company name, contact name, work email, hiring location, and a hiring need or job title. Their workspace starts with a job-intake brief and consent-backed candidate review. Employer views do not expose unrelated candidate or recruiter data.
 - Recruiters provide an agency or recruiter name, work email, recruiting focus, target geography, and connection needs. Their command center is scoped to recruiter workflows such as shortlist, consent, packets, interviews, and follow-up.
-- The account switcher lists seeded personas and newly created demo accounts. Admin is available as a seeded aggregate-oversight persona only; it is not a self-service account type.
+- People sign in with an email and password. Seeded local accounts (candidate, recruiter owner and member, employer owner and member, admin, auditor) share the passphrase shown on the sign-in page in non-production runs. Admin and auditor are not self-service account types.
 
 `POST /api/onboarding` creates role-scoped records through the demo repository seam or the partial live PostgreSQL adapter selected by `DATABASE_URL`, and `GET /api/onboarding` returns only safe account-switcher fields. Email validation is shared between UI and API. Successful and failed onboarding emits allowlisted activity notifications. Demo accounts use `candidate:<id>`, `employer:<id>`, or `recruiter:<id>` personas, survive refresh while the process is running, and recover safely when a process reset removes them. Configured database mode returns an explicit unavailable response when the live adapter cannot operate and never presents demo records as live persistence.
 
@@ -47,7 +47,7 @@ The relevant routes are `POST /api/candidates`, `POST /api/resume-analysis`, and
 
 The first extraction boundary accepts text only. The UI supports pasted text and small `.txt` or `.md` uploads; PDF and DOCX parsing is intentionally not enabled yet. `src/lib/resume-extraction.ts` defines the extractor interface for a future Apache Tika or equivalent adapter, with binary upload limits and private-content handling to be designed before enabling document uploads. The live résumé slice does not persist original files or object-storage references.
 
-The Phase 6 role boundary, consent evidence rules, employer data projection, and future production auth provider seam are documented in [`docs/AUTHORIZATION.md`](docs/AUTHORIZATION.md). Demo personas are not production authentication and do not accept passwords.
+The Phase 6 role boundary, consent evidence rules, employer data projection, and future production auth provider seam are documented in [`docs/AUTHORIZATION.md`](docs/AUTHORIZATION.md). Sign-in, sessions, route policies, the access audit log and row-level security are described there.
 
 ### Workforce resource search and map
 

@@ -12,7 +12,7 @@ Inject configuration at runtime from Automic Vault or the hosting provider's sec
 | `APP_BASE_URL` | Production required | HTTPS canonical application URL. Credentials, query parameters, and fragments are rejected. |
 | `DATABASE_URL` | Production required | PostgreSQL connection string. It is redacted in diagnostics. A partial live adapter exists for accounts, organizations, candidate profiles, résumé records, résumé versions, résumé skill evidence, CRM workflows, consent-linked documents, payment workflows, and application packets when the runtime also has `psql` available. |
 | `TELOS_TEST_DATABASE_URL` | Optional | Isolated PostgreSQL URL for migration validation. It is never used as application persistence. |
-| `AUTH_PROVIDER` | Production required | Reviewed provider name. `demo` and persona headers are not production authentication. Provider wiring remains a production prerequisite. |
+| `AUTH_PROVIDER` | Production required | Reviewed provider name. Built-in password sessions are described in `docs/AUTHORIZATION.md`; the persona header works only when `TELOS_ALLOW_DEMO_PERSONAS=1` outside production. |
 | `SESSION_SECRET` or `AUTH_SESSION_SECRET` | Production required | Secret used by the future secure session implementation. Supply it from secret storage and rotate it through the provider's runbook. |
 | `BLS_API_KEY`, `BLS_API_URL`, `BLS_SERIES_ID`, `BLS_SERIES_OCCUPATION`, `BLS_SERIES_LOCATION` | Optional | BLS is live-capable only when its bounded endpoint and series mapping are complete. |
 | `ONET_API_KEY`, `ONET_API_URL` | Optional | O*NET live-capable configuration. |
@@ -56,7 +56,7 @@ If a provider is missing, malformed, unavailable, times out, or returns an inval
 
 ## Authentication, payments, scheduling, and documents
 
-- Replace the demo persona provider with a reviewed identity provider, secure session transport and rotation, tenant membership checks, and authorization audit events. Do not accept passwords in this application until that design is approved.
+- Review the built-in password sessions (or replace them with a reviewed identity provider), add email delivery, password reset and multi-factor sign-in, and pass the request context into every Postgres statement so row-level security is enforced in the request path.
 - Keep Stripe flags and credentials disabled. A future Stripe integration must add idempotency, webhook signature verification, reconciliation, refund/dispute handling, PCI scope review, and exact-plan tests before enabling charges.
 - Keep scheduling disabled. A future adapter must protect calendar scopes, time zones, cancellation behavior, provider outages, and candidate/employer consent before creating events.
 - All legal document templates are placeholders. Counsel must approve representation, employer placement, invoice, consent, signing, retention, and jurisdiction language. The current document workflow never claims legal advice, enforceability, or attorney approval from a demo review action.
