@@ -96,8 +96,34 @@ function safePostgresError(error: unknown): LiveRepositoryUnavailableError {
   return new LiveRepositoryUnavailableError(duplicateEmail ? "That email is already linked to a Telos account." : withoutConnections || "PostgreSQL adapter is unavailable.", { cause: error, ...(duplicateEmail ? { code: "duplicate_email" as const } : {}) });
 }
 
+export interface RequestContext {
+  role: string;
+  userId?: string;
+  organizationId?: string;
+  organizationRole?: string;
+  candidateId?: string;
+  employerId?: string;
+  recruiterId?: string;
+}
+
+const contextValuePattern = /^[A-Za-z0-9_-]{1,160}$/;
+
+/**
+ * Builds the libpq options that run every statement as the restricted telos_app role with the
+ * telos.* settings the row-security policies read. Values are limited to identifier characters so
+ * nothing can add a second option.
+ */
+export function rowSecurityOptions(context: RequestContext): string {
+  const settings: Array<[string, string | undefined]> = [
+    ["role", context.role], ["user_id", context.userId], ["org_id", context.organizationId], ["org_role", context.organizationRole],
+    ["candidate_id", context.candidateId], ["employer_id", context.employerId], ["recruiter_id", context.recruiterId],
+  ];
+  for (const [name, value] of settings) if (value !== undefined && !contextValuePattern.test(value)) throw new LiveRepositoryUnavailableError(`Row-security context ${name} is not a safe identifier.`);
+  return ["-c role=telos_app", ...settings.filter(([, value]) => value !== undefined).map(([name, value]) => `-c telos.${name}=${value}`)].join(" ");
+}
+
 export class PsqlPostgresStore implements PostgresStore {
-  constructor(private readonly databaseUrl: string) {}
+  constructor(private readonly databaseUrl: string, private readonly context?: RequestContext) {}
   private transactionCommands: string[] | undefined;
 
   private run(command: string): string {
@@ -109,7 +135,7 @@ export class PsqlPostgresStore implements PostgresStore {
         "--tuples-only",
         "--no-align",
         "--command", command,
-      ], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+      ], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], ...(this.context ? { env: { ...process.env, PGOPTIONS: rowSecurityOptions(this.context) } } : {}) });
     } catch (error) {
       throw safePostgresError(error);
     }
@@ -1502,8 +1528,8 @@ export function createPostgresRepositoriesFromStore(store: PostgresStore): DemoR
   };
 }
 
-export function createPostgresRepositories(databaseUrl: string): DemoRepositories {
-  return createPostgresRepositoriesFromStore(new PsqlPostgresStore(databaseUrl));
+export function createPostgresRepositories(databaseUrl: string, context?: RequestContext): DemoRepositories {
+  return createPostgresRepositoriesFromStore(new PsqlPostgresStore(databaseUrl, context));
 }
 
 const requiredLiveTables = [

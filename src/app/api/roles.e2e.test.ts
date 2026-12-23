@@ -165,7 +165,7 @@ describe("role walk: real sessions, role limits and access audit", () => {
     expect(adminCrm).not.toHaveProperty("applications");
     expect((await send(employerCandidatesGET, "/api/employer-candidates", { cookie: admin })).status).toBe(403);
     expect((await send(matchesGET, "/api/matches?candidateId=cand-demo", { cookie: admin })).status).toBe(403);
-    const adminResume = await send(resumePOST as Handler, "/api/candidates/cand-demo/resume", { cookie: admin, method: "POST", body: { text: "resume text", skills: ["support"] } });
+    const adminResume = await send(resumePOST as unknown as Handler, "/api/candidates/cand-demo/resume", { cookie: admin, method: "POST", body: { text: "resume text", skills: ["support"] } });
     expect(adminResume.status).toBe(403);
     const adminResources = await (await send(resourcesGET, "/api/resources-events", { cookie: admin })).json();
     expect(adminResources.rsvps).toEqual([]);
