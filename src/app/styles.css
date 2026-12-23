@@ -564,6 +564,7 @@ button, input, select, textarea { font-family: inherit; }
 .jobCard > p { min-height: 47px; }
 .jobCard .secondaryButton { margin-top: 15px; padding: 8px 11px; font-size: .74rem; }
 .statusBadge.success { color: var(--accent-2); background: #eaf7f1; }
+.statusBadge.warning { color: #92400e; background: #fffbeb; border-color: #fcd34d; }
 .emptyState { display: grid; gap: 5px; margin-top: 20px; padding: 18px; border: 1px dashed #b9d2dc; border-radius: 12px; color: var(--muted); line-height: 1.5; }
 .emptyState strong { color: var(--navy); }
 .hiringNeedCard { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 20px; padding: 16px; border: 1px solid #c7e2e3; border-radius: 12px; background: #f2f9f8; }
